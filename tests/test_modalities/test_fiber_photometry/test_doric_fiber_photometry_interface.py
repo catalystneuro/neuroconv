@@ -25,7 +25,9 @@ def test_doric_multiple_streams_share_timestamps(tmp_path, second_timestamps):
             group["ROI"] = np.arange(len(stream_times)) + 10 * index
     interface = DoricFiberPhotometryInterface(file_path=file_path, stream_names=["EXC1_ROI", "EXC2_ROI"])
     nwbfile = NWBFile(
-        session_description="Doric test", identifier="test", session_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc)
+        session_description="Doric test",
+        identifier="test",
+        session_start_time=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
 
     if second_timestamps != timestamps:
