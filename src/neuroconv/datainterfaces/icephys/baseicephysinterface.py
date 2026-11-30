@@ -10,6 +10,7 @@ from ...tools.icephys import (
     _add_intracellular_electrode_to_nwbfile,
     _add_intracellular_recordings_to_nwbfile,
     _add_patch_clamp_series_to_nwbfile,
+    _add_stimulus_template_series_to_nwbfile,
     _IcephysSeriesData,
     _IcephysStimulusTemplateData,
 )
@@ -21,7 +22,7 @@ class BaseIcephysInterface(BaseDataInterface):
 
     Concrete interfaces return source data through :meth:`_get_icephys_series_data`, and a stimulus template through
     :meth:`_get_icephys_stimulus_template_data` when the source specifies one, with its metadata entry named by
-    ``_stimulus_template_metadata_key``, one entry per waveform and electrode. This base owns NWB object
+    ``_stimulus_template_metadata_key``. This base owns NWB object
     construction, metadata-linked electrode resolution, and the per-sweep ``IntracellularRecordings`` rows.
     The hierarchy above those rows remains a converter responsibility, once every interface has contributed.
     """
@@ -52,8 +53,7 @@ class BaseIcephysInterface(BaseDataInterface):
             electrode_metadata_key=response_metadata["electrode_metadata_key"],
         )
         response_data, stimulus_data, sweep_sample_ranges = self._get_icephys_series_data()
-        stimulus_template = self._get_icephys_stimulus_template_data()
-        stimulus_template_data = None if stimulus_template is None else stimulus_template.to_series_data()
+        stimulus_template_data = self._get_icephys_stimulus_template_data()
         timestamps = self.temporal_alignment[self._alignment_key].get_times()
         if timestamps.ndim != 1 or len(timestamps) != len(response_data.data):
             raise ValueError("Intracellular timestamps must be one-dimensional with one time per response sample.")
@@ -62,9 +62,6 @@ class BaseIcephysInterface(BaseDataInterface):
         if stimulus_data is not None:
             stimulus_data.timestamps = self.temporal_alignment[self._stimulus_alignment_key].get_times()
             stimulus_sweep_sample_ranges = stimulus_data.sweep_sample_ranges
-        stimulus_template_sweep_sample_ranges = None
-        if stimulus_template_data is not None:
-            stimulus_template_sweep_sample_ranges = stimulus_template_data.sweep_sample_ranges
         response_series = _add_patch_clamp_series_to_nwbfile(
             nwbfile=nwbfile,
             metadata=metadata,
@@ -72,7 +69,7 @@ class BaseIcephysInterface(BaseDataInterface):
             series_data=response_data,
             electrode=electrode,
             mode=self._mode,
-            role="response",
+            is_stimulus=False,
         )
 
         stimulus_series = None
@@ -84,20 +81,23 @@ class BaseIcephysInterface(BaseDataInterface):
                 series_data=stimulus_data,
                 electrode=electrode,
                 mode=self._mode,
-                role="stimulus",
+                is_stimulus=True,
             )
 
-        stimulus_template_series = None
+        stimulus_template_sweep_series = None
         if stimulus_template_data is not None:
-            stimulus_template_series = _add_patch_clamp_series_to_nwbfile(
+            stimulus_template_series = _add_stimulus_template_series_to_nwbfile(
                 nwbfile=nwbfile,
                 metadata=metadata,
-                series_metadata_key=self._stimulus_template_metadata_key,
-                series_data=stimulus_template_data,
+                metadata_key=self._stimulus_template_metadata_key,
+                template_data=stimulus_template_data,
                 electrode=electrode,
                 mode=self._mode,
-                role="stimulus_template",
             )
+            stimulus_template_sweep_series = [
+                stimulus_template_series[waveform_index]
+                for waveform_index in stimulus_template_data.sweep_waveform_indices
+            ]
 
         _add_intracellular_recordings_to_nwbfile(
             nwbfile=nwbfile,
@@ -105,8 +105,7 @@ class BaseIcephysInterface(BaseDataInterface):
             response_series=response_series,
             stimulus_series=stimulus_series,
             stimulus_sweep_sample_ranges=stimulus_sweep_sample_ranges,
-            stimulus_template_series=stimulus_template_series,
-            stimulus_template_sweep_sample_ranges=stimulus_template_sweep_sample_ranges,
+            stimulus_template_sweep_series=stimulus_template_sweep_series,
             sweep_sample_ranges=sweep_sample_ranges,
             protocol_run=self._run_identity,
             stimulus_type=self._get_stimulus_type(),
@@ -125,6 +124,6 @@ class BaseIcephysInterface(BaseDataInterface):
     def _get_icephys_stimulus_template_data(self) -> _IcephysStimulusTemplateData | None:
         """Return the stimulus template the source specifies, if any.
 
-        The template is written from 0.0 at its rate and is not aligned with the response.
+        Each waveform is written as its own series from 0.0 at its rate and is not aligned with the response.
         """
         return None

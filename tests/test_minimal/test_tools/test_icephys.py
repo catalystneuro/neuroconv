@@ -380,7 +380,7 @@ class TestMetadataEntryFields:
             series_data=series_data,
             electrode=electrode,
             mode="current_clamp",
-            role="response",
+            is_stimulus=False,
         )
 
         assert series.bias_current == -5e-11
@@ -416,7 +416,7 @@ class TestStimulusLongerThanResponse:
 
 class TestStimulusTemplate:
     """A stimulus template, the command the protocol specified, is written beside the response and any recorded
-    stimulus, with each distinct sweep waveform stored once and each row addressing its copy."""
+    stimulus, with each distinct sweep waveform in its own series and each row addressing the whole series."""
 
     def test_rows_address_the_stimulus_and_the_template(self):
         interface = MockIcephysInterface(
@@ -512,7 +512,89 @@ class TestStimulusTemplate:
         assert template.starting_time == 0.0
         assert template.rate == 10.0
 
-    def test_interfaces_naming_one_template_on_one_electrode_share_it(self):
+    def test_each_waveform_is_its_own_series_named_by_the_pattern(self):
+        # Three sweeps playing amplitudes 1.0, 2.0, 1.0: two waveforms, the first played twice.
+        interface = MockIcephysInterface(
+            num_sweeps=3,
+            sampling_frequency=10.0,
+            stimulus_template_duration=1.0,
+            stimulus_template_amplitudes=(1.0, 2.0),
+        )
+        nwbfile = interface.create_nwbfile()
+
+        assert list(nwbfile.stimulus_template) == [
+            "CurrentClampStimulusSeriesTemplateMockWaveform0",
+            "CurrentClampStimulusSeriesTemplateMockWaveform1",
+        ]
+        first_waveform = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateMockWaveform0"]
+        second_waveform = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateMockWaveform1"]
+        assert first_waveform.description == "Mock intracellular stimulus template (current_clamp). Waveform 0 of 2."
+        assert second_waveform.description == "Mock intracellular stimulus template (current_clamp). Waveform 1 of 2."
+        np.testing.assert_array_equal(first_waveform.data, np.full(10, 1.0, dtype="float32"))
+        np.testing.assert_array_equal(second_waveform.data, np.full(10, 2.0, dtype="float32"))
+        assert (first_waveform.starting_time, second_waveform.starting_time) == (0.0, 0.0)
+
+        templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
+        assert [(templates[row].idx_start, templates[row].count) for row in range(3)] == [(0, 10)] * 3
+        assert [templates[row].timeseries for row in range(3)] == [first_waveform, second_waveform, first_waveform]
+
+    def test_waveform_entry_overrides_the_pattern_for_that_waveform(self):
+        interface = MockIcephysInterface(
+            num_sweeps=3,
+            sampling_frequency=10.0,
+            stimulus_template_duration=1.0,
+            stimulus_template_amplitudes=(1.0, 2.0, 3.0),
+        )
+        metadata = interface.get_metadata()
+        metadata["Icephys"]["PatchClampStimulusTemplateSeries"]["mock_1"] = {
+            "name": "CurrentClampStimulusSeriesTemplateStepTo2",
+            "description": "Step to 2.",
+        }
+        metadata["Icephys"]["PatchClampStimulusTemplateSeries"]["mock_2"] = {"description": "Step to 3."}
+        nwbfile = interface.create_nwbfile(metadata=metadata)
+
+        descriptions = {name: series.description for name, series in nwbfile.stimulus_template.items()}
+        assert descriptions == {
+            "CurrentClampStimulusSeriesTemplateMockWaveform0": (
+                "Mock intracellular stimulus template (current_clamp). Waveform 0 of 3."
+            ),
+            "CurrentClampStimulusSeriesTemplateStepTo2": "Step to 2.",
+            "CurrentClampStimulusSeriesTemplateMockWaveform2": "Step to 3.",
+        }
+
+    def test_partial_run_reuses_the_waveforms_of_a_full_run(self):
+        # A full run of three steps, then a run of the same protocol stopped after two, on one electrode.
+        interfaces = [
+            MockIcephysInterface(
+                num_sweeps=num_sweeps,
+                sampling_frequency=10.0,
+                starting_time=starting_time,
+                protocol_run=metadata_key,
+                metadata_key=metadata_key,
+                stimulus_template_duration=1.0,
+                stimulus_template_amplitudes=(1.0, 2.0, 3.0),
+            )
+            for num_sweeps, starting_time, metadata_key in [(3, 0.0, "full"), (2, 10.0, "partial")]
+        ]
+        metadata = ConverterPipe(data_interfaces=interfaces).get_metadata()
+        metadata["Icephys"]["PatchClampSeries"]["partial"]["electrode_metadata_key"] = "full"
+        nwbfile = create_finalized_nwbfile(interfaces, metadata=metadata)
+
+        assert list(nwbfile.stimulus_template) == [
+            "CurrentClampStimulusSeriesTemplateFullWaveform0",
+            "CurrentClampStimulusSeriesTemplateFullWaveform1",
+            "CurrentClampStimulusSeriesTemplateFullWaveform2",
+        ]
+        templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
+        assert [templates[row].timeseries.name for row in range(5)] == [
+            "CurrentClampStimulusSeriesTemplateFullWaveform0",
+            "CurrentClampStimulusSeriesTemplateFullWaveform1",
+            "CurrentClampStimulusSeriesTemplateFullWaveform2",
+            "CurrentClampStimulusSeriesTemplateFullWaveform0",
+            "CurrentClampStimulusSeriesTemplateFullWaveform1",
+        ]
+
+    def test_repeated_run_on_one_electrode_reuses_its_waveform(self):
         interfaces = [
             MockIcephysInterface(
                 num_sweeps=2,
@@ -521,7 +603,6 @@ class TestStimulusTemplate:
                 protocol_run=metadata_key,
                 metadata_key=metadata_key,
                 stimulus_template_duration=1.0,
-                stimulus_template_metadata_key="steps",
             )
             for starting_time, metadata_key in [(0.0, "first"), (10.0, "second")]
         ]
@@ -529,8 +610,8 @@ class TestStimulusTemplate:
         metadata["Icephys"]["PatchClampSeries"]["second"]["electrode_metadata_key"] = "first"
         nwbfile = create_finalized_nwbfile(interfaces, metadata=metadata)
 
-        assert list(nwbfile.stimulus_template) == ["CurrentClampStimulusSeriesTemplateSteps"]
-        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateSteps"]
+        assert list(nwbfile.stimulus_template) == ["CurrentClampStimulusSeriesTemplateFirst"]
+        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateFirst"]
         templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
         assert [(templates[row].idx_start, templates[row].count) for row in range(4)] == [(0, 10)] * 4
         assert all(templates[row].timeseries is template for row in range(4))
@@ -591,21 +672,7 @@ class TestStimulusTemplate:
 
 
 class TestIcephysStimulusTemplateData:
-    """A stimulus template holds each distinct waveform once and is laid out from 0.0 with a range per sweep."""
-
-    def test_sweeps_point_at_their_waveforms(self):
-        # Three sweeps at 10 Hz playing waveforms A, B, A, where A has two samples and B three.
-        template = _IcephysStimulusTemplateData(
-            waveforms=[np.array([1.0, 1.0]), np.array([2.0, 2.0, 2.0])],
-            sweep_waveform_indices=[0, 1, 0],
-            rate=10.0,
-            conversion=1.0,
-        )
-        series_data = template.to_series_data()
-
-        np.testing.assert_array_equal(series_data.data, [1.0, 1.0, 2.0, 2.0, 2.0])
-        np.testing.assert_allclose(series_data.timestamps, [0.0, 0.1, 0.2, 0.3, 0.4])
-        assert series_data.sweep_sample_ranges == [(0, 2), (2, 3), (0, 2)]
+    """A stimulus template holds each distinct waveform once."""
 
     def test_repeated_waveform_raises(self):
         with pytest.raises(ValueError, match="A stimulus template must hold each distinct waveform once."):

@@ -1918,6 +1918,7 @@ class MockIcephysInterface(BaseIcephysInterface):
         metadata_key: str | None = None,
         stimulus_duration: float | None = None,
         stimulus_template_duration: float | None = None,
+        stimulus_template_amplitudes: tuple[float, ...] = (2.0,),
         stimulus_template_metadata_key: str | None = None,
         seed: int = 0,
         verbose: bool = False,
@@ -1961,12 +1962,13 @@ class MockIcephysInterface(BaseIcephysInterface):
             ``sweep_duration`` gives the stimulus its own sweep ranges, as for a sweep that stops recording before
             its command ends.
         stimulus_template_duration : float, optional
-            Duration of the stimulus template, in seconds. None writes no template. Every sweep plays the same
-            waveform, so the template holds it once. Its samples are all 2.0, so it can be told apart from the
-            stimulus's 1.0.
+            Duration of every stimulus template waveform, in seconds. None writes no template.
+        stimulus_template_amplitudes : tuple of float, default: (2.0,)
+            Value of every sample of each template waveform. Sweep ``i`` plays the waveform at
+            ``i % len(stimulus_template_amplitudes)``, and each distinct amplitude is one waveform. The default
+            2.0 tells the template apart from the stimulus's 1.0.
         stimulus_template_metadata_key : str, optional
-            Identity of the stimulus template in the metadata dict. Defaults to ``metadata_key``. Instances on one
-            electrode that give the same key share one template series.
+            Identity of the stimulus template in the metadata dict. Defaults to ``metadata_key``.
         seed : int, default: 0
             Seed for the random number generator.
         verbose : bool, default: False
@@ -1986,6 +1988,7 @@ class MockIcephysInterface(BaseIcephysInterface):
         self.metadata_key = metadata_key or "mock"
         self.stimulus_duration = stimulus_duration
         self.stimulus_template_duration = stimulus_template_duration
+        self.stimulus_template_amplitudes = stimulus_template_amplitudes
         self._stimulus_template_metadata_key = stimulus_template_metadata_key or self.metadata_key
         self.seed = seed
 
@@ -2065,7 +2068,6 @@ class MockIcephysInterface(BaseIcephysInterface):
                     "description": f"Mock intracellular stimulus ({self._mode}).",
                 }
             }
-        # The template is keyed by waveform and electrode, so instances that name the same key share one series.
         if self.stimulus_template_duration is not None:
             stimulus_type_name = {
                 "voltage_clamp": "VoltageClampStimulusSeries",
@@ -2109,13 +2111,18 @@ class MockIcephysInterface(BaseIcephysInterface):
         return response_data, stimulus_data, sweep_sample_ranges
 
     def _get_icephys_stimulus_template_data(self):
-        """Return the synthetic stimulus template, one waveform of all 2.0 that every sweep plays."""
+        """Return the synthetic stimulus template, one constant waveform per distinct amplitude."""
         if self.stimulus_template_duration is None:
             return None
         template_samples = round(self.stimulus_template_duration * self.sampling_frequency)
+        sweep_amplitudes = [
+            self.stimulus_template_amplitudes[sweep_index % len(self.stimulus_template_amplitudes)]
+            for sweep_index in range(self.num_sweeps)
+        ]
+        distinct_amplitudes = list(dict.fromkeys(sweep_amplitudes))
         return _IcephysStimulusTemplateData(
-            waveforms=[np.full(template_samples, 2.0, dtype="float32")],
-            sweep_waveform_indices=[0] * self.num_sweeps,
+            waveforms=[np.full(template_samples, amplitude, dtype="float32") for amplitude in distinct_amplitudes],
+            sweep_waveform_indices=[distinct_amplitudes.index(amplitude) for amplitude in sweep_amplitudes],
             rate=self.sampling_frequency,
             conversion=1.0,
         )
