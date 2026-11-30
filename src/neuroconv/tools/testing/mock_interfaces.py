@@ -43,6 +43,7 @@ from ...datainterfaces.ophys.basesegmentationextractorinterface import (
     BaseSegmentationExtractorInterface,
 )
 from ...tools.events import (
+    _detect_on_line_changes,
     _get_event_type_source_ids,
     _resolve_detection_plan,
     _separate_events,
@@ -51,8 +52,10 @@ from ...tools.events import (
 from ...tools.icephys import _IcephysSeriesData, _IcephysStimulusTemplateData
 from ...tools.signal_processing import (
     _condition_signal,
+    _detect_code_changes,
     _detect_events,
     _detect_occurrences,
+    _detect_strobed_codes,
     _samples_to_seconds,
 )
 from ...utils import (
@@ -344,9 +347,10 @@ class MockEventsInterface(BaseEventsInterface):
             field holds text values. Applies to every event type.
         event_extraction_configuration : dict, optional
             Synthetic sources to read, keyed by output event type. The "silent" source has
-            no occurrences. The "digital_port" source is a sampled word carrying two lines, and the
-            "analog" source a sampled magnitude, so both are read through ``detection``. These three are
-            excluded from the default output.
+            no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
+            "analog" source a sampled magnitude, so both are read through ``detection``. The
+            "line_changes" source holds the timestamped changes of two lines, as Open Ephys records them, also
+            read through ``detection``. These four are excluded from the default output.
         verbose : bool, optional
             Whether to print status messages, by default False.
         """
@@ -358,7 +362,7 @@ class MockEventsInterface(BaseEventsInterface):
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._event_extraction_configuration = configuration
         if configuration is None:
-            excluded_sources = ("silent", "digital_port", "analog")
+            excluded_sources = ("silent", "digital_port", "analog", "line_changes")
             self._event_sources = {name: name for name in available_sources if name not in excluded_sources}
         else:
             self._event_sources = {name: entry["source"] for name, entry in configuration.items()}
@@ -373,8 +377,9 @@ class MockEventsInterface(BaseEventsInterface):
         else:
             source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
         event_sources = {name: {"supported_operations": ["separation"]} for name in source_names}
-        event_sources["digital_port"] = {"supported_operations": ["detection"]}
+        event_sources["digital_port"] = {"supported_operations": ["detection", "separation"]}
         event_sources["analog"] = {"supported_operations": ["signal_conditioning", "detection"]}
+        event_sources["line_changes"] = {"supported_operations": ["detection", "separation"]}
         return event_sources
 
     @classmethod
@@ -390,11 +395,23 @@ class MockEventsInterface(BaseEventsInterface):
             # One branch per payload mode, spelled out in full rather than composed from shared pieces:
             # between them the modes cover the three ways the writer treats a value column, and stating
             # each mode's columns outright is what makes which-mode-covers-which readable.
-            if (
-                self._event_payload == "timestamps only"
-                or not self._get_events_data_dict()[event_type_source_id].payload
-            ):
-                # No value column at all. Occurrences detected on a sampled source carry no payload either.
+            payload = self._get_events_data_dict()[event_type_source_id].payload
+            if "event_code" in payload:
+                # Occurrences detected with on_code_change or on_strobe carry the code their lines formed.
+                columns = {
+                    "event_code": {
+                        "column_name": "event_code",
+                        "description": "The code formed by the selected lines of digital_port.",
+                    },
+                }
+            elif "line" in payload and "onset" in payload:
+                # The line changes as the source holds them, before any detection.
+                columns = {
+                    "line": {"column_name": "line", "description": "The line of each edge, counted from 0."},
+                    "onset": {"column_name": "onset", "description": "Whether each edge is rising or falling."},
+                }
+            elif self._event_payload == "timestamps only" or not payload:
+                # No value column at all. Occurrences detected on_change on a sampled source carry no payload.
                 columns = {}
             elif self._event_payload == "single value":
                 # One categorical column declaring labels and meanings: display labels plus a MeaningsTable.
@@ -476,19 +493,63 @@ class MockEventsInterface(BaseEventsInterface):
 
     def _read_event_source(self, event_type_source_id: str, source_name: str) -> _EventsData:
         """Generate the occurrences of one synthetic source, before any separation."""
+        if source_name == "line_changes":
+            # Changes of two lines, each with its time, line and direction. Line 0 pulses twice. Line 1 falls
+            # once before it is seen rising, pulses once, and rises again without falling.
+            edges = _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=np.array([0.05, 0.10, 0.15, 0.30, 0.40, 0.42, 0.45, 0.70]),
+                payload={
+                    "line": np.array([1, 0, 0, 1, 0, 1, 0, 1]),
+                    "onset": np.array(
+                        ["falling", "rising", "falling", "rising", "rising", "falling", "falling", "rising"]
+                    ),
+                },
+            )
+            entry = self._event_extraction_configuration[event_type_source_id]
+            if "detection" not in entry:
+                return edges
+            onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=edges)
+            timestamps = edges.timestamps[onset_indices]
+            durations = None
+            if end_indices is not None:
+                durations = np.full(len(onset_indices), np.nan)
+                closed = end_indices >= 0
+                durations[closed] = edges.timestamps[end_indices[closed]] - timestamps[closed]
+            return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
+
         if source_name in ("digital_port", "analog"):
             if source_name == "digital_port":
-                # Two lines packed in one word. Line 0 pulses three times and line 1 once.
+                # Three lines packed in one word. Line 0 pulses three times and line 1 once. Line 2 is a strobe
+                # that pulses four times, twice while lines 0 and 1 hold the same code.
                 line_0 = np.array([0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0])
                 line_1 = np.array([0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0])
-                trace = (line_0 + 2 * line_1).astype("uint16")
+                line_2 = np.array([0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+                trace = (line_0 + 2 * line_1 + 4 * line_2).astype("uint16")
             else:
                 # A magnitude that is high from 0.2 to 0.4 s and from 0.6 to 0.8 s.
                 trace = np.array([0.0, 0.1, 4.9, 5.0, 0.2, 0.0, 5.1, 4.8, 0.1, 0.0])
+            entry = self._event_extraction_configuration[event_type_source_id]
+            if "on_code_change" in entry["detection"]:
+                timestamps, event_codes = _detect_code_changes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    payload={"event_code": event_codes},
+                )
+            if "on_strobe" in entry["detection"]:
+                timestamps, event_codes = _detect_strobed_codes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    payload={"event_code": event_codes},
+                )
             timestamps, durations = _detect_occurrences(
-                entry=self._event_extraction_configuration[event_type_source_id],
-                trace=trace,
-                timestamps=0.1 * np.arange(len(trace)),
+                entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
             return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
 
