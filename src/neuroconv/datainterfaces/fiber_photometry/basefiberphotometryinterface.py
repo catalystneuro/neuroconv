@@ -63,6 +63,7 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
         stream_names : str or list of str
             The input stream(s) — atomic source signals (e.g. TDT stores) — whose samples are
             column-stacked into this interface's single ``FiberPhotometryResponseSeries``.
+            Streams must share identical timestamps.
         metadata_key : str, optional
             Key under ``metadata["FiberPhotometry"]`` holding this interface's response-series
             metadata. When ``None`` (default), it is generated from ``stream_names`` (e.g. stream
@@ -359,6 +360,17 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
 
         ``stream_indices`` (if set) selects which columns of the stacked array to keep.
         """
+        if len(self.stream_names) > 1:
+            reference_stream, *other_streams = self.stream_names
+            reference_timestamps = self._get_stream_timestamps(stream_name=reference_stream)
+            for stream_name in other_streams:
+                stream_timestamps = self._get_stream_timestamps(stream_name=stream_name)
+                if not np.array_equal(reference_timestamps, stream_timestamps):
+                    raise ValueError(
+                        f"Timestamps for stream {stream_name!r} do not match stream {reference_stream!r}. "
+                        "Use separate interfaces sharing one FiberPhotometryTable for streams with different timestamps."
+                    )
+
         arrays = []
         for stream_name in self.stream_names:
             data = np.asarray(self._get_stream_data(stream_name=stream_name))
