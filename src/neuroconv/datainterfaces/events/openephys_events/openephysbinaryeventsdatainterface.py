@@ -23,17 +23,17 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     state of the first 64 lines latched at that moment). Text annotations live beside them in a
     ``MessageCenter`` folder.
 
-    By default a digital input stream becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``.
-    Each row keeps the recorded signed ``open_ephys_state``, its ``line`` counted from 0 and ``onset``, and
-    the recorded ``full_word`` when the recording supplies it. ``event_extraction_configuration`` can keep
-    the edges of one line, pair them into pulses, or split them by payload.
+    Each event stream of the experiment is a source, named as SpikeInterface names the recording streams
+    (``Record Node 104#NI-DAQmx-103.PXIe-6341``), so the events of a recording stream are addressed by the
+    name that stream already has. By default every stream becomes one ``pynwb.event.EventsTable`` in
+    ``nwbfile.events``. A row of a digital input stream keeps the recorded signed ``open_ephys_state``, its
+    ``line`` counted from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it.
+    ``event_extraction_configuration`` chooses streams, keeps the edges of one line, pairs them into pulses,
+    or splits them by payload.
 
-    One interface reads one event stream of one experiment. Streams are named as SpikeInterface names
-    the recording streams (``Record Node 104#NI-DAQmx-103.PXIe-6341``), so the events of a recording
-    stream are addressed by the name that stream already has, and the recordings inside an experiment
-    are read together because they share its clock. The session start time comes from the settings file
-    the GUI wrote for that experiment, so an events-only conversion carries the same start time the
-    recording interface would give it.
+    One interface reads one experiment, and its recordings are read together because they share its clock.
+    The session start time comes from the settings file the GUI wrote for that experiment, so an events-only
+    conversion carries the same start time the recording interface would give it.
     """
 
     display_name = "OpenEphys Binary Events"
@@ -42,9 +42,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     info = "Interface for converting discrete events from OpenEphys binary recordings."
 
     @classmethod
-    def get_stream_names(cls, folder_path: DirectoryPath, *, block_index: int | None = None) -> list[str]:
+    def get_available_event_sources(cls, folder_path: DirectoryPath, *, block_index: int | None = None) -> list[str]:
         """
-        Get the names of the event streams available in an Open Ephys binary folder.
+        Get the names of the event streams of an Open Ephys binary experiment, the sources of its events.
 
         Parameters
         ----------
@@ -56,48 +56,17 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            The names of the available event streams.
+            The names of the event streams.
         """
         experiments = _discover_event_streams(folder_path=Path(folder_path))
         experiment_name = _select_experiment(experiments=experiments, block_index=block_index)
         return sorted(experiments[experiment_name])
-
-    @classmethod
-    def get_available_event_sources(
-        cls, folder_path: DirectoryPath, *, stream_name: str | None = None, block_index: int | None = None
-    ) -> list[str]:
-        """
-        Get the event source of an Open Ephys binary event stream, which is the stream itself.
-
-        Parameters
-        ----------
-        folder_path : DirectoryPath
-            Path to a directory containing Open Ephys binary data.
-        stream_name : str, optional
-            The name of the event stream; only required if the experiment has more than one.
-        block_index : int, optional
-            The index of the experiment to read, when the folder holds more than one.
-
-        Returns
-        -------
-        list of str
-            The name of the selected stream, the one source the entries of ``event_extraction_configuration``
-            read.
-        """
-        experiments = _discover_event_streams(folder_path=Path(folder_path))
-        experiment_name = _select_experiment(experiments=experiments, block_index=block_index)
-        return [
-            _select_stream(
-                streams=experiments[experiment_name], stream_name=stream_name, experiment_name=experiment_name
-            )
-        ]
 
     @validate_call
     def __init__(
         self,
         folder_path: DirectoryPath,
         *,
-        stream_name: str | None = None,
         block_index: int | None = None,
         event_extraction_configuration: dict | None = None,
         metadata_key: str | None = None,
@@ -109,19 +78,16 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         ----------
         folder_path : DirectoryPath
             Path to a directory containing Open Ephys binary data.
-        stream_name : str, optional
-            The name of the event stream to read; only required if the experiment has more than one.
-            Call ``OpenEphysBinaryEventsInterface.get_stream_names(folder_path=...)`` to see what
-            streams are available.
         block_index : int, optional
             The index of the experiment to read, following the order of the ``experiment<index>``
             folders; only required if the folder holds more than one experiment.
         event_extraction_configuration : dict, optional
-            The event types to write, keyed by output name, each reading the stream as its source. On a digital
-            input stream, ``detection`` with ``lines`` and ``on_change`` keeps the edges of one line in one
-            direction, or with an ``end`` pairs them into pulses, and ``separation`` splits the edges by a
-            payload field such as ``line``. If None (default), the stream is one table with a row per recorded
-            edge or message.
+            The event types to write, keyed by output name, each reading the event stream named by its
+            ``source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
+            see the streams. On a digital input stream, ``detection`` with ``lines`` and ``on_change`` keeps the
+            edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
+            splits the edges by a payload field such as ``line``. If None (default), every stream is one table
+            with a row per recorded edge or message.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"open_ephys_events"`` is used.
@@ -130,29 +96,35 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         """
         experiments = _discover_event_streams(folder_path=Path(folder_path))
         experiment_name = _select_experiment(experiments=experiments, block_index=block_index)
-        streams = experiments[experiment_name]
-        stream_name = _select_stream(streams=streams, stream_name=stream_name, experiment_name=experiment_name)
 
         self.metadata_key = metadata_key or "open_ephys_events"
-        # The recordings of the selected experiment, in order. They share the experiment's clock, so their
-        # arrays are concatenated rather than treated as separate sources.
-        self._stream_sources = streams[stream_name]
+        # Each stream maps to the recordings of the selected experiment, in order. They share the experiment's
+        # clock, so their arrays are concatenated rather than treated as separate sources.
+        self._streams = {
+            stream_name: experiments[experiment_name][stream_name]
+            for stream_name in sorted(experiments[experiment_name])
+        }
 
-        is_text = self._stream_sources[0]["kind"] == "text"
         available_sources = {
-            stream_name: {"supported_operations": ["separation"] if is_text else ["detection", "separation"]}
+            stream_name: {
+                "supported_operations": (
+                    ["separation"] if stream_sources[0]["kind"] == "text" else ["detection", "separation"]
+                )
+            }
+            for stream_name, stream_sources in self._streams.items()
         }
         resolved_configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         if resolved_configuration is None:
-            # One event type for the whole stream, with every recorded edge or message as an occurrence.
-            default_name = "messages" if is_text else re.sub(r"[^a-zA-Z0-9]+", "_", stream_name).strip("_")
-            resolved_configuration = {default_name: {"source": stream_name}}
+            # One event type per stream, with every recorded edge or message as an occurrence.
+            resolved_configuration = {
+                re.sub(r"[^a-zA-Z0-9]+", "_", stream_name).strip("_"): {"source": stream_name}
+                for stream_name in self._streams
+            }
         self._event_extraction_configuration = resolved_configuration
 
-        # Last, because the base registers the event types with `temporal_alignment`, which reads the stream sources
+        # Last, because the base registers the event types with `temporal_alignment`, which reads the streams
         super().__init__(
             folder_path=folder_path,
-            stream_name=stream_name,
             block_index=block_index,
             event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
@@ -168,7 +140,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             The metadata dictionary for this interface.
         """
         metadata = super().get_metadata()
-        session_start_time = _read_session_start_time(recording_folder=self._stream_sources[0]["recording_folder"])
+        first_stream_sources = next(iter(self._streams.values()))
+        session_start_time = _read_session_start_time(recording_folder=first_stream_sources[0]["recording_folder"])
         if session_start_time is not None:
             metadata["NWBFile"].update(session_start_time=session_start_time)
 
@@ -215,42 +188,21 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
-        """Build the internal event representation from the stream's ``.npy`` arrays, cached after the first call.
+        """Build the internal event representation from the streams' ``.npy`` arrays, cached after the first call.
 
-        Each entry of the configuration reads every record of the stream. An entry with ``detection`` keeps the
+        Each entry of the configuration reads every record of its stream. An entry with ``detection`` keeps the
         edges of its line, or pairs them into pulses, and ``separation`` then splits an entry by payload.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
 
-        timestamps = np.concatenate([_read_timestamps(source=source) for source in self._stream_sources])
-        if self._stream_sources[0]["kind"] == "text":
-            text = np.concatenate(
-                [np.char.decode(np.load(source["path"] / "text.npy")) for source in self._stream_sources]
-            )
-            payload = {"text": text}
-        else:
-            states = np.concatenate([_read_states(path=source["path"]) for source in self._stream_sources])
-            full_words = [_read_full_words(path=source["path"]) for source in self._stream_sources]
-
-            # A state stores line k as k + 1, so that line 0 can carry the sign of the direction.
-            payload = {
-                "open_ephys_state": states,
-                "line": np.abs(states) - 1,
-                "onset": np.where(states > 0, "rising", "falling"),
-            }
-            if all(word is not None for word in full_words):
-                payload["full_word"] = np.concatenate(full_words)
-                widths = {source["num_channels"] for source in self._stream_sources}
-                if len(widths) == 1:
-                    width = next(iter(widths))
-                    if width and width <= 64 and np.all(payload["full_word"] < 1 << width):
-                        payload["full_word_pattern"] = np.asarray(
-                            [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
-                        )
-
+        records_by_stream = {}
         events_by_entry = {}
         for entry_name, entry in self._event_extraction_configuration.items():
+            stream_name = entry["source"]
+            if stream_name not in records_by_stream:
+                records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
+            timestamps, payload = records_by_stream[stream_name]
             records = _EventsData(event_type_source_id=entry_name, timestamps=timestamps, payload=payload)
             if "detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
@@ -275,6 +227,37 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
 
         self._events_data_dict = _separate_events(self._event_extraction_configuration, events_by_entry)
         return self._events_data_dict
+
+
+def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    """Read the timestamps and payload of one event stream, its recordings concatenated in order.
+
+    A digital input stream gives one record per edge, and a Message Center stream one per message.
+    """
+    timestamps = np.concatenate([_read_timestamps(source=source) for source in stream_sources])
+    if stream_sources[0]["kind"] == "text":
+        text = np.concatenate([np.char.decode(np.load(source["path"] / "text.npy")) for source in stream_sources])
+        return timestamps, {"text": text}
+
+    states = np.concatenate([_read_states(path=source["path"]) for source in stream_sources])
+    full_words = [_read_full_words(path=source["path"]) for source in stream_sources]
+
+    # A state stores line k as k + 1, so that line 0 can carry the sign of the direction.
+    payload = {
+        "open_ephys_state": states,
+        "line": np.abs(states) - 1,
+        "onset": np.where(states > 0, "rising", "falling"),
+    }
+    if all(word is not None for word in full_words):
+        payload["full_word"] = np.concatenate(full_words)
+        widths = {source["num_channels"] for source in stream_sources}
+        if len(widths) == 1:
+            width = next(iter(widths))
+            if width and width <= 64 and np.all(payload["full_word"] < 1 << width):
+                payload["full_word_pattern"] = np.asarray(
+                    [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
+                )
+    return timestamps, payload
 
 
 def _discover_event_streams(folder_path: Path) -> dict[str, dict[str, list[dict]]]:
@@ -348,23 +331,6 @@ def _select_experiment(experiments: dict[str, dict], block_index: int | None) ->
             f"experiments found: {experiment_names}."
         )
     return experiment_names[block_index]
-
-
-def _select_stream(streams: dict[str, list[dict]], stream_name: str | None, experiment_name: str) -> str:
-    """Return the name of the stream to read, which ``stream_name`` names when the experiment has several."""
-    available_streams = sorted(streams)
-    if stream_name is None:
-        if len(available_streams) > 1:
-            raise ValueError(
-                f"More than one event stream is detected in '{experiment_name}'! Please specify which "
-                "stream you wish to read with the `stream_name` argument. To see what streams are "
-                "available, call `OpenEphysBinaryEventsInterface.get_stream_names(folder_path=...)`. "
-                f"The available streams are {available_streams}."
-            )
-        return available_streams[0]
-    if stream_name not in available_streams:
-        raise ValueError(f"The selected stream '{stream_name}' is not in the available streams {available_streams}!")
-    return stream_name
 
 
 def _folder_sort_key(folder_name: str) -> tuple[int, str]:
