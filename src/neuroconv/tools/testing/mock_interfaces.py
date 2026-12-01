@@ -55,6 +55,7 @@ from ...tools.signal_processing import (
     _detect_code_changes,
     _detect_events,
     _detect_occurrences,
+    _detect_pattern_changes,
     _detect_strobed_codes,
     _samples_to_seconds,
 )
@@ -397,7 +398,7 @@ class MockEventsInterface(BaseEventsInterface):
             # each mode's columns outright is what makes which-mode-covers-which readable.
             payload = self._get_events_data_dict()[event_type_source_id].payload
             if "event_code" in payload:
-                # Occurrences detected with on_code_change or on_strobe carry the code their lines formed.
+                # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
                 columns = {
                     "event_code": {
                         "column_name": "event_code",
@@ -546,6 +547,16 @@ class MockEventsInterface(BaseEventsInterface):
                 return _EventsData(
                     event_type_source_id=event_type_source_id,
                     timestamps=timestamps,
+                    payload={"event_code": event_codes},
+                )
+            if "on_pattern" in entry["detection"]:
+                timestamps, durations, event_codes = _detect_pattern_changes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    durations=durations,
                     payload={"event_code": event_codes},
                 )
             timestamps, durations = _detect_occurrences(
