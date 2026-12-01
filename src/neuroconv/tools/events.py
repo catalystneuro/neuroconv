@@ -421,6 +421,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     becomes one event type per distinct value, or pair of values, of ``by_payload_fields``, in order of
     first occurrence, or one per item of ``select`` in the order listed. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
+    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
+    ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -439,7 +441,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     Raises
     ------
     ValueError
-        If two event types get the same identifier.
+        If two event types get the same identifier, including a field that holds both the text
+        ``"missing"`` and missing values.
     """
     events_by_identifier = {}
     origins = {}  # identifier -> where the event type came from, to explain a collision
@@ -454,7 +457,9 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                 values = []
                 for field in fields:
                     value = events.payload[field][index]
-                    values.append(value.item() if isinstance(value, np.generic) else value)
+                    value = value.item() if isinstance(value, np.generic) else value
+                    # Every NaN is one key, held as None, since NaN is not equal to itself.
+                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
             selection = separation.get("select")
@@ -465,14 +470,43 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
             else:
                 requested = list(dict.fromkeys(tuple(item[field] for field in fields) for item in selection))
 
-            groups = [
-                (
-                    "_".join([entry_name, *(str(value) for value in values)]),
-                    f"entry {entry_name!r} with {dict(zip(fields, values))}",
-                    np.asarray(indices_by_values.get(values, []), dtype=int),
+            groups = []
+            requested_by_identifier = {}
+            for values in requested:
+                labels = ["missing" if value is None else str(value) for value in values]
+                identifier = "_".join([entry_name, *labels])
+                clashing = requested_by_identifier.setdefault(identifier, values)
+                for position, field in enumerate(fields):
+                    if {values[position], clashing[position]} == {None, "missing"}:
+                        # The remedy splits the requests between two entries: the missing values go to the second.
+                        split = {
+                            name: {
+                                "by_payload_fields": fields,
+                                "select": [
+                                    other[0] if len(fields) == 1 else dict(zip(fields, other))
+                                    for other in requested
+                                    if (other[position] is None) == goes_to_second
+                                ],
+                            }
+                            for name, goes_to_second in [(entry_name, False), (f"{entry_name}_without_{field}", True)]
+                        }
+                        raise ValueError(
+                            f"Event extraction entry {entry_name!r} separates by {field!r}, where some occurrences "
+                            f"have the text 'missing' and others have no value (None or NaN). Occurrences with no "
+                            f"value get an event type ending in '_missing', so the two can't be told apart in one "
+                            f"entry. Split it into two entries with the same settings as {entry_name!r} except for the "
+                            f"separation, for example:\n"
+                            + "\n".join(
+                                f"    {name!r}: 'separation': {separation}" for name, separation in split.items()
+                            )
+                        )
+                groups.append(
+                    (
+                        identifier,
+                        f"entry {entry_name!r} with {dict(zip(fields, values))}",
+                        np.asarray(indices_by_values.get(values, []), dtype=int),
+                    )
                 )
-                for values in requested
-            ]
 
         for identifier, origin, indices in groups:
             if identifier in origins:
