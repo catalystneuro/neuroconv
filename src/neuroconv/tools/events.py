@@ -35,12 +35,17 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
             },
             "detection": {
                 "type": "object",
-                # One method per entry. `on_change` watches one line. `on_code_change` and `on_strobe` read the
-                # code that the state of several lines forms, so they name them.
-                "oneOf": [{"required": ["on_change"]}, {"required": ["on_code_change"]}, {"required": ["on_strobe"]}],
+                # One method per entry. `on_change` watches one line. `on_code_change`, `on_strobe` and
+                # `on_pattern` read the code that the state of several lines forms, so they name them.
+                "oneOf": [
+                    {"required": ["on_change"]},
+                    {"required": ["on_code_change"]},
+                    {"required": ["on_strobe"]},
+                    {"required": ["on_pattern"]},
+                ],
                 "if": {"required": ["on_change"]},
                 "then": {"properties": {"lines": {"maxItems": 1}}},
-                "dependencies": {"on_code_change": ["lines"], "on_strobe": ["lines"]},
+                "dependencies": {"on_code_change": ["lines"], "on_strobe": ["lines"], "on_pattern": ["lines"]},
                 "properties": {
                     "lines": {
                         "type": "array",
@@ -63,6 +68,25 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                         "properties": {
                             "line": {"type": "integer", "minimum": 0},
                             "onset": {"enum": ["rising", "falling"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "on_pattern": {
+                        "type": "object",
+                        "required": ["patterns", "onset"],
+                        "properties": {
+                            # Each pattern lists the selected lines that are high.
+                            "patterns": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {"type": "integer", "minimum": 0},
+                                    "minItems": 1,
+                                },
+                                "minItems": 1,
+                            },
+                            "onset": {"enum": ["entering", "leaving"]},
+                            "end": {"enum": ["entering", "leaving"]},
                         },
                         "additionalProperties": False,
                     },

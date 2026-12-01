@@ -848,6 +848,101 @@ class TestEventDetection:
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
+    def test_two_patterns_give_events_with_their_codes(self):
+        """The patterns [0, 2] and [1, 2] hold where marked (x). Each stretch is an event (*) that ends when the
+        lines leave the patterns (|), and its code says which pattern the lines entered.
+
+        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0   0   1   1   0   0   1   1   0   0   1   1   0
+        line 1   0   0   0   1   1   1   1   1   0   0   0   0
+        line 2   0   0   1   0   1   0   0   1   0   0   1   0
+        code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns         x       x           x           x
+        events           *---|   *---|       *---|       *---|
+        """
+        configuration = {
+            "trials": {
+                "source": "digital_port",
+                "detection": {
+                    "lines": [0, 1, 2],
+                    "on_pattern": {"patterns": [[0, 2], [1, 2]], "onset": "entering", "end": "leaving"},
+                },
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        expected_timestamps = [0.2, 0.4, 0.7, 1.0]
+        expected_durations = [0.1, 0.1, 0.1, 0.1]
+        expected_event_codes = [5, 6, 6, 5]
+        table = nwbfile.get_events_table("Trials")
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+        np.testing.assert_allclose(table["duration"][:], expected_durations)
+        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+
+    def test_moving_between_listed_patterns_is_not_an_event(self):
+        """The patterns [1] and [1, 2] hold where marked (x). Entering them is an event (*) that ends when the
+        lines leave them (|).
+
+        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0   0   1   1   0   0   1   1   0   0   1   1   0
+        line 1   0   0   0   1   1   1   1   1   0   0   0   0
+        line 2   0   0   1   0   1   0   0   1   0   0   1   0
+        code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns             x   x           x
+        events               *-------|       *---|
+
+        The move from [1] to [1, 2] at 0.4 s stays inside the patterns, so it is not an event. At 0.5 s line 0
+        rises, so the lines leave them.
+        """
+        configuration = {
+            "trials": {
+                "source": "digital_port",
+                "detection": {
+                    "lines": [0, 1, 2],
+                    "on_pattern": {"patterns": [[1], [1, 2]], "onset": "entering", "end": "leaving"},
+                },
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        expected_timestamps = [0.3, 0.7]
+        expected_durations = [0.2, 0.1]
+        expected_event_codes = [2, 6]
+        table = nwbfile.get_events_table("Trials")
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+        np.testing.assert_allclose(table["duration"][:], expected_durations)
+        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+
+    def test_pattern_leaving_gives_one_event_per_exit(self):
+        """Each time the lines leave the pattern [0] (x) is an event (*), carrying the code they changed to.
+
+        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0   0   1   1   0   0   1   1   0   0   1   1   0
+        line 1   0   0   0   1   1   1   1   1   0   0   0   0
+        line 2   0   0   1   0   1   0   0   1   0   0   1   0
+        code     0   1   5   2   6   3   3   6   0   1   5   0
+        pattern      x                               x
+        events           *                               *
+
+        Line 0 stays high at 0.2 and 1.0 s, but line 2 rises, so the lines leave the pattern.
+        """
+        configuration = {
+            "exits": {
+                "source": "digital_port",
+                "detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        expected_timestamps = [0.2, 1.0]
+        expected_event_codes = [5, 5]
+        table = nwbfile.get_events_table("Exits")
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+
     def test_end_pairs_line_changes_into_events_with_duration(self):
         """Each rise of line 1 is paired with its next fall (|) into one event (*).
 

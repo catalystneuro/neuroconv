@@ -522,6 +522,64 @@ def _detect_strobed_codes(
     return onsets, event_codes
 
 
+# The reading of `_detect_events` that each `on_pattern` onset and end of an `event_extraction_configuration`
+# entry ask for, on the line that is high while the selected lines are in one of the patterns.
+_ON_PATTERN_READINGS = {
+    ("entering", None): "rising",
+    ("leaving", None): "falling",
+    ("entering", "leaving"): "high_period",
+    ("leaving", "entering"): "low_period",
+}
+
+
+def _detect_pattern_changes(
+    entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
+    """Detect the occurrences of an ``on_pattern`` entry: the selected lines entering or leaving the patterns.
+
+    A pattern lists the selected lines that are high, and the other selected lines are low. The lines are in
+    the patterns while they are in any of them, so moving from one listed pattern to another is not an
+    occurrence. ``onset`` says whether entering or leaving the patterns starts an occurrence, and an ``end``
+    gives its duration.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    trace : numpy.ndarray
+        The samples of the entry's source, one integer per sample whose bit ``k`` is line ``k``.
+    timestamps : numpy.ndarray or callable
+        The time of each sample, or a function from sample indices to times, as :func:`_samples_to_seconds`
+        takes them.
+
+    Returns
+    -------
+    onsets : numpy.ndarray
+        The time of each occurrence, in seconds.
+    durations : numpy.ndarray or None
+        The duration of each occurrence when ``on_pattern`` has an ``end``, otherwise ``None``.
+    event_codes : numpy.ndarray
+        The code the lines changed to at each onset, ``detection.lines[k]`` supplying bit ``k``, as the
+        narrowest unsigned integer type that holds it.
+    """
+    detection = entry["detection"]
+    lines = list(detection["lines"])
+    on_pattern = detection["on_pattern"]
+    code = _select_bits(trace=trace, bits=lines)
+    pattern_codes = [sum(1 << lines.index(line) for line in pattern) for pattern in on_pattern["patterns"]]
+    in_patterns = np.isin(code, pattern_codes).astype("int8")
+    reading = _ON_PATTERN_READINGS[(on_pattern["onset"], on_pattern.get("end"))]
+    onset_samples, offset_samples = _detect_events(in_patterns, reading)
+    onsets, durations = _samples_to_seconds(
+        onset_samples=onset_samples,
+        offset_samples=offset_samples,
+        timestamps=timestamps,
+        event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
+    )
+    event_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, durations, event_codes
+
+
 def _run_length_encode_labels(
     labels: np.ndarray,
     timestamps: np.ndarray,
