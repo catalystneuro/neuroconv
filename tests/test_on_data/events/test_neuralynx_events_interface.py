@@ -13,15 +13,10 @@ except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
 
-class NeuralynxEventsInterfaceMixin(EventsInterfaceTestMixin):
-    """The interface class and the default event type shared by the Neuralynx test classes."""
+class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
+    """Cheetah 5.4 on Cheetah64 hardware, where every TTL word has the highest line of the port set."""
 
     data_interface_cls = NeuralynxEventsInterface
-    expected_temporal_alignment_keys = ("event_records",)
-
-
-class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
-    """Cheetah 5.4 on Cheetah64 hardware, where every TTL word has the highest line of the port set."""
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -32,6 +27,7 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         / "cheetah64_hardware"
         / "Events.nev"
     )
+    expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
 
     def check_extracted_metadata(self, metadata: dict):
@@ -69,8 +65,10 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         assert list(event_records["event_string"][:]) == expected_event_strings
 
 
-class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
+class TestNamedTTLValues(EventsInterfaceTestMixin):
     """Cheetah 6.4, where the user named two TTL values, so their records carry the name in place of the TTL text."""
+
+    data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -82,6 +80,7 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         / "Events.nev"
     )
     # The start of the recording and the typed comment have no source; the named inputs are sources.
+    expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = (
         "detection",
         "stimulation",
@@ -167,8 +166,10 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         assert list(event_records["event_id"][:]) == expected_event_ids
 
 
-class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
+class TestStimulationMessages(EventsInterfaceTestMixin):
     """Pegasus 2.2.1, with the messages a stimulation writes between the start and the stop of the recording."""
+
+    data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -180,6 +181,7 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
         / "Events.nev"
     )
     # Every record is a message with no TTL value, so the file lists no source.
+    expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ()
 
     def check_extracted_metadata(self, metadata: dict):
@@ -207,8 +209,10 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
         assert event_records.colnames == expected_colnames
 
 
-class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
+class TestNamedInputAsSource(EventsInterfaceTestMixin):
     """Cheetah 6.4, reading the input the user named "stimulation" as an event type of its own."""
+
+    data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -221,7 +225,11 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
         event_extraction_configuration={"stimulation": {"source": "stimulation"}},
     )
     expected_temporal_alignment_keys = ("stimulation",)
-    expected_event_sources = TestNamedTTLValues.expected_event_sources
+    expected_event_sources = (
+        "detection",
+        "stimulation",
+        "TTL Input on AcqSystem1_0 board 0 port 0",
+    )
 
     def check_extracted_metadata(self, metadata: dict):
         # The text of a named input states no board, port or port direction, so the type has none of those columns.
@@ -243,8 +251,10 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
         assert list(stimulation["ttl_value"][:]) == expected_ttl_values
 
 
-class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
+class TestPortWordsSeparated(EventsInterfaceTestMixin):
     """Cheetah 5.5.1, reading two words of port 0 as event types of their own, from a file not closed properly."""
+
+    data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -297,10 +307,13 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         assert list(word_134["port"][:]) == expected_ports
 
 
-class TestHeaderWithoutDateLines(NeuralynxEventsInterfaceMixin):
-    """Pegasus 2.1.1, which wrote this header without its opened and closed lines, so there is no session start."""
+class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
+    """Pegasus 2.1.1 with the first header line and the date lines stripped by hand, so there is no session start."""
+
+    data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
+    expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
 
     def check_extracted_metadata(self, metadata: dict):
