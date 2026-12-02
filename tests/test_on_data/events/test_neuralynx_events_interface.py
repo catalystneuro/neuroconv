@@ -168,6 +168,22 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
     # Every record is a message with no TTL value, so the file lists no source.
     expected_event_sources = ()
 
+    def check_extracted_metadata(self, metadata: dict):
+        # No record states a board, port or port direction, so the table has none of those columns.
+        expected_columns = {
+            "event_id": {
+                "column_name": "event_id",
+                "description": "The event id Cheetah or Pegasus wrote for the record, naming the kind of event.",
+            },
+            "ttl_value": {
+                "column_name": "ttl_value",
+                "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
+            },
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
+        }
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
+        assert event_types["event_records"]["columns"] == expected_columns
+
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
@@ -202,6 +218,22 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
     )
     expected_temporal_alignment_keys = ("stimulation",)
     expected_event_sources = TestNamedTTLValues.expected_event_sources
+
+    def check_extracted_metadata(self, metadata: dict):
+        # The text of a named input states no board, port or port direction, so the type has none of those columns.
+        expected_columns = {
+            "event_id": {
+                "column_name": "event_id",
+                "description": "The event id Cheetah or Pegasus wrote for the record, naming the kind of event.",
+            },
+            "ttl_value": {
+                "column_name": "ttl_value",
+                "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
+            },
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
+        }
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
+        assert event_types["stimulation"]["columns"] == expected_columns
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -244,7 +276,28 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
     def check_extracted_metadata(self, metadata: dict):
         # Cheetah did not close this file properly, but the opening time is still in the header.
         expected_session_start_time = "2019-12-13T15:13:26.211000"
+        # Each word of port 0 keeps the columns its records state.
+        expected_columns = {
+            "event_id": {
+                "column_name": "event_id",
+                "description": "The event id Cheetah or Pegasus wrote for the record, naming the kind of event.",
+            },
+            "ttl_value": {
+                "column_name": "ttl_value",
+                "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
+            },
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
+            "board": {"column_name": "board", "description": "The board number stated in the event string."},
+            "port": {"column_name": "port", "description": "The port number stated in the event string."},
+            "port_direction": {
+                "column_name": "port_direction",
+                "description": "The direction, input or output, of the port as stated in the event string.",
+            },
+        }
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
+        assert event_types["port_0_198"]["columns"] == expected_columns
+        assert event_types["port_0_134"]["columns"] == expected_columns
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -271,7 +324,26 @@ class TestHeaderWithoutDateLines(NeuralynxEventsInterfaceMixin):
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
 
     def check_extracted_metadata(self, metadata: dict):
+        expected_columns = {
+            "event_id": {
+                "column_name": "event_id",
+                "description": "The event id Cheetah or Pegasus wrote for the record, naming the kind of event.",
+            },
+            "ttl_value": {
+                "column_name": "ttl_value",
+                "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
+            },
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
+            "board": {"column_name": "board", "description": "The board number stated in the event string."},
+            "port": {"column_name": "port", "description": "The port number stated in the event string."},
+            "port_direction": {
+                "column_name": "port_direction",
+                "description": "The direction, input or output, of the port as stated in the event string.",
+            },
+        }
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         assert "session_start_time" not in metadata["NWBFile"]
+        assert event_types["event_records"]["columns"] == expected_columns
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
