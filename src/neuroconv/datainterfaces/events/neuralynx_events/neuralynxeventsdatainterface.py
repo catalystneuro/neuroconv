@@ -29,7 +29,7 @@ _COLUMNS = {
 _DERIVED_COLUMNS = {
     "board": "The board number stated in the event string.",
     "port": "The port number stated in the event string.",
-    "direction": "The input or output direction stated in the event string.",
+    "port_direction": "The direction, input or output, of the port as stated in the event string.",
 }
 
 
@@ -164,15 +164,15 @@ class NeuralynxEventsInterface(BaseEventsInterface):
 
 
 def _read_records(event_type_source_id: str, records: np.ndarray) -> _EventsData:
-    """The records as one event type, with a board, port or direction column only when a record's text states it."""
+    """The records as one event type, with a board, port or port direction column only when a record's text states it."""
     event_string = np.asarray(records["event_string"].tolist(), dtype=str)
     payload = dict(event_id=records["event_id"], ttl_value=records["ttl_value"], event_string=event_string)
     for field in ("board", "port"):
         values = records[field]
         if (values >= 0).any():
             payload[field] = np.where(values >= 0, values, np.nan)
-    if records["ttl_direction"].any():
-        payload["direction"] = np.asarray(records["ttl_direction"].tolist(), dtype=str)
+    if records["port_direction"].any():
+        payload["port_direction"] = np.asarray(records["port_direction"].tolist(), dtype=str)
 
     return _EventsData(
         event_type_source_id=event_type_source_id,

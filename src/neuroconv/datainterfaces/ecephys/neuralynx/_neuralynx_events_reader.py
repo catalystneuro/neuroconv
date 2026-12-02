@@ -86,7 +86,7 @@ class _NeuralynxEventFile:
     records: np.ndarray
     """Structured, one row per record in file order: `timestamp` (microseconds), `system_id`, `event_id`,
     `ttl_value` (the 16-bit port word), `extra`, `event_string`, `source` (the string without the captured word of
-    a TTL record, the string of a named input, or None for a record with no TTL value), and from the string of a TTL record `ttl_direction` ("input",
+    a TTL record, the string of a named input, or None for a record with no TTL value), and from the string of a TTL record `port_direction` ("input",
     "output" or ""), `device`, `board` and `port` (-1 when the string does not say)."""
     trailing_bytes: int
 
@@ -178,7 +178,7 @@ def _decode_records(raw_records: np.ndarray) -> np.ndarray:
             ("extra", "<i4", (8,)),
             ("event_string", object),
             ("source", object),
-            ("ttl_direction", object),
+            ("port_direction", object),
             ("device", object),
             ("board", "<i4"),
             ("port", "<i4"),
@@ -196,7 +196,7 @@ def _decode_records(raw_records: np.ndarray) -> np.ndarray:
             records[index]["source"] = event_string
         else:
             records[index]["source"] = None
-        records[index]["ttl_direction"] = source["direction"]
+        records[index]["port_direction"] = source["direction"]
         records[index]["device"] = source["device"]
         records[index]["board"] = source["board"]
         records[index]["port"] = source["port"]

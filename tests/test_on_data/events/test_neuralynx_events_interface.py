@@ -46,9 +46,9 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
             },
             "event_string": {"column_name": "event_string", "description": "The event string of the record."},
             "board": {"column_name": "board", "description": "The board number stated in the event string."},
-            "direction": {
-                "column_name": "direction",
-                "description": "The input or output direction stated in the event string.",
+            "port_direction": {
+                "column_name": "port_direction",
+                "description": "The direction, input or output, of the port as stated in the event string.",
             },
         }
         expected_metadata = {
@@ -68,16 +68,16 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
         # The words are unsigned: each has the highest line of the port set, so it is 0x8000 or more.
         expected_ttl_values = [0xFFE1, 0xFFE0, 0xFFE4, 0xFFE2, 0xFFE0]
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "direction")
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "port_direction")
         expected_boards = [0, 0, 0, 0, 0]
-        expected_directions = ["input", "input", "input", "input", "input"]
+        expected_port_directions = ["input", "input", "input", "input", "input"]
         expected_first_event_string = "Cheetah 32 DIO board 0 input TTL (0xFFE1)"
         assert event_records.colnames == expected_colnames
         assert np.allclose(event_records["timestamp"][:], expected_timestamps)
         assert list(event_records["ttl_value"][:]) == expected_ttl_values
         assert event_records["ttl_value"][:].dtype == np.uint16
         assert list(event_records["board"][:]) == expected_boards
-        assert list(event_records["direction"][:]) == expected_directions
+        assert list(event_records["port_direction"][:]) == expected_port_directions
         assert event_records["event_string"][0] == expected_first_event_string
 
 
@@ -100,6 +100,28 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
 
+    def check_extracted_metadata(self, metadata: dict):
+        # The port records state a port, so this file has the port column that the Cheetah64 file lacks.
+        expected_columns = {
+            "event_id": {
+                "column_name": "event_id",
+                "description": "The event id Cheetah or Pegasus wrote for the record, naming the kind of event.",
+            },
+            "ttl_value": {
+                "column_name": "ttl_value",
+                "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
+            },
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
+            "board": {"column_name": "board", "description": "The board number stated in the event string."},
+            "port": {"column_name": "port", "description": "The port number stated in the event string."},
+            "port_direction": {
+                "column_name": "port_direction",
+                "description": "The direction, input or output, of the port as stated in the event string.",
+            },
+        }
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
+        assert event_types["event_records"]["columns"] == expected_columns
+
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
@@ -116,7 +138,7 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         # The first four records state no board or port, so those cells are empty; the fifth is port 0 of board 0.
         expected_boards = [np.nan, np.nan, np.nan, np.nan, 0]
         expected_ports = [np.nan, np.nan, np.nan, np.nan, 0]
-        expected_directions = ["", "", "", "", "input"]
+        expected_port_directions = ["", "", "", "", "input"]
         # The named records keep their TTL value: "detection" is 0x1 and "stimulation" is 0x2.
         expected_ttl_values = [0, 0, 1, 2, 0]
         expected_event_ids = [19, 4, 11, 11, 11]
@@ -125,7 +147,7 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         assert list(event_records["event_string"][:5]) == expected_texts
         np.testing.assert_array_equal(event_records["board"][:5], expected_boards)
         np.testing.assert_array_equal(event_records["port"][:5], expected_ports)
-        assert list(event_records["direction"][:5]) == expected_directions
+        assert list(event_records["port_direction"][:5]) == expected_port_directions
         assert list(event_records["ttl_value"][:5]) == expected_ttl_values
         assert list(event_records["event_id"][:5]) == expected_event_ids
         assert np.isclose(event_records["timestamp"][0], expected_first_timestamp)
@@ -186,7 +208,7 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
         nwbfile = read_nwb(nwbfile_path)
 
         stimulation = nwbfile.events["Stimulation"]
-        # The text of a named input states no board, port or direction, so the table has none of those columns.
+        # The text of a named input states no board, port or port direction, so the table has none of those columns.
         expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
         expected_event_strings = {"stimulation"}
         expected_ttl_values = {2}
