@@ -16,123 +16,6 @@ except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
 
-class TestOpenEphysBinaryEventsInterfaceEdgeCases:
-    """Stream discovery, argument errors and streams with nothing to write, each read from a published
-    recording without running a conversion."""
-
-    with_sync_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync"
-    multiexp_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_multiexp_multistream"
-    missing_folders_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_missing_folders"
-    two_nodes_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.x_two_nodes"
-    no_events_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_onebox_neuropixels_nontrivial_wiring"
-
-    def test_get_available_event_sources(self):
-        # The Message Center and the events of each device, named by its stream and the event folder.
-        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=self.with_sync_folder_path)
-        assert sources == ["MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL"]
-
-    def test_get_available_event_sources_skips_folders_never_written(self):
-        # This recording's structure.oebin lists four event streams but only two were written to disk
-        # (ProbeC and MessageCenter are absent); the streams that exist are still read.
-        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(
-            folder_path=self.missing_folders_folder_path
-        )
-        assert sources == ["PXIe-6341/TTL", "ProbeB/TTL"]
-
-    def test_default_writes_every_stream(self):
-        interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        expected_table_lengths = {
-            "MessageCenter": 1124,
-            "PXIe6341TTL": 3143 + 1121 + 62630 + 93947,
-            "ProbeAAPTTL": 3143,
-            "ProbeALFPTTL": 3143,
-        }
-        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
-
-    def test_default_metadata_keys_are_snake_case(self):
-        interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
-        event_types = interface.get_metadata()["Events"]["open_ephys_events"]["event_types"]
-        expected_event_names = {
-            "message_center": "MessageCenter",
-            "pxie_6341_ttl": "PXIe6341TTL",
-            "probe_a_ap_ttl": "ProbeAAPTTL",
-            "probe_a_lfp_ttl": "ProbeALFPTTL",
-        }
-        assert {key: event_type["event_name"] for key, event_type in event_types.items()} == expected_event_names
-
-    def test_events_written_by_a_plugin_are_not_sources(self):
-        # A Phase Detector filed 416 detections on the board's stream, beside the board's own events.
-        folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v1.0.x_spikes_and_processor_ttl_events"
-        expected_sources = ["MessageCenter", "acquisition_board/TTL"]
-        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=folder_path)
-        assert sources == expected_sources
-
-    def test_get_available_experiments(self):
-        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.multiexp_folder_path)
-        record_node_folder = self.multiexp_folder_path / "Record Node 101"
-        assert experiments == [
-            record_node_folder / "experiment1",
-            record_node_folder / "experiment3",
-            record_node_folder / "experiment6",
-        ]
-
-    def test_get_available_experiments_counts_each_record_node(self):
-        # Each Record Node writes its own copy of an experiment, so one experiment under two nodes is two.
-        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.two_nodes_folder_path)
-        assert experiments == [
-            self.two_nodes_folder_path / "RecordNode103" / "experiment1",
-            self.two_nodes_folder_path / "RecordNode105" / "experiment1",
-        ]
-
-    def test_several_experiments_raise_listing_them(self):
-        with pytest.raises(ValueError, match="holds more than one experiment") as error:
-            OpenEphysBinaryEventsInterface(folder_path=self.multiexp_folder_path)
-        assert str(self.multiexp_folder_path / "Record Node 101" / "experiment6") in str(error.value)
-
-    def test_folder_inside_an_experiment_raises(self):
-        recording_folder = self.with_sync_folder_path / "Record Node 104" / "experiment1" / "recording1"
-        with pytest.raises(ValueError, match="is inside the experiment folder"):
-            OpenEphysBinaryEventsInterface(folder_path=recording_folder)
-
-    def test_session_start_time_absent(self):
-        # This Record Node wrote a sync_messages.txt older than v0.6, which has no computer clock, and no
-        # settings.xml, so no start time is reported and nothing raises over it.
-        experiment_folder = self.two_nodes_folder_path / "RecordNode103" / "experiment1"
-        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=experiment_folder)
-        assert sources == ["Message_Center-904.0/TEXT_group_1"]
-
-        interface = OpenEphysBinaryEventsInterface(folder_path=experiment_folder)
-        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
-
-    def test_no_recording_found(self, tmp_path):
-        with pytest.raises(ValueError, match="No Open Ephys binary recording was found"):
-            OpenEphysBinaryEventsInterface(folder_path=tmp_path)
-
-    def test_message_center_without_messages_writes_an_empty_table(self):
-        interface = OpenEphysBinaryEventsInterface(
-            folder_path=self.no_events_folder_path,
-            event_extraction_configuration={"messages": {"source": "MessageCenter"}},
-        )
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        expected_table_lengths = {"Messages": 0}
-        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
-
-    def test_stream_without_events_or_declared_lines_writes_an_empty_table(self):
-        interface = OpenEphysBinaryEventsInterface(
-            folder_path=self.no_events_folder_path,
-            event_extraction_configuration={"probe_a": {"source": "ProbeA/TTL"}},
-        )
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        assert [len(table) for table in nwbfile.events.values()] == [0]
-
-
 class OpenEphysBinaryEventsInterfaceMixin(EventsInterfaceTestMixin):
     """The interface class shared by the Open Ephys test classes."""
 
@@ -448,6 +331,123 @@ class TestUnsynchronizedStream(OpenEphysBinaryEventsInterfaceMixin):
         assert len(table) == expected_number_of_events
         np.testing.assert_array_equal(table["sample_number"][:4], expected_first_sample_numbers)
         np.testing.assert_allclose(table["timestamp"][:4], expected_first_timestamps, atol=1e-6)
+
+
+class TestOpenEphysBinaryEventsInterfaceEdgeCases:
+    """Stream discovery, argument errors and streams with nothing to write, each read from a published
+    recording without running a conversion."""
+
+    with_sync_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync"
+    multiexp_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_multiexp_multistream"
+    missing_folders_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_missing_folders"
+    two_nodes_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.x_two_nodes"
+    no_events_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_onebox_neuropixels_nontrivial_wiring"
+
+    def test_get_available_event_sources(self):
+        # The Message Center and the events of each device, named by its stream and the event folder.
+        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=self.with_sync_folder_path)
+        assert sources == ["MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL"]
+
+    def test_get_available_event_sources_skips_folders_never_written(self):
+        # This recording's structure.oebin lists four event streams but only two were written to disk
+        # (ProbeC and MessageCenter are absent); the streams that exist are still read.
+        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(
+            folder_path=self.missing_folders_folder_path
+        )
+        assert sources == ["PXIe-6341/TTL", "ProbeB/TTL"]
+
+    def test_default_writes_every_stream(self):
+        interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        expected_table_lengths = {
+            "MessageCenter": 1124,
+            "PXIe6341TTL": 3143 + 1121 + 62630 + 93947,
+            "ProbeAAPTTL": 3143,
+            "ProbeALFPTTL": 3143,
+        }
+        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
+
+    def test_default_metadata_keys_are_snake_case(self):
+        interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
+        event_types = interface.get_metadata()["Events"]["open_ephys_events"]["event_types"]
+        expected_event_names = {
+            "message_center": "MessageCenter",
+            "pxie_6341_ttl": "PXIe6341TTL",
+            "probe_a_ap_ttl": "ProbeAAPTTL",
+            "probe_a_lfp_ttl": "ProbeALFPTTL",
+        }
+        assert {key: event_type["event_name"] for key, event_type in event_types.items()} == expected_event_names
+
+    def test_events_written_by_a_plugin_are_not_sources(self):
+        # A Phase Detector filed 416 detections on the board's stream, beside the board's own events.
+        folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v1.0.x_spikes_and_processor_ttl_events"
+        expected_sources = ["MessageCenter", "acquisition_board/TTL"]
+        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=folder_path)
+        assert sources == expected_sources
+
+    def test_get_available_experiments(self):
+        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.multiexp_folder_path)
+        record_node_folder = self.multiexp_folder_path / "Record Node 101"
+        assert experiments == [
+            record_node_folder / "experiment1",
+            record_node_folder / "experiment3",
+            record_node_folder / "experiment6",
+        ]
+
+    def test_get_available_experiments_counts_each_record_node(self):
+        # Each Record Node writes its own copy of an experiment, so one experiment under two nodes is two.
+        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.two_nodes_folder_path)
+        assert experiments == [
+            self.two_nodes_folder_path / "RecordNode103" / "experiment1",
+            self.two_nodes_folder_path / "RecordNode105" / "experiment1",
+        ]
+
+    def test_several_experiments_raise_listing_them(self):
+        with pytest.raises(ValueError, match="holds more than one experiment") as error:
+            OpenEphysBinaryEventsInterface(folder_path=self.multiexp_folder_path)
+        assert str(self.multiexp_folder_path / "Record Node 101" / "experiment6") in str(error.value)
+
+    def test_folder_inside_an_experiment_raises(self):
+        recording_folder = self.with_sync_folder_path / "Record Node 104" / "experiment1" / "recording1"
+        with pytest.raises(ValueError, match="is inside the experiment folder"):
+            OpenEphysBinaryEventsInterface(folder_path=recording_folder)
+
+    def test_session_start_time_absent(self):
+        # This Record Node wrote a sync_messages.txt older than v0.6, which has no computer clock, and no
+        # settings.xml, so no start time is reported and nothing raises over it.
+        experiment_folder = self.two_nodes_folder_path / "RecordNode103" / "experiment1"
+        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=experiment_folder)
+        assert sources == ["Message_Center-904.0/TEXT_group_1"]
+
+        interface = OpenEphysBinaryEventsInterface(folder_path=experiment_folder)
+        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
+
+    def test_no_recording_found(self, tmp_path):
+        with pytest.raises(ValueError, match="No Open Ephys binary recording was found"):
+            OpenEphysBinaryEventsInterface(folder_path=tmp_path)
+
+    def test_message_center_without_messages_writes_an_empty_table(self):
+        interface = OpenEphysBinaryEventsInterface(
+            folder_path=self.no_events_folder_path,
+            event_extraction_configuration={"messages": {"source": "MessageCenter"}},
+        )
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        expected_table_lengths = {"Messages": 0}
+        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
+
+    def test_stream_without_events_or_declared_lines_writes_an_empty_table(self):
+        interface = OpenEphysBinaryEventsInterface(
+            folder_path=self.no_events_folder_path,
+            event_extraction_configuration={"probe_a": {"source": "ProbeA/TTL"}},
+        )
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        assert [len(table) for table in nwbfile.events.values()] == [0]
 
 
 def write_experiment(folder_path, *, event_folders, sync_messages=None, continuous_streams=()):
