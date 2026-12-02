@@ -67,24 +67,22 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         table = next(iter(nwbfile.events.values()))
         assert table.colnames == expected_columns
         assert len(table) == expected_number_of_edges
+
         first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line"][:]) == 0)[:4]
-        assert (
-            list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero])
-            == expected_first_sample_numbers_on_line_zero
-        )
-        assert np.allclose(
-            np.asarray(table["timestamp"][:])[first_edges_on_line_zero], expected_first_timestamps_on_line_zero
-        )
-        assert (
-            list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero])
-            == expected_first_states_on_line_zero
-        )
-        assert list(np.asarray(table["onset"][:])[first_edges_on_line_zero]) == expected_first_onsets_on_line_zero
-        assert (
-            list(np.asarray(table["full_word"][:])[first_edges_on_line_zero]) == expected_first_full_words_on_line_zero
-        )
+        first_sample_numbers_on_line_zero = list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero])
+        first_timestamps_on_line_zero = np.asarray(table["timestamp"][:])[first_edges_on_line_zero]
+        first_states_on_line_zero = list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero])
+        first_onsets_on_line_zero = list(np.asarray(table["onset"][:])[first_edges_on_line_zero])
+        first_full_words_on_line_zero = list(np.asarray(table["full_word"][:])[first_edges_on_line_zero])
+        assert first_sample_numbers_on_line_zero == expected_first_sample_numbers_on_line_zero
+        assert np.allclose(first_timestamps_on_line_zero, expected_first_timestamps_on_line_zero)
+        assert first_states_on_line_zero == expected_first_states_on_line_zero
+        assert first_onsets_on_line_zero == expected_first_onsets_on_line_zero
+        assert first_full_words_on_line_zero == expected_first_full_words_on_line_zero
+
         line_five = np.asarray(table["line"][:]) == 5
-        assert list(np.asarray(table["full_word"][:])[line_five][:4]) == expected_first_full_words_on_line_five
+        first_full_words_on_line_five = list(np.asarray(table["full_word"][:])[line_five][:4])
+        assert first_full_words_on_line_five == expected_first_full_words_on_line_five
 
     def test_rising_edges_of_one_line(self):
         configuration = {
@@ -108,8 +106,10 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         table = nwbfile.events["Rises"]
         assert table.colnames == expected_columns
         assert len(table) == expected_number_of_rising_edges
-        np.testing.assert_allclose(table["timestamp"][:3], expected_first_timestamps)
-        np.testing.assert_array_equal(table["full_word"][:3], expected_first_full_words)
+        first_timestamps = table["timestamp"][:3]
+        first_full_words = table["full_word"][:3]
+        np.testing.assert_allclose(first_timestamps, expected_first_timestamps)
+        np.testing.assert_array_equal(first_full_words, expected_first_full_words)
 
     def test_pulses_of_one_line(self, tmp_path):
         configuration = {
@@ -139,12 +139,16 @@ class TestDigitalLines(EventsInterfaceTestMixin):
             table = io.read().events["Pulses"]
             assert table.colnames == expected_columns
             assert len(table) == expected_number_of_pulses
-            np.testing.assert_allclose(table["timestamp"][:2], expected_first_timestamps)
-            np.testing.assert_allclose(table["duration"][:2], expected_first_durations, atol=1e-6)
-            np.testing.assert_array_equal(table["full_word_at_onset"][:2], expected_first_full_words)
-            np.testing.assert_array_equal(table["full_word_at_end"][:2], expected_first_full_words_at_end)
-            assert table["full_word_at_onset"][:].dtype == expected_full_word_dtype
-            assert table["full_word_at_end"][:].dtype == expected_full_word_dtype
+            first_timestamps = table["timestamp"][:2]
+            first_durations = table["duration"][:2]
+            full_words_at_onset = table["full_word_at_onset"][:]
+            full_words_at_end = table["full_word_at_end"][:]
+            np.testing.assert_allclose(first_timestamps, expected_first_timestamps)
+            np.testing.assert_allclose(first_durations, expected_first_durations, atol=1e-6)
+            np.testing.assert_array_equal(full_words_at_onset[:2], expected_first_full_words)
+            np.testing.assert_array_equal(full_words_at_end[:2], expected_first_full_words_at_end)
+            assert full_words_at_onset.dtype == expected_full_word_dtype
+            assert full_words_at_end.dtype == expected_full_word_dtype
 
 
 class TestUnclosedInterval(EventsInterfaceTestMixin):
@@ -182,9 +186,12 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         table = next(iter(nwbfile.events.values()))
         line_zero = np.asarray(table["line"][:]) == 0
         edges = list(np.asarray(table["onset"][:])[line_zero])
-        assert len(edges) == expected_number_of_edges_on_line_zero
-        assert edges.count("rising") == expected_number_of_rising_edges
-        assert edges.count("falling") == expected_number_of_falling_edges
+        number_of_edges_on_line_zero = len(edges)
+        number_of_rising_edges = edges.count("rising")
+        number_of_falling_edges = edges.count("falling")
+        assert number_of_edges_on_line_zero == expected_number_of_edges_on_line_zero
+        assert number_of_rising_edges == expected_number_of_rising_edges
+        assert number_of_falling_edges == expected_number_of_falling_edges
 
     def test_pulse_left_open_has_missing_duration(self):
         configuration = {
@@ -204,9 +211,11 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         expected_number_of_pulses = 727
         expected_last_full_word_at_end = -1
         table = nwbfile.events["Pulses"]
+        last_duration = table["duration"][-1]
+        last_full_word_at_end = table["full_word_at_end"][-1]
         assert len(table) == expected_number_of_pulses
-        assert np.isnan(table["duration"][-1])
-        assert table["full_word_at_end"][-1] == expected_last_full_word_at_end
+        assert np.isnan(last_duration)
+        assert last_full_word_at_end == expected_last_full_word_at_end
 
 
 class TestMessages(EventsInterfaceTestMixin):
@@ -253,9 +262,12 @@ class TestMessages(EventsInterfaceTestMixin):
         messages = nwbfile.events["Messages"]
         assert messages.colnames == expected_columns
         assert len(messages) == expected_number_of_messages
-        assert list(messages["text"][:2]) == expected_first_texts
-        assert list(messages["sample_number"][:2]) == expected_first_sample_numbers
-        assert np.allclose(messages["timestamp"][:2], expected_first_timestamps)
+        first_texts = list(messages["text"][:2])
+        first_sample_numbers = list(messages["sample_number"][:2])
+        first_timestamps = messages["timestamp"][:2]
+        assert first_texts == expected_first_texts
+        assert first_sample_numbers == expected_first_sample_numbers
+        assert np.allclose(first_timestamps, expected_first_timestamps)
 
 
 class TestPreV06Layout(EventsInterfaceTestMixin):
@@ -305,10 +317,14 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         line7 = next(iter(nwbfile.events.values()))
         assert line7.colnames == expected_columns
         assert len(line7) == expected_number_of_edges
-        assert np.allclose(line7["timestamp"][:4], expected_first_timestamps)
-        assert list(line7["onset"][:4]) == expected_first_onsets
-        assert list(line7["full_word"][:4]) == expected_first_full_words
-        assert list(line7["full_word_pattern"][:4]) == expected_first_full_word_patterns
+        first_timestamps = line7["timestamp"][:4]
+        first_onsets = list(line7["onset"][:4])
+        first_full_words = list(line7["full_word"][:4])
+        first_full_word_patterns = list(line7["full_word_pattern"][:4])
+        assert np.allclose(first_timestamps, expected_first_timestamps)
+        assert first_onsets == expected_first_onsets
+        assert first_full_words == expected_first_full_words
+        assert first_full_word_patterns == expected_first_full_word_patterns
 
 
 class TestUnsynchronizedStream(EventsInterfaceTestMixin):
@@ -350,8 +366,10 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         expected_first_timestamps = [51.7504, 51.770433, 51.790433, 51.819433]
         table = nwbfile.events["ProbeB"]
         assert len(table) == expected_number_of_events
-        np.testing.assert_array_equal(table["sample_number"][:4], expected_first_sample_numbers)
-        np.testing.assert_allclose(table["timestamp"][:4], expected_first_timestamps, atol=1e-6)
+        first_sample_numbers = table["sample_number"][:4]
+        first_timestamps = table["timestamp"][:4]
+        np.testing.assert_array_equal(first_sample_numbers, expected_first_sample_numbers)
+        np.testing.assert_allclose(first_timestamps, expected_first_timestamps, atol=1e-6)
 
 
 class TestOpenEphysBinaryEventsInterfaceEdgeCases:
@@ -394,8 +412,10 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
             "ProbeALFPTTL": 3143,
         }
         event_types = metadata["Events"]["open_ephys_events"]["event_types"]
-        assert {key: event_type["event_name"] for key, event_type in event_types.items()} == expected_event_names
-        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
+        event_names = {key: event_type["event_name"] for key, event_type in event_types.items()}
+        table_lengths = {name: len(table) for name, table in nwbfile.events.items()}
+        assert event_names == expected_event_names
+        assert table_lengths == expected_table_lengths
 
     def test_events_written_by_a_plugin_are_not_sources(self):
         # A Phase Detector filed 416 detections on the board's stream, beside the board's own events.
@@ -427,7 +447,8 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         expected_listed_experiment = str(self.multiexp_folder_path / "Record Node 101" / "experiment6")
         with pytest.raises(ValueError, match="holds more than one experiment") as error:
             OpenEphysBinaryEventsInterface(folder_path=self.multiexp_folder_path)
-        assert expected_listed_experiment in str(error.value)
+        message = str(error.value)
+        assert expected_listed_experiment in message
 
     def test_folder_inside_an_experiment_raises(self):
         recording_folder = self.with_sync_folder_path / "Record Node 104" / "experiment1" / "recording1"
@@ -443,7 +464,8 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         assert sources == expected_sources
 
         interface = OpenEphysBinaryEventsInterface(folder_path=experiment_folder)
-        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
+        nwbfile_metadata = interface.get_metadata()["NWBFile"]
+        assert "session_start_time" not in nwbfile_metadata
 
     def test_no_recording_found(self, tmp_path):
         with pytest.raises(ValueError, match="No Open Ephys binary recording was found"):
@@ -458,7 +480,8 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         expected_table_lengths = {"Messages": 0}
-        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
+        table_lengths = {name: len(table) for name, table in nwbfile.events.items()}
+        assert table_lengths == expected_table_lengths
 
     def test_stream_without_events_or_declared_lines_writes_an_empty_table(self):
         interface = OpenEphysBinaryEventsInterface(
@@ -469,7 +492,8 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         expected_table_lengths = [0]
-        assert [len(table) for table in nwbfile.events.values()] == expected_table_lengths
+        table_lengths = [len(table) for table in nwbfile.events.values()]
+        assert table_lengths == expected_table_lengths
 
 
 def write_experiment(folder_path, *, event_folders, sync_messages=None, continuous_streams=()):
