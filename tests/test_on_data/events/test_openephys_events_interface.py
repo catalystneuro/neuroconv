@@ -29,11 +29,13 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
 
     def check_extracted_metadata(self, metadata: dict):
+        expected_columns = {"sample_number", "open_ephys_state", "line", "onset", "full_word"}
+        expected_onset_labels = {"rising": "rising", "falling": "falling"}
         event_types = metadata["Events"]["open_ephys_events"]["event_types"]
         assert tuple(event_types) == self.expected_temporal_alignment_keys
         columns = event_types[self.expected_temporal_alignment_keys[0]]["columns"]
-        assert set(columns) == {"sample_number", "open_ephys_state", "line", "onset", "full_word"}
-        assert columns["onset"]["column_categories"]["labels"] == {"rising": "rising", "falling": "falling"}
+        assert set(columns) == expected_columns
+        assert columns["onset"]["column_categories"]["labels"] == expected_onset_labels
 
         # The computer clock of sync_messages.txt at the recording's start (06:41:36.435 UTC) minus the
         # 727.8492 s the probe's count had reached, so the start is time zero of the event times.
@@ -44,35 +46,45 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        assert len(nwbfile.events) == 1
-        table = next(iter(nwbfile.events.values()))
-        assert table.colnames == ("timestamp", "sample_number", "open_ephys_state", "line", "onset", "full_word")
-        assert len(table) == 3143 + 1121 + 62630 + 93947
-        first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line"][:]) == 0)[:4]
+        expected_number_of_tables = 1
+        expected_columns = ("timestamp", "sample_number", "open_ephys_state", "line", "onset", "full_word")
+        # The rows of the board's states.npy, one per edge: 3143 on line 0, 1121 on line 1, 62630 on line 5
+        # and 93947 on line 6.
+        expected_number_of_edges = 160841
+        # The first four rows of line 0 (state 1 or -1) in sample_numbers.npy, states.npy and full_words.npy.
         # Each time is the sample number over the 30 kHz of the board, the board's own clock.
-        assert list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero]) == [
-            21846226,
-            21861227,
-            21876229,
-            21891230,
-        ]
-        assert np.allclose(
-            np.asarray(table["timestamp"][:])[first_edges_on_line_zero],
-            [728.207533, 728.707567, 729.207633, 729.707667],
-        )
-        assert list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero]) == [-1, 1, -1, 1]
-        assert list(np.asarray(table["onset"][:])[first_edges_on_line_zero]) == [
-            "falling",
-            "rising",
-            "falling",
-            "rising",
-        ]
-        assert list(np.asarray(table["full_word"][:])[first_edges_on_line_zero]) == [66, 67, 66, 67]
-
+        expected_first_sample_numbers_on_line_zero = [21846226, 21861227, 21876229, 21891230]
+        expected_first_timestamps_on_line_zero = [728.207533, 728.707567, 729.207633, 729.707667]
+        expected_first_states_on_line_zero = [-1, 1, -1, 1]
+        expected_first_onsets_on_line_zero = ["falling", "rising", "falling", "rising"]
+        expected_first_full_words_on_line_zero = [66, 67, 66, 67]
+        # The first four rows of line 5 (state 6 or -6) in full_words.npy.
         # The latched word is what a coded port is read from: line 5 fires while lines 6, 1 and 0 are
         # also high (99 = 64 + 32 + 2 + 1), which is the payload the neo path drops.
+        expected_first_full_words_on_line_five = [35, 67, 99, 3]
+
+        assert len(nwbfile.events) == expected_number_of_tables
+        table = next(iter(nwbfile.events.values()))
+        assert table.colnames == expected_columns
+        assert len(table) == expected_number_of_edges
+        first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line"][:]) == 0)[:4]
+        assert (
+            list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero])
+            == expected_first_sample_numbers_on_line_zero
+        )
+        assert np.allclose(
+            np.asarray(table["timestamp"][:])[first_edges_on_line_zero], expected_first_timestamps_on_line_zero
+        )
+        assert (
+            list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero])
+            == expected_first_states_on_line_zero
+        )
+        assert list(np.asarray(table["onset"][:])[first_edges_on_line_zero]) == expected_first_onsets_on_line_zero
+        assert (
+            list(np.asarray(table["full_word"][:])[first_edges_on_line_zero]) == expected_first_full_words_on_line_zero
+        )
         line_five = np.asarray(table["line"][:]) == 5
-        assert list(np.asarray(table["full_word"][:])[line_five][:4]) == [35, 67, 99, 3]
+        assert list(np.asarray(table["full_word"][:])[line_five][:4]) == expected_first_full_words_on_line_five
 
     def test_rising_edges_of_one_line(self):
         configuration = {
@@ -87,11 +99,15 @@ class TestDigitalLines(EventsInterfaceTestMixin):
 
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+        expected_columns = ("timestamp", "full_word")
+        # Line 0 has 3143 edges in states.npy and the first is a fall, so 1571 are rises and 1572 are falls.
+        expected_number_of_rising_edges = 1571
+        # The sample numbers of the first three rises over 30 kHz, and the words in full_words.npy at those rows.
         expected_first_timestamps = [728.707567, 729.707667, 730.707767]
         expected_first_full_words = [67, 67, 67]
         table = nwbfile.events["Rises"]
-        assert table.colnames == ("timestamp", "full_word")
-        assert len(table) == 1571
+        assert table.colnames == expected_columns
+        assert len(table) == expected_number_of_rising_edges
         np.testing.assert_allclose(table["timestamp"][:3], expected_first_timestamps)
         np.testing.assert_array_equal(table["full_word"][:3], expected_first_full_words)
 
@@ -108,16 +124,21 @@ class TestDigitalLines(EventsInterfaceTestMixin):
 
         nwbfile_path = tmp_path / "pulses.nwb"
         interface.run_conversion(nwbfile_path=nwbfile_path, metadata=interface.get_metadata())
+        expected_columns = ("timestamp", "full_word_at_onset", "full_word_at_end", "duration")
+        # One pulse per rise of line 0, each closed by the fall that follows it.
+        expected_number_of_pulses = 1571
         expected_first_timestamps = [728.707567, 729.707667]
+        # The fall after the first rise comes 15002 samples later, half a second at 30 kHz.
         expected_first_durations = [0.500067, 0.500067]
+        # The words in full_words.npy at the rows of each rise and of the fall that closes it.
         expected_first_full_words = [67, 67]
         expected_first_full_words_at_end = [66, 66]
         # Both words are int64, so the lines that changed over a pulse can be read with a bitwise operation.
         expected_full_word_dtype = np.dtype("int64")
         with NWBHDF5IO(nwbfile_path, mode="r") as io:
             table = io.read().events["Pulses"]
-            assert table.colnames == ("timestamp", "full_word_at_onset", "full_word_at_end", "duration")
-            assert len(table) == 1571
+            assert table.colnames == expected_columns
+            assert len(table) == expected_number_of_pulses
             np.testing.assert_allclose(table["timestamp"][:2], expected_first_timestamps)
             np.testing.assert_allclose(table["duration"][:2], expected_first_durations, atol=1e-6)
             np.testing.assert_array_equal(table["full_word_at_onset"][:2], expected_first_full_words)
@@ -153,12 +174,17 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
+        # Counted in the board's states.npy: line 0 (state 1 or -1) has 727 rises and 726 falls, and its last
+        # edge is a rise.
+        expected_number_of_edges_on_line_zero = 1453
+        expected_number_of_rising_edges = 727
+        expected_number_of_falling_edges = 726
         table = next(iter(nwbfile.events.values()))
         line_zero = np.asarray(table["line"][:]) == 0
         edges = list(np.asarray(table["onset"][:])[line_zero])
-        assert len(edges) == 1453
-        assert edges.count("rising") == 727
-        assert edges.count("falling") == 726
+        assert len(edges) == expected_number_of_edges_on_line_zero
+        assert edges.count("rising") == expected_number_of_rising_edges
+        assert edges.count("falling") == expected_number_of_falling_edges
 
     def test_pulse_left_open_has_missing_duration(self):
         configuration = {
@@ -173,10 +199,14 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
 
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration and
+        # its word at the end is the missing value.
+        expected_number_of_pulses = 727
+        expected_last_full_word_at_end = -1
         table = nwbfile.events["Pulses"]
-        assert len(table) == 727
+        assert len(table) == expected_number_of_pulses
         assert np.isnan(table["duration"][-1])
-        assert table["full_word_at_end"][-1] == -1
+        assert table["full_word_at_end"][-1] == expected_last_full_word_at_end
 
 
 class TestMessages(EventsInterfaceTestMixin):
@@ -213,12 +243,19 @@ class TestMessages(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
+        expected_columns = ("timestamp", "sample_number", "text")
+        # The rows of text.npy and sample_numbers.npy in the MessageCenter folder. Each time is the sample number
+        # over the 30 kHz that structure.oebin declares for the Message Center.
+        expected_number_of_messages = 1124
+        expected_first_texts = ["NP OPTO 5 2 1 blue 14", "NP OPTO 5 2 1 blue 14"]
+        expected_first_sample_numbers = [40195001, 40195001]
+        expected_first_timestamps = [1339.833367, 1339.833367]
         messages = nwbfile.events["Messages"]
-        assert messages.colnames == ("timestamp", "sample_number", "text")
-        assert len(messages) == 1124
-        assert list(messages["text"][:2]) == ["NP OPTO 5 2 1 blue 14"] * 2
-        assert list(messages["sample_number"][:2]) == [40195001, 40195001]
-        assert np.allclose(messages["timestamp"][:2], [1339.833367, 1339.833367])
+        assert messages.colnames == expected_columns
+        assert len(messages) == expected_number_of_messages
+        assert list(messages["text"][:2]) == expected_first_texts
+        assert list(messages["sample_number"][:2]) == expected_first_sample_numbers
+        assert np.allclose(messages["timestamp"][:2], expected_first_timestamps)
 
 
 class TestPreV06Layout(EventsInterfaceTestMixin):
@@ -244,9 +281,8 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        assert len(nwbfile.events) == 1
-        line7 = next(iter(nwbfile.events.values()))
-        assert line7.colnames == (
+        expected_number_of_tables = 1
+        expected_columns = (
             "timestamp",
             "sample_number",
             "open_ephys_state",
@@ -255,12 +291,24 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
             "full_word",
             "full_word_pattern",
         )
-        assert len(line7) == 14
-        # 1046013 samples at 30 kHz, the sampling rate the stream declares in structure.oebin.
-        assert np.allclose(line7["timestamp"][:4], [34.8671, 34.867133, 35.100367, 35.1004])
-        assert list(line7["onset"][:4]) == ["rising", "falling", "rising", "falling"]
-        assert list(line7["full_word"][:4]) == [128, 0, 128, 0]
-        assert list(line7["full_word_pattern"][:4]) == ["10000000", "00000000"] * 2
+        # The rows of channel_states.npy in the board's folder, all of them on line 7 (state 8 or -8).
+        expected_number_of_edges = 14
+        # The first rows of timestamps.npy, which holds samples: 1046013 samples at 30 kHz, the sampling rate
+        # the stream declares in structure.oebin.
+        expected_first_timestamps = [34.8671, 34.867133, 35.100367, 35.1004]
+        expected_first_onsets = ["rising", "falling", "rising", "falling"]
+        # The first rows of full_words.npy, and each word again as the eight lines the stream declares.
+        expected_first_full_words = [128, 0, 128, 0]
+        expected_first_full_word_patterns = ["10000000", "00000000", "10000000", "00000000"]
+
+        assert len(nwbfile.events) == expected_number_of_tables
+        line7 = next(iter(nwbfile.events.values()))
+        assert line7.colnames == expected_columns
+        assert len(line7) == expected_number_of_edges
+        assert np.allclose(line7["timestamp"][:4], expected_first_timestamps)
+        assert list(line7["onset"][:4]) == expected_first_onsets
+        assert list(line7["full_word"][:4]) == expected_first_full_words
+        assert list(line7["full_word_pattern"][:4]) == expected_first_full_word_patterns
 
 
 class TestUnsynchronizedStream(EventsInterfaceTestMixin):
@@ -295,7 +343,8 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        # Each time is the sample number over the 30 kHz of the probe.
+        # The rows of sample_numbers.npy in the probe's TTL folder. Each time is the sample number over the
+        # 30 kHz of the probe.
         expected_number_of_events = 20
         expected_first_sample_numbers = [1552512, 1553113, 1553713, 1554583]
         expected_first_timestamps = [51.7504, 51.770433, 51.790433, 51.819433]
@@ -318,10 +367,11 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
     def test_get_available_event_sources_skips_folders_never_written(self):
         # This recording's structure.oebin lists four event streams but only two were written to disk
         # (ProbeC and MessageCenter are absent); the streams that exist are still read.
+        expected_sources = ["PXIe-6341/TTL", "ProbeB/TTL"]
         sources = OpenEphysBinaryEventsInterface.get_available_event_sources(
             folder_path=self.missing_folders_folder_path
         )
-        assert sources == ["PXIe-6341/TTL", "ProbeB/TTL"]
+        assert sources == expected_sources
 
     def test_default_writes_every_stream(self):
         interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
@@ -336,9 +386,10 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
             "probe_a_ap_ttl": "ProbeAAPTTL",
             "probe_a_lfp_ttl": "ProbeALFPTTL",
         }
+        # The number of rows in each source's folder.
         expected_table_lengths = {
             "MessageCenter": 1124,
-            "PXIe6341TTL": 3143 + 1121 + 62630 + 93947,
+            "PXIe6341TTL": 160841,
             "ProbeAAPTTL": 3143,
             "ProbeALFPTTL": 3143,
         }
@@ -354,26 +405,29 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         assert sources == expected_sources
 
     def test_get_available_experiments(self):
-        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.multiexp_folder_path)
         record_node_folder = self.multiexp_folder_path / "Record Node 101"
-        assert experiments == [
+        expected_experiments = [
             record_node_folder / "experiment1",
             record_node_folder / "experiment3",
             record_node_folder / "experiment6",
         ]
+        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.multiexp_folder_path)
+        assert experiments == expected_experiments
 
     def test_get_available_experiments_counts_each_record_node(self):
         # Each Record Node writes its own copy of an experiment, so one experiment under two nodes is two.
-        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.two_nodes_folder_path)
-        assert experiments == [
+        expected_experiments = [
             self.two_nodes_folder_path / "RecordNode103" / "experiment1",
             self.two_nodes_folder_path / "RecordNode105" / "experiment1",
         ]
+        experiments = OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=self.two_nodes_folder_path)
+        assert experiments == expected_experiments
 
     def test_several_experiments_raise_listing_them(self):
+        expected_listed_experiment = str(self.multiexp_folder_path / "Record Node 101" / "experiment6")
         with pytest.raises(ValueError, match="holds more than one experiment") as error:
             OpenEphysBinaryEventsInterface(folder_path=self.multiexp_folder_path)
-        assert str(self.multiexp_folder_path / "Record Node 101" / "experiment6") in str(error.value)
+        assert expected_listed_experiment in str(error.value)
 
     def test_folder_inside_an_experiment_raises(self):
         recording_folder = self.with_sync_folder_path / "Record Node 104" / "experiment1" / "recording1"
@@ -384,8 +438,9 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         # This Record Node wrote a sync_messages.txt older than v0.6, which has no computer clock, and no
         # settings.xml, so no start time is reported and nothing raises over it.
         experiment_folder = self.two_nodes_folder_path / "RecordNode103" / "experiment1"
+        expected_sources = ["Message_Center-904.0/TEXT_group_1"]
         sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=experiment_folder)
-        assert sources == ["Message_Center-904.0/TEXT_group_1"]
+        assert sources == expected_sources
 
         interface = OpenEphysBinaryEventsInterface(folder_path=experiment_folder)
         assert "session_start_time" not in interface.get_metadata()["NWBFile"]
@@ -413,7 +468,8 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
-        assert [len(table) for table in nwbfile.events.values()] == [0]
+        expected_table_lengths = [0]
+        assert [len(table) for table in nwbfile.events.values()] == expected_table_lengths
 
 
 def write_experiment(folder_path, *, event_folders, sync_messages=None, continuous_streams=()):
