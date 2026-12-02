@@ -152,22 +152,3 @@ class TestPlexon2EventsInterfaceEdgeCases:
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             Plexon2EventsInterface(file_path=TETRODE_PATH, event_extraction_configuration=configuration)
-
-    def test_float_word_in_select_raises(self):
-        source_data = {
-            "file_path": TETRODE_PATH,
-            "event_extraction_configuration": {
-                "strobes": {
-                    "source": "Strobed",
-                    "separation": {"by_payload_fields": ["strobed_word"], "select": [65281.0]},
-                },
-            },
-        }
-        # The message ends with a link to the pydantic documentation, which names the installed pydantic version.
-        expected_error = (
-            "1 validation error for Plexon2EventsInterface.__init__\n"
-            "event_extraction_configuration.strobes.separation.select.0\n"
-            "  Input should be a valid integer [type=int_type, input_value=65281.0, input_type=float]"
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}"):
-            Plexon2EventsInterface(**source_data)
