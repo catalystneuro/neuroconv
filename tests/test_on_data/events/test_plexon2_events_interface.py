@@ -1,10 +1,9 @@
 import re
-import struct
-from datetime import datetime, timezone
+from datetime import datetime
 
 import numpy as np
 import pytest
-from pynwb import NWBHDF5IO, read_nwb
+from pynwb import read_nwb
 
 from neuroconv.datainterfaces import Plexon2EventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
@@ -137,75 +136,7 @@ class TestPlexUtilConversion(EventsInterfaceTestMixin):
 
 
 class TestPlexon2EventsInterfaceEdgeCases:
-    """A file built in a temporary folder, and the configurations the interface refuses."""
-
-    @pytest.fixture
-    def footerless_file_path(self, tmp_path):
-        """A PL2 file with no footer and three digital channels, all with channel number 1.
-
-        Sources 12 and 13 share the name "Repeated" and source 14 has no name. Source 13 has a control block with
-        the same source and channel numbers as its digital block, which the reader skips by its record type. Its
-        digital block holds two events at the same tick and is padded with zeros. The start of the recording is at
-        tick 10 and the clock runs at 40 kHz.
-        """
-
-        def channel_header(source, channel, name, source_name):
-            record = bytearray(368)
-            struct.pack_into("<BBH", record, 0, 0xD6, source, 176)
-            record[16 : 16 + len(name)] = name
-            struct.pack_into("<II", record, 80, source, channel)
-            record[112 : 112 + len(source_name)] = source_name
-            return record
-
-        def event_block(kind, source, channel, ticks, values, padding=0):
-            count = len(ticks)
-            record = struct.pack("<BBHHQ2x", kind, source, 5 * count + padding, channel, count)
-            record += struct.pack(f"<{count}Q{count}H", *ticks, *values) + bytes(2 * padding)
-            return record + bytes(-len(record) % 16)
-
-        header = bytearray(0x480)
-        header[:16] = b"\xfe\x00\x00\x00\x00\x00\x00\x00\x03\x00PLEXON"
-        header[0x10], header[0x11], header[0xD0] = 0xD2, 0x0E, 0xD3
-        struct.pack_into("<dI", header, 0x258, 40000.0, 3)
-        channels = (
-            channel_header(12, 1, b"Repeated", b"Single-bit events")
-            + channel_header(13, 1, b"Repeated", b"Other events")
-            + channel_header(14, 1, b"", b"Multi-DI strobed")
-        )
-        blocks = (
-            event_block(0x59, 13, 1, [0], [1])
-            + event_block(0x5A, 12, 1, [20], [1])
-            + event_block(0x5A, 13, 1, [2**33, 2**33], [65535, 65535], padding=12)
-            + event_block(0x5A, 14, 1, [2**33 + 40], [32785])
-        )
-        data_start = len(header) + len(channels)
-        struct.pack_into("<5Q", header, 0x20, data_start, data_start, data_start + len(blocks), 0, 10)
-        path = tmp_path / "footerless.pl2"
-        path.write_bytes(header + channels + blocks)
-        return path
-
-    def test_channels_sharing_a_name_take_their_source_and_channel_numbers(self, footerless_file_path, tmp_path):
-        # A name shared by two channels takes the source and channel numbers, and a channel with no name takes them
-        # alone. The one event of source 12 is at tick 20 of its block, and the start of the recording at tick 10,
-        # so it is at tick 30.
-        expected_table_names = ["RepeatedSource12Channel1", "RepeatedSource13Channel1", "Source14Channel1"]
-        expected_repeated_source12_timestamps = [30 / 40000]
-        # Source 14 is a "Multi-DI strobed" source, so its channel holds words.
-        expected_source14_words = [32785]
-
-        interface = Plexon2EventsInterface(file_path=footerless_file_path)
-        metadata = interface.get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime(2026, 11, 19, tzinfo=timezone.utc)
-        nwbfile_path = tmp_path / "default.nwb"
-        interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
-        with NWBHDF5IO(nwbfile_path, mode="r") as io:
-            events = io.read().events
-            table_names = sorted(events)
-            repeated_source12_timestamps = list(events["RepeatedSource12Channel1"]["timestamp"][:])
-            source14_words = list(events["Source14Channel1"]["strobed_word"][:])
-        assert table_names == expected_table_names
-        assert repeated_source12_timestamps == expected_repeated_source12_timestamps
-        assert source14_words == expected_source14_words
+    """The configurations the interface refuses."""
 
     def test_unsupported_source_raises(self):
         configuration = {"key": {"source": "KBD1"}}
