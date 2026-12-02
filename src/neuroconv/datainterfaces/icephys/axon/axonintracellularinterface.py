@@ -151,9 +151,14 @@ class AxonIntracellularInterface(BaseIcephysInterface):
         self._has_stimulus = stimulus_channel_name is not None or stimulus_command is not None
 
         self._response_channel_name = self._channel_names[self._response_channel_index]
+        # The analog input of the digitizer that the response was recorded on, which neo reports for both ABF
+        # versions. It is what the protocol runs of one pipette have in common, so it identifies the electrode.
+        signal_annotations = reader.raw_annotations["blocks"][0]["segments"][0]["signals"][0]
+        digitizer_input_numbers = signal_annotations["__array_annotations__"]["nADCNum"]
+        self._digitizer_input_number = int(digitizer_input_numbers[self._response_channel_index])
         self._metadata_key = metadata_key
 
-        # The run identity: the per-file grouping handle that `protocol_run` and the device/electrode/series keys all
+        # The run identity: the per-file grouping handle that `protocol_run` and the series keys
         # derive from (see the properties below). Defaults to the file stem; a converter combining several files
         # overrides it with a unique, disambiguated label, because the stem collides across folders (Clampex names
         # files per folder, e.g. 0000.abf). A lone interface keeps the stem, so single-file output is unchanged.
@@ -181,11 +186,12 @@ class AxonIntracellularInterface(BaseIcephysInterface):
                 get_number_of_samples=lambda: len(self._get_native_times()),
             )
 
-    # Registry keys derive from the run identity so a converter that overrides `_run_identity` propagates to all
-    # of them. The electrode is per response channel and the series key is the user's `metadata_key` if given,
-    # else the electrode key. Each series entry links to its electrode key and each electrode to its device key
-    # (see get_metadata), and those links are editable, so two series can be pointed at one electrode to share it.
-    # The device is the exception: it identifies the amplifier, which runs share, not the run itself.
+    # The series key derives from the run identity so a converter that overrides `_run_identity` propagates to
+    # it: it is the user's `metadata_key` if given, else the run identity plus the response channel. The electrode
+    # and the device do not identify the run. The electrode key is the digitizer input, so the protocol runs
+    # recorded on one input share one electrode, and the device key is the amplifier. Each series entry links to
+    # its electrode key and each electrode to its device key (see get_metadata), and those links are editable, so
+    # a series can be pointed at an electrode entry of its own when the input recorded another cell.
     @property
     def _amplifier_name(self) -> str | None:
         """The amplifier model the telegraph header reports, or None when the file reports none.
@@ -211,11 +217,15 @@ class AxonIntracellularInterface(BaseIcephysInterface):
 
     @property
     def _electrode_metadata_key(self) -> str:
+        return f"axon_electrode_{self._digitizer_input_number}"
+
+    @property
+    def _default_series_metadata_key(self) -> str:
         return f"{self._run_identity}_{self._response_channel_name}"
 
     @property
     def _series_metadata_key(self) -> str:
-        return self._metadata_key or self._electrode_metadata_key
+        return self._metadata_key or self._default_series_metadata_key
 
     # ------------------------------------------------------------------ metadata
 
@@ -232,16 +242,22 @@ class AxonIntracellularInterface(BaseIcephysInterface):
         amplifier_name = self._amplifier_name
 
         # The metadata-dict keys were seeded at construction. Each series entry stores its electrode_metadata_key as
-        # an editable link: repointing two series at one electrode key merges them onto a single electrode; distinct
-        # is the default. `to_camel_case` is applied only here, the one place a key is composed into an NWB `name`.
+        # an editable link: the protocol runs recorded on one digitizer input point at one electrode entry by
+        # default, and repointing a series at another entry gives it an electrode of its own.
+        # `to_camel_case` is applied only here, the one place a key is composed into an NWB `name`.
         device_metadata_key = self._device_metadata_key
         electrode_metadata_key = self._electrode_metadata_key
         series_metadata_key = self._series_metadata_key
-        electrode_name_suffix = to_camel_case(electrode_metadata_key)
+        series_name_suffix = to_camel_case(self._default_series_metadata_key)
 
+        # The entry names no cell: several cells recorded one after the other on this input share it until the
+        # user gives each cell an entry of its own.
         electrode_metadata = {
-            "name": f"IntracellularElectrode{electrode_name_suffix}",
-            "description": "Patch-clamp electrode.",
+            "name": f"IntracellularElectrodeAxon{self._digitizer_input_number}",
+            "description": (
+                f"The electrode recorded on analog input {self._digitizer_input_number} of the digitizer. "
+                "The recorded cell is not stated."
+            ),
         }
         # A device only where the telegraph named the amplifier. With no telegraph block there is nothing to
         # report, so the electrode links no device and the write path supplies its placeholder.
@@ -255,7 +271,7 @@ class AxonIntracellularInterface(BaseIcephysInterface):
             electrode_metadata["device_metadata_key"] = device_metadata_key
         metadata["Icephys"]["IntracellularElectrodes"] = {electrode_metadata_key: electrode_metadata}
 
-        # Default series name = the NWB neurodata type + the electrode suffix, written out per clamp mode so the
+        # Default series name = the NWB neurodata type + the series suffix, written out per clamp mode so the
         # naming pattern is explicit here (add_to_nwbfile instantiates the matching class via _RESPONSE_CLASS).
         response_type_name = {
             "voltage_clamp": "VoltageClampSeries",
@@ -264,7 +280,7 @@ class AxonIntracellularInterface(BaseIcephysInterface):
         }[self._mode]
         metadata["Icephys"]["PatchClampSeries"] = {
             series_metadata_key: {
-                "name": f"{response_type_name}{electrode_name_suffix}",
+                "name": f"{response_type_name}{series_name_suffix}",
                 "description": f"Intracellular response ({self._mode}).",
                 "electrode_metadata_key": electrode_metadata_key,
             }
@@ -280,7 +296,7 @@ class AxonIntracellularInterface(BaseIcephysInterface):
             }[self._mode]
             metadata["Icephys"]["PatchClampStimulusSeries"] = {
                 series_metadata_key: {
-                    "name": f"{stimulus_type_name}{electrode_name_suffix}",
+                    "name": f"{stimulus_type_name}{series_name_suffix}",
                     "description": f"Intracellular stimulus ({self._mode}).",
                 }
             }
@@ -490,7 +506,7 @@ class AxonIntracellularInterface(BaseIcephysInterface):
         Recorded analog-to-digital converter channel names (the `response_channel_name` / `stimulus_channel_name` options).
 
         Interior spaces are removed so a channel keeps one spelling across neo versions: neo below 0.14.6 reports
-        ``IN0`` and neo 0.14.6 or above reports ``IN 0`` for the same channel, and these names are what the electrode
+        ``IN0`` and neo 0.14.6 or above reports ``IN 0`` for the same channel, and these names are what the series
         metadata keys and the NWB series names are built from, so letting them drift would rename written objects.
         A stored name can be empty either way; fall back to ``ch{index}`` so every channel stays addressable by name.
         """

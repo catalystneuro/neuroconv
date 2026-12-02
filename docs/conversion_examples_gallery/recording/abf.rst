@@ -92,6 +92,12 @@ into one simultaneous recording), or one per file for a **multi-file** experimen
 sequential recording, the runs placed on a single timeline from each file's header start time, which requires
 ABF version 2).
 
+Interfaces whose response was recorded on the same digitizer input share one electrode in the file
+(``IntracellularElectrodeAxon0`` for input 0), as that is the case of one cell taken through several protocols.
+When several cells were recorded one after the other on that input, add one entry per cell to
+``metadata["Icephys"]["IntracellularElectrodes"]`` and set the ``electrode_metadata_key`` of each entry of
+``metadata["Icephys"]["PatchClampSeries"]`` to the entry of its cell.
+
 The converter also writes a ``sweeps`` table of NWB ``TimeIntervals``, one row per sweep holding its start and
 stop time (channels recorded together contribute one row, not one each). The sweeps are already described by the
 index ranges on the intracellular recordings table, but written as intervals they are read by any tool that

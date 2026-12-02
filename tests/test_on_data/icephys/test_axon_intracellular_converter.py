@@ -134,6 +134,21 @@ class TestAxonConverterMultiFile:
         normalized_starts = sorted(start - min(series_starts) for start in series_starts)
         assert all(abs(observed - expected) < 1.0 for observed, expected in zip(normalized_starts, expected_offsets))
 
+    def test_protocol_runs_on_one_input_share_one_electrode(self):
+        interfaces = [
+            AxonIntracellularInterface(file_path=path, response_channel_name="IN0", mode="current_clamp")
+            for path in self.run_files
+        ]
+        nwbfile = AxonIntracellularConverter(data_interfaces=interfaces).create_nwbfile()
+
+        # The four files recorded `IN0` on digitizer input 0, so their four series are on one electrode.
+        expected_electrode_name = "IntracellularElectrodeAxon0"
+        assert list(nwbfile.icephys_electrodes) == [expected_electrode_name]
+        electrode = nwbfile.icephys_electrodes[expected_electrode_name]
+        series_electrodes = [series.electrode for series in nwbfile.acquisition.values()]
+        assert len(series_electrodes) == len(self.run_files)
+        assert all(series_electrode is electrode for series_electrode in series_electrodes)
+
 
 class TestAxonConverterDisambiguatesCollidingFilenames:
     """The realistic multi-file case where Clampex has named each cell's file per folder, so combining cells from
