@@ -58,16 +58,31 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        digital_input = nwbfile.events["DigitalInput"]
+        expected_columns = ("timestamp", "digital_input", "packet_insertion_reason")
+        # The six digital input packets (identifier 0) of the file. Each timestamp is the packet's timestamp in
+        # samples over the 30 kHz that the file header gives. The value is the 16-bit word of the port, and the
+        # insertion reason is the first byte of the packet body, 1 each time.
         expected_timestamps = np.array([4000, 13155, 22297, 31439, 40585, 49741]) / 30_000
         expected_values = [59136, 35328, 48896, 33280, 48896, 55808]
-        assert digital_input.colnames == ("timestamp", "digital_input", "packet_insertion_reason")
-        assert np.allclose(digital_input["timestamp"][:], expected_timestamps)
-        assert list(digital_input["digital_input"][:]) == expected_values
-        assert digital_input["digital_input"][:].dtype == np.uint16
-        assert list(digital_input["packet_insertion_reason"][:]) == [1] * 6
+        expected_value_dtype = np.uint16
+        expected_packet_insertion_reasons = [1, 1, 1, 1, 1, 1]
+        digital_input = nwbfile.events["DigitalInput"]
+        timestamps = digital_input["timestamp"][:]
+        values = list(digital_input["digital_input"][:])
+        value_dtype = digital_input["digital_input"][:].dtype
+        packet_insertion_reasons = list(digital_input["packet_insertion_reason"][:])
+        assert digital_input.colnames == expected_columns
+        assert np.allclose(timestamps, expected_timestamps)
+        assert values == expected_values
+        assert value_dtype == expected_value_dtype
+        assert packet_insertion_reasons == expected_packet_insertion_reasons
 
     def test_separation_by_word(self):
+        expected_source_ids = ["word_48896", "word_1"]
+        # The digital input packets of the file with the word 48896 are at 22297 and 40585 samples, over 30 kHz.
+        # No packet has the word 1.
+        expected_times_of_word_48896 = np.array([22297, 40585]) / 30_000
+        expected_number_of_events_of_word_1 = 0
         interface = BlackrockEventsInterface(
             **self.interface_kwargs,
             event_extraction_configuration={
@@ -78,12 +93,18 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
             },
         )
 
-        assert interface.get_event_type_source_ids() == ["word_48896", "word_1"]
-        assert np.allclose(interface.get_event_times("word_48896"), np.array([22297, 40585]) / 30_000)
-        assert interface.get_event_times("word_1").size == 0
+        source_ids = interface.get_event_type_source_ids()
+        times_of_word_48896 = interface.get_event_times("word_48896")
+        number_of_events_of_word_1 = interface.get_event_times("word_1").size
+        assert source_ids == expected_source_ids
+        assert np.allclose(times_of_word_48896, expected_times_of_word_48896)
+        assert number_of_events_of_word_1 == expected_number_of_events_of_word_1
 
     def test_rising_edge_capture(self):
         # In rising edge capture a packet holds the lines that rose, so each packet holding line 8 is one rise.
+        # The packets of the file whose word has bit 8 set are the first, third and fifth, at 4000, 22297 and
+        # 40585 samples, over 30 kHz.
+        expected_rise_times = np.array([4000, 22297, 40585]) / 30_000
         interface = BlackrockEventsInterface(
             **self.interface_kwargs,
             digital_input_capture_mode="16-bit on rising edge",
@@ -92,7 +113,8 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
             },
         )
 
-        assert np.allclose(interface.get_event_times("line_8"), np.array([4000, 22297, 40585]) / 30_000)
+        rise_times = interface.get_event_times("line_8")
+        assert np.allclose(rise_times, expected_rise_times)
 
 
 class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
@@ -110,6 +132,7 @@ class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
     expected_event_sources = ("digital_input", "comments")
 
     def check_extracted_metadata(self, metadata: dict):
+        # The time origin in the basic header of the file, 2018-03-30 20:11:56 and 770 milliseconds, in UTC.
         expected_session_start_time = "2018-03-30T20:11:56.770000+00:00"
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
@@ -117,18 +140,31 @@ class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        assert sorted(nwbfile.events) == ["Comments", "DigitalInput"]
-        assert len(nwbfile.events["DigitalInput"]) == 14
-
-        comments = nwbfile.events["Comments"]
+        expected_table_names = ["Comments", "DigitalInput"]
+        # The digital input packets (identifier 0) of the file, 14 in all.
+        expected_number_of_digital_input_packets = 14
+        # The four comment packets (identifier 0xFFFF) of the file: the timestamp in samples over the 30 kHz of the
+        # header, the text, the character set byte, the flag byte and the 32-bit data field.
         expected_timestamps = np.array([29099, 59100, 89098, 119099]) / 30_000
         expected_texts = ["Frame:31", "Frame:61", "Frame:91", "Frame:121"]
-        assert np.allclose(comments["timestamp"][:], expected_timestamps)
-        assert list(comments["text"][:]) == expected_texts
+        expected_character_sets = [0, 0, 0, 0]
+        expected_flags = [0, 0, 0, 0]
         # These comments carry a colour instead of a start time.
-        assert list(comments["character_set"][:]) == [0] * 4
-        assert list(comments["flag"][:]) == [0] * 4
-        assert list(comments["comment_data"][:]) == [0xFF00FF] * 4
+        expected_comment_data = [0xFF00FF, 0xFF00FF, 0xFF00FF, 0xFF00FF]
+        table_names = sorted(nwbfile.events)
+        comments = nwbfile.events["Comments"]
+        timestamps = comments["timestamp"][:]
+        texts = list(comments["text"][:])
+        character_sets = list(comments["character_set"][:])
+        flags = list(comments["flag"][:])
+        comment_data = list(comments["comment_data"][:])
+        assert table_names == expected_table_names
+        assert len(nwbfile.events["DigitalInput"]) == expected_number_of_digital_input_packets
+        assert np.allclose(timestamps, expected_timestamps)
+        assert texts == expected_texts
+        assert character_sets == expected_character_sets
+        assert flags == expected_flags
+        assert comment_data == expected_comment_data
 
 
 class TestLogEvent(BlackrockEventsInterfaceMixin):
@@ -144,18 +180,38 @@ class TestLogEvent(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        log_events = nwbfile.events["LogEvents"]
-        assert np.allclose(log_events["timestamp"][:], [15933 / 30_000])
-        assert list(log_events["mode"][:]) == [1]
-        assert list(log_events["application"][:]) == ["NSP"]
-        assert list(log_events["text"][:]) == ["-19 interrupts missed."]
-
+        # The one log packet (identifier 0xFFFB) of the file: the timestamp in samples over the 30 kHz of the header,
+        # the mode, the application name and the text.
+        expected_log_timestamps = [15933 / 30_000]
+        expected_log_modes = [1]
+        expected_log_applications = ["NSP"]
+        expected_log_texts = ["-19 interrupts missed."]
+        # The one comment packet (identifier 0xFFFF) of the file: the text, the timestamp in samples over 30 kHz,
+        # the flag byte and the 32-bit data field.
+        expected_comment_texts = ["Data Loss. Information Possibly Lost On The NSP!"]
+        expected_comment_timestamps = [17088 / 30_000]
+        expected_comment_flags = [1]
         # On the 30 kHz clock the file records the comment's start as a timestamp of its own, 16781.
+        expected_comment_data = [16781]
+
+        log_events = nwbfile.events["LogEvents"]
+        log_timestamps = log_events["timestamp"][:]
+        log_modes = list(log_events["mode"][:])
+        log_applications = list(log_events["application"][:])
+        log_texts = list(log_events["text"][:])
         comments = nwbfile.events["Comments"]
-        assert list(comments["text"][:]) == ["Data Loss. Information Possibly Lost On The NSP!"]
-        assert np.allclose(comments["timestamp"][:], [17088 / 30_000])
-        assert list(comments["flag"][:]) == [1]
-        assert list(comments["comment_data"][:]) == [16781]
+        comment_texts = list(comments["text"][:])
+        comment_timestamps = comments["timestamp"][:]
+        comment_flags = list(comments["flag"][:])
+        comment_data = list(comments["comment_data"][:])
+        assert np.allclose(log_timestamps, expected_log_timestamps)
+        assert log_modes == expected_log_modes
+        assert log_applications == expected_log_applications
+        assert log_texts == expected_log_texts
+        assert comment_texts == expected_comment_texts
+        assert np.allclose(comment_timestamps, expected_comment_timestamps)
+        assert comment_flags == expected_comment_flags
+        assert comment_data == expected_comment_data
 
 
 class TestVideoSync(BlackrockEventsInterfaceMixin):
@@ -176,12 +232,23 @@ class TestVideoSync(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
+        expected_columns = ("timestamp", "file_number", "frame_number", "elapsed_milliseconds", "source_id")
+        # The video sync packets (identifier 0xFFFE) of the file, 77 in all. For the first three, the timestamp in
+        # samples over the 30 kHz of the header, the frame number and the elapsed time field in milliseconds.
+        expected_number_of_packets = 77
+        expected_first_timestamps = np.array([113, 14900, 15499]) / 30_000
+        expected_first_frame_numbers = [61410, 0, 1]
+        expected_first_elapsed_milliseconds = [2131417, 481, 501]
+
         video_sync = nwbfile.events["VideoSync"]
-        assert len(video_sync) == 77
-        assert video_sync.colnames == ("timestamp", "file_number", "frame_number", "elapsed_milliseconds", "source_id")
-        assert np.allclose(video_sync["timestamp"][:3], np.array([113, 14900, 15499]) / 30_000)
-        assert list(video_sync["frame_number"][:3]) == [61410, 0, 1]
-        assert list(video_sync["elapsed_milliseconds"][:3]) == [2131417, 481, 501]
+        first_timestamps = video_sync["timestamp"][:3]
+        first_frame_numbers = list(video_sync["frame_number"][:3])
+        first_elapsed_milliseconds = list(video_sync["elapsed_milliseconds"][:3])
+        assert len(video_sync) == expected_number_of_packets
+        assert video_sync.colnames == expected_columns
+        assert np.allclose(first_timestamps, expected_first_timestamps)
+        assert first_frame_numbers == expected_first_frame_numbers
+        assert first_elapsed_milliseconds == expected_first_elapsed_milliseconds
 
 
 class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
@@ -202,24 +269,39 @@ class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        # PTP timestamps count nanoseconds.
-        recording_events = nwbfile.events["RecordingEvents"]
-        expected_timestamps = (
+        # PTP timestamps count nanoseconds. The four recording event packets (identifier 0xFFF9) of the file, in
+        # file order: the timestamp and the reason field, which is 0, 2, 3 and 1 for start, pause, resume and stop.
+        expected_recording_timestamps = (
             np.array([1793159866930678947, 1793159872500679855, 1793159876120680504, 1793159907350685468]) / 1e9
         )
-        assert np.allclose(recording_events["timestamp"][:], expected_timestamps)
-        assert list(recording_events["reason"][:]) == ["start", "pause", "resume", "stop"]
+        expected_recording_reasons = ["start", "pause", "resume", "stop"]
+        # The one button trigger packet (identifier 0xFFFC) of the file: the timestamp and the trigger type field.
+        expected_button_timestamps = [1793159880210114401 / 1e9]
+        expected_trigger_types = [1]
+        # The two comment packets (identifier 0xFFFF) of the file, with the same timestamp: the text, the flag byte
+        # and the 32-bit data field. The comment is written twice. With flag 1 on the PTP clock, the data field is
+        # the microseconds from the start of the comment back to the packet, 3332200 here.
+        expected_comment_texts = ["late comment", "late comment"]
+        expected_comment_flags = [0, 1]
+        expected_comment_data = [0, 3332200]
 
+        recording_events = nwbfile.events["RecordingEvents"]
+        recording_timestamps = recording_events["timestamp"][:]
+        recording_reasons = list(recording_events["reason"][:])
         button_triggers = nwbfile.events["ButtonTriggers"]
-        assert np.allclose(button_triggers["timestamp"][:], [1793159880210114401 / 1e9])
-        assert list(button_triggers["trigger_type"][:]) == [1]
-
-        # The comment is written twice. With flag 1 on the PTP clock, the data field is the microseconds from the
-        # start of the comment back to the packet, 3332200 here.
+        button_timestamps = button_triggers["timestamp"][:]
+        trigger_types = list(button_triggers["trigger_type"][:])
         comments = nwbfile.events["Comments"]
-        assert list(comments["text"][:]) == ["late comment", "late comment"]
-        assert list(comments["flag"][:]) == [0, 1]
-        assert list(comments["comment_data"][:]) == [0, 3332200]
+        comment_texts = list(comments["text"][:])
+        comment_flags = list(comments["flag"][:])
+        comment_data = list(comments["comment_data"][:])
+        assert np.allclose(recording_timestamps, expected_recording_timestamps)
+        assert recording_reasons == expected_recording_reasons
+        assert np.allclose(button_timestamps, expected_button_timestamps)
+        assert trigger_types == expected_trigger_types
+        assert comment_texts == expected_comment_texts
+        assert comment_flags == expected_comment_flags
+        assert comment_data == expected_comment_data
 
 
 class TestDigitalInputDetectedOnBitChanges(BlackrockEventsInterfaceMixin):
@@ -253,18 +335,36 @@ class TestDigitalInputDetectedOnBitChanges(BlackrockEventsInterfaceMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        # The port goes 65280, 65296, 65280: line 4 rises on the second packet and falls on the third.
-        trial_start = nwbfile.events["TrialStart"]
-        assert np.allclose(trial_start["timestamp"][:], [4155 / 30_000])
-        assert np.allclose(trial_start["duration"][:], [(4814 - 4155) / 30_000])
-        assert list(trial_start["event_code"][:]) == [16]
-        assert list(trial_start["digital_input_at_onset"][:]) == [65296]
-        assert list(trial_start["digital_input_at_end"][:]) == [65280]
+        # The port goes 65280, 65296, 65280: line 4 rises on the second packet and falls on the third. Those are
+        # the second and third digital input packets (identifier 0) of the file, at 4155 and 4814 samples over 30 kHz.
+        # Lines 0 to 7 hold 16 in the word 65296, which is the event code.
+        expected_trial_start_timestamps = [4155 / 30_000]
+        expected_trial_start_durations = [(4814 - 4155) / 30_000]
+        expected_trial_start_event_codes = [16]
+        expected_trial_start_digital_input_at_onset = [65296]
+        expected_trial_start_digital_input_at_end = [65280]
+        # Lines 0 to 7 form 64 at the fourth and sixth packets, and never 99. Those packets are at 16264 and 37442
+        # samples over 30 kHz, and both hold the word 65344.
+        expected_code_64_timestamps = np.array([16264, 37442]) / 30_000
+        expected_code_64_digital_input = [65344, 65344]
+        expected_number_of_code_99_events = 0
 
-        # Lines 0 to 7 form 64 at the fourth and sixth packets, and never 99.
-        assert np.allclose(nwbfile.events["Code64"]["timestamp"][:], np.array([16264, 37442]) / 30_000)
-        assert list(nwbfile.events["Code64"]["digital_input"][:]) == [65344, 65344]
-        assert len(nwbfile.events["Code99"]) == 0
+        trial_start = nwbfile.events["TrialStart"]
+        trial_start_timestamps = trial_start["timestamp"][:]
+        trial_start_durations = trial_start["duration"][:]
+        trial_start_event_codes = list(trial_start["event_code"][:])
+        trial_start_digital_input_at_onset = list(trial_start["digital_input_at_onset"][:])
+        trial_start_digital_input_at_end = list(trial_start["digital_input_at_end"][:])
+        code_64_timestamps = nwbfile.events["Code64"]["timestamp"][:]
+        code_64_digital_input = list(nwbfile.events["Code64"]["digital_input"][:])
+        assert np.allclose(trial_start_timestamps, expected_trial_start_timestamps)
+        assert np.allclose(trial_start_durations, expected_trial_start_durations)
+        assert trial_start_event_codes == expected_trial_start_event_codes
+        assert trial_start_digital_input_at_onset == expected_trial_start_digital_input_at_onset
+        assert trial_start_digital_input_at_end == expected_trial_start_digital_input_at_end
+        assert np.allclose(code_64_timestamps, expected_code_64_timestamps)
+        assert code_64_digital_input == expected_code_64_digital_input
+        assert len(nwbfile.events["Code99"]) == expected_number_of_code_99_events
 
 
 class TestBlackrockEventsInterfaceEdgeCases:
