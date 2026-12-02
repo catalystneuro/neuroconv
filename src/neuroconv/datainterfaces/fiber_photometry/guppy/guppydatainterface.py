@@ -107,7 +107,8 @@ class GuppyInterface(BaseDataInterface):
 
     A converter reaches the parsed identifiers it needs to build that registry itself, and to keep its
     raw events to the stores GuPPy processed, through the :attr:`recording_sites`,
-    :attr:`recording_site_to_store_ids`, and :attr:`event_store_to_event_name` read-only views.
+    :attr:`acquisition_recording_site_to_store_ids`, and :attr:`event_store_to_event_name` read-only views.
+    :attr:`recording_site_to_store_ids` retains the complete mapping from ``storesList.csv``.
 
     All products are placed in a ``ProcessingModule`` named ``guppy``.
     """
