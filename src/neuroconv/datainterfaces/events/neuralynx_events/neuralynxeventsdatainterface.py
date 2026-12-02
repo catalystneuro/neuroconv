@@ -19,8 +19,8 @@ _COLUMNS = {
         "column_name": "ttl_value",
         "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
     },
-    "text": {
-        "column_name": "text",
+    "event_string": {
+        "column_name": "event_string",
         "description": "The event string of the record.",
     },
 }
@@ -37,7 +37,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
     """Data interface for the events of a Neuralynx event file (``.nev``).
 
     By default every record of the file is written, in file order, as one row of a single ``pynwb.event.EventsTable``
-    in ``nwbfile.events``, with the record's ``event_id``, ``ttl_value`` and event string (``text``) as columns.
+    in ``nwbfile.events``, with the record's ``event_id``, ``ttl_value`` and ``event_string`` as columns.
     ``event_extraction_configuration`` reads chosen sources as event types of their own instead.
 
     One table holds every record by default, in file order, as Neuralynx's own reader ``Nlx2MatEV`` returns them.
@@ -45,10 +45,8 @@ class NeuralynxEventsInterface(BaseEventsInterface):
     The source of a TTL record is its text without the captured word, so the records of one port share it
     (``"TTL Input on AcqSystem1_0 board 0 port 3"``). An input the user named in Cheetah is a source under that name,
     told apart by its TTL value, since Cheetah writes the name when the named line rises. The records with no TTL value
-    are text a program or a person wrote, and they share the source ``"event_strings"``, after the
-    record field that is all they carry; ``separation`` by ``text`` picks
-    some of them out, for example ``{"by_payload_fields": ["text"], "select": ["AWAKE", "NREM"]}`` for sleep scores.
-    :meth:`get_available_event_sources` lists the sources.
+    (recording starts and stops, typed comments, sleep scores) have no source yet, so they are written only in the
+    default table. :meth:`get_available_event_sources` lists the sources.
 
     The times are the record timestamps, which count microseconds, in seconds.
     """
@@ -88,13 +86,18 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         self._event_file = read_event_file(file_path)
         if len(self._event_file.records) == 0:
             raise ValueError(f"'{self._event_file.file_path.name}' holds no event records.")
-        available_sources = {
-            source: {"supported_operations": ["separation"]}
-            for source in dict.fromkeys(self._event_file.records["source"])
-        }
-        self._event_extraction_configuration = self._resolve_event_sources(
-            event_extraction_configuration, available_sources
-        )
+        # The default table holds every record, so a file whose records have no source, such as a Pegasus file of
+        # messages only, is resolved against the sources only when a configuration asks for some.
+        self._event_extraction_configuration = None
+        if event_extraction_configuration is not None:
+            available_sources = {
+                source: {"supported_operations": ["separation"]}
+                for source in dict.fromkeys(self._event_file.records["source"])
+                if source is not None
+            }
+            self._event_extraction_configuration = self._resolve_event_sources(
+                event_extraction_configuration, available_sources
+            )
         super().__init__(
             file_path=file_path, event_extraction_configuration=event_extraction_configuration, verbose=verbose
         )
@@ -112,10 +115,9 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            The text of each port's TTL records without the captured word, the name of each named input, and
-            ``"event_strings"`` when the file holds records with no TTL value.
+            The text of each port's TTL records without the captured word and the name of each named input.
         """
-        return list(dict.fromkeys(read_event_file(file_path).records["source"]))
+        return [source for source in dict.fromkeys(read_event_file(file_path).records["source"]) if source is not None]
 
     def get_event_type_source_ids(self) -> list[str]:
         """The event types of the file: one holding every record by default, else those of the configuration."""
@@ -163,8 +165,8 @@ class NeuralynxEventsInterface(BaseEventsInterface):
 
 def _read_records(event_type_source_id: str, records: np.ndarray) -> _EventsData:
     """The records as one event type, with a board, port or direction column only when a record's text states it."""
-    text = np.asarray(records["event_string"].tolist(), dtype=str)
-    payload = dict(event_id=records["event_id"], ttl_value=records["ttl_value"], text=text)
+    event_string = np.asarray(records["event_string"].tolist(), dtype=str)
+    payload = dict(event_id=records["event_id"], ttl_value=records["ttl_value"], event_string=event_string)
     for field in ("board", "port"):
         values = records[field]
         if (values >= 0).any():

@@ -48,7 +48,7 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
                 "column_name": "ttl_value",
                 "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
             },
-            "text": {"column_name": "text", "description": "The event string of the record."},
+            "event_string": {"column_name": "event_string", "description": "The event string of the record."},
             "board": {"column_name": "board", "description": "The board number stated in the event string."},
             "direction": {
                 "column_name": "direction",
@@ -72,12 +72,12 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
         # The words are unsigned: each has the highest line of the port set, so it is 0x8000 or more.
         expected_ttl_values = [0xFFE1, 0xFFE0, 0xFFE4, 0xFFE2, 0xFFE0]
-        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "text", "board", "direction")
+        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "event_string", "board", "direction")
         assert np.allclose(event_records["timestamp"][:], expected_timestamps)
         assert list(event_records["ttl_value"][:]) == expected_ttl_values
         assert list(event_records["board"][:]) == [0] * 5
         assert list(event_records["direction"][:]) == ["input"] * 5
-        assert event_records["text"][0] == "Cheetah 32 DIO board 0 input TTL (0xFFE1)"
+        assert event_records["event_string"][0] == "Cheetah 32 DIO board 0 input TTL (0xFFE1)"
 
 
 class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
@@ -92,9 +92,8 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         / "named_ttl_values"
         / "Events.nev"
     )
-    # The start of the recording and the typed comment share the event_strings source; the named inputs are sources.
+    # The start of the recording and the typed comment have no source; the named inputs are sources.
     expected_event_sources = (
-        "event_strings",
         "detection",
         "stimulation",
         "TTL Input on AcqSystem1_0 board 0 port 0",
@@ -113,7 +112,7 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
         ]
         assert len(event_records) == 12
-        assert list(event_records["text"][:5]) == expected_texts
+        assert list(event_records["event_string"][:5]) == expected_texts
         for column in ("board", "port"):
             assert np.isnan(event_records[column][:4]).all()
             assert event_records[column][4] == 0
@@ -136,7 +135,8 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
         / "stimulation_messages"
         / "Events.nev"
     )
-    expected_event_sources = ("event_strings",)
+    # Every record is a message with no TTL value, so the file lists no source.
+    expected_event_sources = ()
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -150,9 +150,9 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
             "Stimulation delivery ends",
             "Stopping Recording",
         ]
-        assert list(event_records["text"][:]) == expected_texts
+        assert list(event_records["event_string"][:]) == expected_texts
         assert list(event_records["event_id"][:]) == [19, 23, 23, 23, 19]
-        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "text")
+        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "event_string")
 
 
 class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
@@ -177,34 +177,9 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
 
         stimulation = nwbfile.events["Stimulation"]
         # The text of a named input states no board, port or direction, so the table has none of those columns.
-        assert stimulation.colnames == ("timestamp", "event_id", "ttl_value", "text")
-        assert set(stimulation["text"][:]) == {"stimulation"}
+        assert stimulation.colnames == ("timestamp", "event_id", "ttl_value", "event_string")
+        assert set(stimulation["event_string"][:]) == {"stimulation"}
         assert set(stimulation["ttl_value"][:]) == {2}
-
-
-class TestMessagesSeparatedByText(NeuralynxEventsInterfaceMixin):
-    """NeuraView sleep scores, picked out of the event_strings source by their text."""
-
-    interface_kwargs = dict(
-        file_path=ECEPHY_DATA_PATH
-        / "neuralynx"
-        / "neuraview"
-        / "events"
-        / "event_markers"
-        / "NeuraviewEventMarkers-20151214_SleepScore.nev",
-        event_extraction_configuration={
-            "sleep": {
-                "source": "event_strings",
-                "separation": {"by_payload_fields": ["text"], "select": ["AWAKE", "NREM"]},
-            },
-        },
-    )
-    expected_temporal_alignment_keys = ("sleep_AWAKE", "sleep_NREM")
-    expected_event_sources = ("event_strings",)
-
-    def test_event_types(self, interface):
-        assert len(interface.get_event_times("sleep_AWAKE")) == 10
-        assert len(interface.get_event_times("sleep_NREM")) == 8
 
 
 class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
@@ -226,11 +201,9 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         },
     )
     expected_temporal_alignment_keys = ("port_0_198", "port_0_134", "port_0_1")
-    # The record loss messages share the event_strings source.
     expected_event_sources = (
         "TTL Input on AcqSystem1_0 board 0 port 1",
         "TTL Input on AcqSystem1_0 board 0 port 0",
-        "event_strings",
     )
 
     def test_event_types(self, interface):
@@ -247,7 +220,7 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         word_198 = nwbfile.events["Port0198"]
         assert set(word_198["ttl_value"][:]) == {0xC6}
         assert set(word_198["port"][:]) == {0}
-        assert word_198["text"][0] == "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
+        assert word_198["event_string"][0] == "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
 
 
 class TestNeuralynxEventsInterfaceEdgeCases:
@@ -283,7 +256,7 @@ class TestNeuralynxEventsInterfaceEdgeCases:
 
         expected_message = (
             "Event extraction entry 'port_3' requests missing source 'TTL Input on AcqSystem1_0 board 0 port 3'. "
-            "Available sources: ['event_strings', 'TTL Input on AcqSystem1_0 board 0 port 2']."
+            "Available sources: ['TTL Input on AcqSystem1_0 board 0 port 2']."
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             NeuralynxEventsInterface(file_path=file_path, event_extraction_configuration=configuration)

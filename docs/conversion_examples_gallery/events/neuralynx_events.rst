@@ -30,12 +30,12 @@ How the event types are named, described and grouped into tables is driven entir
 To read the records of one source as event types of their own, list the sources and name one in
 ``event_extraction_configuration``. The source of a TTL record is its text without the captured word, so the records of
 a port share it, and ``separation`` gives one event type per word of the port. Records with no TTL value, such as the
-start and stop of the recording, share the source ``"event_strings"``:
+start and stop of the recording, have no source and are written only in the default table:
 
 .. code-block:: python
 
     >>> NeuralynxEventsInterface.get_available_event_sources(file_path=file_path)
-    ['event_strings', 'TTL Input on AcqSystem1_0 board 0 port 2']
+    ['TTL Input on AcqSystem1_0 board 0 port 2']
     >>> event_extraction_configuration = {
     ...     "port_2": {
     ...         "source": "TTL Input on AcqSystem1_0 board 0 port 2",
