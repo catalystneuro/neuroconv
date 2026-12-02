@@ -2,7 +2,7 @@ import re
 
 import numpy as np
 import pytest
-from pynwb.testing.mock.file import mock_NWBFile
+from pynwb import read_nwb
 
 from neuroconv.datainterfaces import NeuralynxEventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
@@ -64,9 +64,9 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         assert metadata["Events"] == expected_metadata
         assert metadata["NWBFile"]["session_start_time"] == "2012-05-29T14:23:19.380000"
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
@@ -79,6 +79,7 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         assert event_records.colnames == expected_colnames
         assert np.allclose(event_records["timestamp"][:], expected_timestamps)
         assert list(event_records["ttl_value"][:]) == expected_ttl_values
+        assert event_records["ttl_value"][:].dtype == np.uint16
         assert list(event_records["board"][:]) == expected_boards
         assert list(event_records["direction"][:]) == expected_directions
         assert event_records["event_string"][0] == expected_first_event_string
@@ -103,9 +104,9 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
         expected_texts = [
@@ -149,9 +150,9 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
     # Every record is a message with no TTL value, so the file lists no source.
     expected_event_sources = ()
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
         expected_texts = [
@@ -184,9 +185,9 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("stimulation",)
     expected_event_sources = TestNamedTTLValues.expected_event_sources
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         stimulation = nwbfile.events["Stimulation"]
         # The text of a named input states no board, port or direction, so the table has none of those columns.
@@ -227,9 +228,9 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         expected_session_start_time = "2019-12-13T15:13:26.211000"
         assert interface.get_metadata()["NWBFile"]["session_start_time"] == expected_session_start_time
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         word_198 = nwbfile.events["Port0198"]
         word_134 = nwbfile.events["Port0134"]
@@ -258,9 +259,9 @@ class TestHeaderWithoutDateLines(NeuralynxEventsInterfaceMixin):
     def test_get_metadata(self, interface):
         assert "session_start_time" not in interface.get_metadata()["NWBFile"]
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
         expected_number_of_records = 15
