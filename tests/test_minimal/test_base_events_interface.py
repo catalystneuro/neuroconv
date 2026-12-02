@@ -1078,6 +1078,52 @@ class TestEventSeparation:
         assert interface.get_event_type_source_ids() == ["choices_1_right"]
         np.testing.assert_allclose(interface.get_event_times("choices_1_right"), [0.4, 0.8])
 
+    def test_missing_value_gets_an_event_type_of_its_own(self):
+        # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
+        configuration = {"choices": {"source": "events", "separation": {"by_payload_fields": ["amplitude"]}}}
+        interface = MockEventsInterface(
+            num_events=6, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        assert set(nwbfile.events) == {"Choices0.0", "Choices1.0", "Choices2.0", "Choices3.0", "ChoicesMissing"}
+        table = nwbfile.get_events_table("ChoicesMissing")
+        np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
+        np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
+
+    def test_none_selects_the_missing_value_of_a_pair(self):
+        selected_pair = {"outcome": 0, "amplitude": None}
+        configuration = {
+            "choices": {
+                "source": "events",
+                "separation": {"by_payload_fields": ["outcome", "amplitude"], "select": [selected_pair]},
+            }
+        }
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        assert set(nwbfile.events) == {"Choices0Missing"}
+        table = nwbfile.get_events_table("Choices0Missing")
+        np.testing.assert_allclose(table["timestamp"][:], [0.5])
+
+    def test_text_missing_and_missing_values_in_one_entry_raise(self):
+        # Here the text "missing" is requested; a field that records it next to missing values raises the same way.
+        configuration = {
+            "choices": {"source": "events", "separation": {"by_payload_fields": ["side"], "select": ["missing", None]}}
+        }
+        expected_message = (
+            "Event extraction entry 'choices' separates by 'side', where some occurrences have the text 'missing' "
+            "and others have no value (None or NaN). Occurrences with no value get an event type ending in "
+            "'_missing', so the two can't be told apart in one entry. Split it into two entries with the same "
+            "settings as 'choices' except for the separation, for example:\n"
+            "    'choices': 'separation': {'by_payload_fields': ['side'], 'select': ['missing']}\n"
+            "    'choices_without_side': 'separation': {'by_payload_fields': ['side'], 'select': [None]}"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_message)}\Z"):
+            MockEventsInterface(num_events=6, event_payload="multi value", event_extraction_configuration=configuration)
+
     def test_entry_named_like_a_separated_type_raises(self):
         configuration = {
             "choices_1": {"source": "events"},

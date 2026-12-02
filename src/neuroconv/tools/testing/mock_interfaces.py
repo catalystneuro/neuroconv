@@ -344,8 +344,9 @@ class MockEventsInterface(BaseEventsInterface):
             fill a row with nothing to say gets. ``"multi value"`` carries a four-field struct that fans into
             four columns on the same rows, one per way the writer treats a value column: ``outcome`` (labels
             and meanings, so a ``MeaningsTable``), ``cue`` (labels but nothing to explain, so no
-            ``MeaningsTable``) and ``amplitude`` (raw numeric values), plus ``side``, raw text, so that one
-            field holds text values. Applies to every event type.
+            ``MeaningsTable``) and ``amplitude`` (raw numeric values, NaN on the fifth and sixth of every six
+            events, as a reader holds a missing number), plus ``side``, raw text, so that one field holds text
+            values. Applies to every event type.
         event_extraction_configuration : dict, optional
             Synthetic sources to read, keyed by output event type. The "silent" source has
             no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
@@ -583,7 +584,8 @@ class MockEventsInterface(BaseEventsInterface):
             payload = {
                 "outcome": np.arange(num_events) % 2,  # alternating go / no_go
                 "cue": (np.arange(num_events) // 2) % 2,  # tone, tone, light, light, ...
-                "amplitude": np.arange(num_events, dtype="float32"),
+                # 0, 1, 2, 3, NaN, NaN, 6, 7, ...
+                "amplitude": np.where(np.arange(num_events) % 6 < 4, np.arange(num_events), np.nan).astype("float32"),
                 "side": np.where(
                     (np.arange(num_events) // 2) % 2 == 0, "left", "right"
                 ),  # left, left, right, right, ...
