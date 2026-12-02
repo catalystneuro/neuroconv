@@ -34,16 +34,17 @@ also keeps every captured value in the ``strobed_word`` column.
     ...     print(strobed["strobed_word"][:].tolist())
     [65281, 65282, 65283, 65284]
 
-The channel inventory includes silent channels. Use an extraction entry to select a
-particular source, or select particular captured words. Requesting a silent channel produces
-an empty table. Discovery leaves out keyboard markers, recording-control events and CinePlex
-channels, because the interface cannot read them.
+Discovery lists the channels that hold events. OmniPlex declares every input of its digital
+input card in each file, whatever was connected, so a declared channel with no events is not
+listed. Discovery also leaves out keyboard markers, recording-control events and CinePlex
+channels, because the interface cannot read them. Use an extraction entry to select a
+particular source, or select particular captured words. Requesting a declared channel with no
+events, such as ``EVT04`` here, produces an empty table.
 
 .. code-block:: python
 
-    >>> sources = Plexon2EventsInterface.get_available_event_sources(file_path=file_path)
-    >>> "EVT04" in sources
-    True
+    >>> Plexon2EventsInterface.get_available_event_sources(file_path=file_path)
+    ['EVT01', 'EVT02', 'EVT03', 'Strobed']
     >>> selected = Plexon2EventsInterface(
     ...     file_path=file_path,
     ...     event_extraction_configuration={

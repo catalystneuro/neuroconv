@@ -60,10 +60,13 @@ class Plexon2EventsInterface(BaseEventsInterface):
     @classmethod
     @validate_call
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
-        """List the event channels the interface can read, in header order, including silent channels."""
+        """List the event channels the interface can read that hold events, in header order.
+
+        OmniPlex declares every input of its digital input card in each file, whatever was connected, so a
+        declared channel with no events does not say the session used it. A configuration can still name it.
+        """
         with file_path.open("rb") as stream:
-            source_info = _Plexon2EventsReader(stream).source_info
-        return [name for name, entry in source_info.items() if "unsupported_reason" not in entry]
+            return _Plexon2EventsReader(stream).populated_sources
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         return self._plexon_events

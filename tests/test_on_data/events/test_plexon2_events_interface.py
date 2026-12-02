@@ -25,43 +25,9 @@ class TestTetrodeRecording(EventsInterfaceTestMixin):
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": TETRODE_PATH}
     expected_temporal_alignment_keys = ("EVT01", "EVT02", "EVT03", "Strobed")
-    # The digital channels the interface can read, in header order, including the channels with no events.
-    # Keyboard, recording-control and CinePlex channels are left out.
-    expected_event_sources = (
-        "EVT01",
-        "EVT02",
-        "EVT03",
-        "EVT04",
-        "EVT05",
-        "EVT06",
-        "EVT07",
-        "EVT08",
-        "EVT09",
-        "EVT10",
-        "EVT11",
-        "EVT12",
-        "EVT13",
-        "EVT14",
-        "EVT15",
-        "EVT16",
-        "EVT17",
-        "EVT18",
-        "EVT19",
-        "EVT20",
-        "EVT21",
-        "EVT22",
-        "EVT23",
-        "EVT24",
-        "EVT25",
-        "EVT26",
-        "EVT27",
-        "EVT28",
-        "EVT29",
-        "EVT30",
-        "EVT31",
-        "EVT32",
-        "Strobed",
-    )
+    # The readable digital channels that hold events, in header order. The file declares 29 more inputs with no events,
+    # and keyboard, recording-control and CinePlex channels, which the interface cannot read.
+    expected_event_sources = ("EVT01", "EVT02", "EVT03", "Strobed")
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.
@@ -125,7 +91,7 @@ class TestPlexUtilConversion(EventsInterfaceTestMixin):
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": PLEXUTIL_PATH}
     expected_temporal_alignment_keys = ("Event001", "Event002", "Event003", "Strobed")
-    # The digital channels the interface can read, in header order. RSTART and RSTOP are left out.
+    # The readable digital channels that hold events, in header order. RSTART and RSTOP are left out.
     expected_event_sources = ("Event001", "Event002", "Event003", "Strobed")
 
     def check_extracted_metadata(self, metadata: dict):
