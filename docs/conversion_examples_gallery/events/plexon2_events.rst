@@ -36,8 +36,8 @@ also keeps every captured value in the ``strobed_word`` column.
 
 The channel inventory includes silent channels. Use an extraction entry to select a
 particular source, or select particular captured words. Requesting a silent channel produces
-an empty table. Discovery also lists keyboard markers, recording-control events, and CinePlex
-channels when their headers are present.
+an empty table. Discovery leaves out keyboard markers, recording-control events and CinePlex
+channels, because the interface cannot read them.
 
 .. code-block:: python
 

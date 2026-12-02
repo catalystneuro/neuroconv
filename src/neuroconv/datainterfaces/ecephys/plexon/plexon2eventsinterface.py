@@ -60,9 +60,10 @@ class Plexon2EventsInterface(BaseEventsInterface):
     @classmethod
     @validate_call
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
-        """List event channel names in header order, including silent and unsupported channels."""
+        """List the event channels the interface can read, in header order, including silent channels."""
         with file_path.open("rb") as stream:
-            return list(_Plexon2EventsReader(stream).source_info)
+            source_info = _Plexon2EventsReader(stream).source_info
+        return [name for name, entry in source_info.items() if "unsupported_reason" not in entry]
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         return self._plexon_events

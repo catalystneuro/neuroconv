@@ -32,16 +32,9 @@ class TestTetrodeRecording(EventsInterfaceTestMixin):
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": TETRODE_PATH}
     expected_temporal_alignment_keys = ("EVT01", "EVT02", "EVT03", "Strobed")
-    # The digital channel headers of the file, in header order, including the channels with no events.
+    # The digital channels the interface can read, in header order, including the channels with no events.
+    # Keyboard, recording-control and CinePlex channels are left out.
     expected_event_sources = (
-        "KBD1",
-        "KBD2",
-        "KBD3",
-        "KBD4",
-        "KBD5",
-        "KBD6",
-        "KBD7",
-        "KBD8",
         "EVT01",
         "EVT02",
         "EVT03",
@@ -75,11 +68,6 @@ class TestTetrodeRecording(EventsInterfaceTestMixin):
         "EVT31",
         "EVT32",
         "Strobed",
-        "RSTART",
-        "RSTOP",
-        "CPX1",
-        "CPX2",
-        "CPX3",
     )
 
     def check_extracted_metadata(self, metadata: dict):
@@ -144,8 +132,8 @@ class TestPlexUtilConversion(EventsInterfaceTestMixin):
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": PLEXUTIL_PATH}
     expected_temporal_alignment_keys = ("Event001", "Event002", "Event003", "Strobed")
-    # The digital channel headers of the file, in header order.
-    expected_event_sources = ("Event001", "Event002", "Event003", "RSTART", "RSTOP", "Strobed")
+    # The digital channels the interface can read, in header order. RSTART and RSTOP are left out.
+    expected_event_sources = ("Event001", "Event002", "Event003", "Strobed")
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.
@@ -227,7 +215,7 @@ class TestPlexUtilStrobedWordsSeparated(EventsInterfaceTestMixin):
         "strobes_23",
         "strobes_3",
     )
-    expected_event_sources = ("Event001", "Event002", "Event003", "RSTART", "RSTOP", "Strobed")
+    expected_event_sources = ("Event001", "Event002", "Event003", "Strobed")
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -296,16 +284,8 @@ class TestShiftedSourceNumbers:
     """
 
     def test_event_source_discovery(self):
-        # The digital channel headers of the file, in header order. None of them holds events.
+        # The digital channels the interface can read, in header order. None of them holds events.
         expected_event_sources = [
-            "KBD1",
-            "KBD2",
-            "KBD3",
-            "KBD4",
-            "KBD5",
-            "KBD6",
-            "KBD7",
-            "KBD8",
             "EVT01",
             "EVT02",
             "EVT03",
@@ -339,11 +319,6 @@ class TestShiftedSourceNumbers:
             "EVT31",
             "EVT32",
             "Strobed",
-            "RSTART",
-            "RSTOP",
-            "CPX1",
-            "CPX2",
-            "CPX3",
         ]
 
         event_sources = Plexon2EventsInterface.get_available_event_sources(file_path=SHIFTED_SOURCE_NUMBERS_PATH)
