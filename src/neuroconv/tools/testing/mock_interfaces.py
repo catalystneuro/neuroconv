@@ -49,12 +49,13 @@ from ...tools.events import (
     _separate_events,
     _validate_detection_configuration,
 )
-from ...tools.icephys import _IcephysSeriesData
+from ...tools.icephys import _IcephysSeriesData, _IcephysStimulusTemplateData
 from ...tools.signal_processing import (
     _condition_signal,
     _detect_code_changes,
     _detect_events,
     _detect_occurrences,
+    _detect_pattern_changes,
     _detect_strobed_codes,
     _samples_to_seconds,
 )
@@ -343,8 +344,9 @@ class MockEventsInterface(BaseEventsInterface):
             fill a row with nothing to say gets. ``"multi value"`` carries a four-field struct that fans into
             four columns on the same rows, one per way the writer treats a value column: ``outcome`` (labels
             and meanings, so a ``MeaningsTable``), ``cue`` (labels but nothing to explain, so no
-            ``MeaningsTable``) and ``amplitude`` (raw numeric values), plus ``side``, raw text, so that one
-            field holds text values. Applies to every event type.
+            ``MeaningsTable``) and ``amplitude`` (raw numeric values, NaN on the fifth and sixth of every six
+            events, as a reader holds a missing number), plus ``side``, raw text, so that one field holds text
+            values. Applies to every event type.
         event_extraction_configuration : dict, optional
             Synthetic sources to read, keyed by output event type. The "silent" source has
             no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
@@ -397,7 +399,7 @@ class MockEventsInterface(BaseEventsInterface):
             # each mode's columns outright is what makes which-mode-covers-which readable.
             payload = self._get_events_data_dict()[event_type_source_id].payload
             if "event_code" in payload:
-                # Occurrences detected with on_code_change or on_strobe carry the code their lines formed.
+                # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
                 columns = {
                     "event_code": {
                         "column_name": "event_code",
@@ -548,6 +550,16 @@ class MockEventsInterface(BaseEventsInterface):
                     timestamps=timestamps,
                     payload={"event_code": event_codes},
                 )
+            if "on_pattern" in entry["detection"]:
+                timestamps, durations, event_codes = _detect_pattern_changes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    durations=durations,
+                    payload={"event_code": event_codes},
+                )
             timestamps, durations = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
@@ -572,7 +584,8 @@ class MockEventsInterface(BaseEventsInterface):
             payload = {
                 "outcome": np.arange(num_events) % 2,  # alternating go / no_go
                 "cue": (np.arange(num_events) // 2) % 2,  # tone, tone, light, light, ...
-                "amplitude": np.arange(num_events, dtype="float32"),
+                # 0, 1, 2, 3, NaN, NaN, 6, 7, ...
+                "amplitude": np.where(np.arange(num_events) % 6 < 4, np.arange(num_events), np.nan).astype("float32"),
                 "side": np.where(
                     (np.arange(num_events) // 2) % 2 == 0, "left", "right"
                 ),  # left, left, right, right, ...
@@ -1917,6 +1930,9 @@ class MockIcephysInterface(BaseIcephysInterface):
         condition: str | None = None,
         metadata_key: str | None = None,
         stimulus_duration: float | None = None,
+        stimulus_template_duration: float | None = None,
+        stimulus_template_amplitudes: tuple[float, ...] = (2.0,),
+        stimulus_template_metadata_key: str | None = None,
         seed: int = 0,
         verbose: bool = False,
     ):
@@ -1958,6 +1974,14 @@ class MockIcephysInterface(BaseIcephysInterface):
             Duration of every sweep's paired stimulus, in seconds. None writes no stimulus. A duration other than
             ``sweep_duration`` gives the stimulus its own sweep ranges, as for a sweep that stops recording before
             its command ends.
+        stimulus_template_duration : float, optional
+            Duration of every stimulus template waveform, in seconds. None writes no template.
+        stimulus_template_amplitudes : tuple of float, default: (2.0,)
+            Value of every sample of each template waveform. Sweep ``i`` plays the waveform at
+            ``i % len(stimulus_template_amplitudes)``, and each distinct amplitude is one waveform. The default
+            2.0 tells the template apart from the stimulus's 1.0.
+        stimulus_template_metadata_key : str, optional
+            Identity of the stimulus template in the metadata dict. Defaults to ``metadata_key``.
         seed : int, default: 0
             Seed for the random number generator.
         verbose : bool, default: False
@@ -1976,6 +2000,9 @@ class MockIcephysInterface(BaseIcephysInterface):
         self._condition = condition
         self.metadata_key = metadata_key or "mock"
         self.stimulus_duration = stimulus_duration
+        self.stimulus_template_duration = stimulus_template_duration
+        self.stimulus_template_amplitudes = stimulus_template_amplitudes
+        self._stimulus_template_metadata_key = stimulus_template_metadata_key or self.metadata_key
         self.seed = seed
 
         # The base writer reads these. The series key doubles as the alignment key, as in the real interfaces.
@@ -2054,6 +2081,17 @@ class MockIcephysInterface(BaseIcephysInterface):
                     "description": f"Mock intracellular stimulus ({self._mode}).",
                 }
             }
+        if self.stimulus_template_duration is not None:
+            stimulus_type_name = {
+                "voltage_clamp": "VoltageClampStimulusSeries",
+                "current_clamp": "CurrentClampStimulusSeries",
+            }[self._mode]
+            metadata["Icephys"]["PatchClampStimulusTemplateSeries"] = {
+                self._stimulus_template_metadata_key: {
+                    "name": f"{stimulus_type_name}Template{to_camel_case(self._stimulus_template_metadata_key)}",
+                    "description": f"Mock intracellular stimulus template ({self._mode}).",
+                }
+            }
         return metadata
 
     def _get_icephys_series_data(self):
@@ -2084,6 +2122,23 @@ class MockIcephysInterface(BaseIcephysInterface):
                     for sweep_index in range(self.num_sweeps)
                 ]
         return response_data, stimulus_data, sweep_sample_ranges
+
+    def _get_icephys_stimulus_template_data(self):
+        """Return the synthetic stimulus template, one constant waveform per distinct amplitude."""
+        if self.stimulus_template_duration is None:
+            return None
+        template_samples = round(self.stimulus_template_duration * self.sampling_frequency)
+        sweep_amplitudes = [
+            self.stimulus_template_amplitudes[sweep_index % len(self.stimulus_template_amplitudes)]
+            for sweep_index in range(self.num_sweeps)
+        ]
+        distinct_amplitudes = list(dict.fromkeys(sweep_amplitudes))
+        return _IcephysStimulusTemplateData(
+            waveforms=[np.full(template_samples, amplitude, dtype="float32") for amplitude in distinct_amplitudes],
+            sweep_waveform_indices=[distinct_amplitudes.index(amplitude) for amplitude in sweep_amplitudes],
+            rate=self.sampling_frequency,
+            conversion=1.0,
+        )
 
     def _get_stimulus_type(self) -> str | None:
         return self.stimulus_type
