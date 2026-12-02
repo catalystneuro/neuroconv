@@ -35,6 +35,7 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
         / "digital_input_16_bit_words.nev"
     )
     expected_temporal_alignment_keys = ("digital_input",)
+    expected_event_sources = ("digital_input",)
 
     def test_get_metadata(self, interface):
         expected_columns = {
@@ -69,6 +70,33 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
         assert list(digital_input["digital_input"][:]) == expected_values
         assert list(digital_input["packet_insertion_reason"][:]) == [1] * 6
 
+    def test_separation_by_word(self):
+        interface = BlackrockEventsInterface(
+            **self.interface_kwargs,
+            event_extraction_configuration={
+                "word": {
+                    "source": "digital_input",
+                    "separation": {"by_payload_fields": ["digital_input"], "select": [48896, 1]},
+                },
+            },
+        )
+
+        assert interface.get_event_type_source_ids() == ["word_48896", "word_1"]
+        assert np.allclose(interface.get_event_times("word_48896"), np.array([22297, 40585]) / 30_000)
+        assert interface.get_event_times("word_1").size == 0
+
+    def test_rising_edge_capture(self):
+        # In rising edge capture a packet holds the lines that rose, so each packet holding line 8 is one rise.
+        interface = BlackrockEventsInterface(
+            **self.interface_kwargs,
+            digital_input_capture_mode="16-bit on rising edge",
+            event_extraction_configuration={
+                "line_8": {"source": "digital_input", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
+            },
+        )
+
+        assert np.allclose(interface.get_event_times("line_8"), np.array([4000, 22297, 40585]) / 30_000)
+
 
 class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
     """A spec 2.3 file with digital packets and comments that count video frames."""
@@ -82,6 +110,7 @@ class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
         / "frame_counter_comments.nev"
     )
     expected_temporal_alignment_keys = ("digital_input", "comments")
+    expected_event_sources = ("digital_input", "comments")
 
     def test_session_start_time(self, interface):
         expected_session_start_time = "2018-03-30T20:11:56.770000+00:00"
@@ -112,6 +141,7 @@ class TestLogEvent(BlackrockEventsInterfaceMixin):
         file_path=ECEPHY_DATA_PATH / "blackrock" / "version_2_3" / "events" / "log_event" / "log_event.nev"
     )
     expected_temporal_alignment_keys = ("comments", "log_events")
+    expected_event_sources = ("comments", "log_events")
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -143,6 +173,7 @@ class TestVideoSync(BlackrockEventsInterfaceMixin):
         / "video_sync_and_tracking.nev"
     )
     expected_temporal_alignment_keys = ("video_sync",)
+    expected_event_sources = ("video_sync",)
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -168,6 +199,7 @@ class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
         / "recording_events_and_button_trigger.nev"
     )
     expected_temporal_alignment_keys = ("comments", "recording_events", "button_triggers")
+    expected_event_sources = ("comments", "recording_events", "button_triggers")
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -197,8 +229,64 @@ class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
         assert list(comments["comment_data"][:]) == [0, 3332200]
 
 
+class TestDigitalInputDetectedOnBitChanges(BlackrockEventsInterfaceMixin):
+    """A spec 2.1 file of the reach-to-grasp task, whose port was captured on bit changes.
+
+    Lines 8 to 15 stay high. Among lines 0 to 7, the task marks a trial start by raising only line 4.
+    """
+
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
+        digital_input_capture_mode="16-bit on bit changes",
+        event_extraction_configuration={
+            "trial_start": {
+                "source": "digital_input",
+                "detection": {
+                    "lines": list(range(8)),
+                    "on_pattern": {"patterns": [[4]], "onset": "entering", "end": "leaving"},
+                },
+            },
+            "code": {
+                "source": "digital_input",
+                "detection": {"lines": list(range(8)), "on_code_change": {}},
+                "separation": {"by_payload_fields": ["event_code"], "select": [64, 99]},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("trial_start", "code_64", "code_99")
+    expected_event_sources = ("digital_input",)
+
+    def test_add_to_nwbfile(self, interface):
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        # The port goes 65280, 65296, 65280: line 4 rises on the second packet and falls on the third.
+        trial_start = nwbfile.events["TrialStart"]
+        assert np.allclose(trial_start["timestamp"][:], [4155 / 30_000])
+        assert np.allclose(trial_start["duration"][:], [(4814 - 4155) / 30_000])
+        assert list(trial_start["event_code"][:]) == [16]
+        assert list(trial_start["digital_input_at_onset"][:]) == [65296]
+        assert list(trial_start["digital_input_at_end"][:]) == [65280]
+
+        # Lines 0 to 7 form 64 at the fourth and sixth packets, and never 99.
+        assert np.allclose(nwbfile.events["Code64"]["timestamp"][:], np.array([16264, 37442]) / 30_000)
+        assert list(nwbfile.events["Code64"]["digital_input"][:]) == [65344, 65344]
+        assert len(nwbfile.events["Code99"]) == 0
+
+
 class TestBlackrockEventsInterfaceEdgeCases:
     """Files the interface refuses, each read without running a conversion."""
+
+    def test_detection_without_capture_mode_raises(self):
+        file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
+        configuration = {"line_0": {"source": "digital_input", "detection": {"on_change": {"onset": "rising"}}}}
+
+        expected_message = (
+            "Event extraction entry 'line_0' detects events on the lines of the digital input port, which needs "
+            "'digital_input_capture_mode'. The event file does not record how Central captured the port."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
 
     def test_file_with_no_event_packets_raises(self):
         file_path = (
