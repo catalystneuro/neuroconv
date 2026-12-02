@@ -529,7 +529,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     hardware events.
 
     Each change is an edge the hardware already timestamped, so nothing is detected in samples: the entry picks the edges of the
-    line in ``detection.lines``, which is line 0 when the entry names none. With only an ``onset`` the
+    line in ``detection.lines``. With only an ``onset`` the
     occurrences are that line's edges of that direction, or all of them for ``"either"``. With an ``end``
     each onset edge is paired with the next end edge on the same line into one occurrence. An onset
     followed by another onset, or by nothing, stays open. An end edge with no open onset closes a period
@@ -554,7 +554,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     lines = edges.payload["line"]
     onsets = edges.payload["onset"]
     detection = entry["detection"]
-    line = detection.get("lines", [0])[0]
+    line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
     end = detection["on_change"].get("end")
     line_indices = np.flatnonzero(lines == line)

@@ -152,7 +152,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
             port = entry["source"]
-            line = entry["detection"].get("lines", [0])[0]
+            line = entry["detection"]["lines"][0]
             if line not in self._port_lines[port]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {port!r}, which the file did "
@@ -240,7 +240,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             port = entry["source"]
-            line = entry["detection"].get("lines", [0])[0]
+            line = entry["detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
             trace = recording.get_traces(channel_ids=[self._port_lines[port][line]])[:, 0]
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its

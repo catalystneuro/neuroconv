@@ -404,7 +404,7 @@ def _detect_occurrences(
     """Detect the occurrences of one resolved ``event_extraction_configuration`` entry on a sampled signal.
 
     ``signal_conditioning`` cuts an analog signal into a line. Otherwise ``detection.lines`` picks the line
-    out of the source, which is line 0 when the source has a single one. ``on_change`` then says which
+    out of the source. ``on_change`` then says which
     changes of that line are events, and ``timestamp_estimate`` which sample time each takes.
 
     Parameters
@@ -429,7 +429,7 @@ def _detect_occurrences(
     if "signal_conditioning" in entry:
         line = _condition_signal(trace, entry["signal_conditioning"])
     else:
-        line = _condition_signal(trace, {"bits": detection.get("lines", [0])})
+        line = _condition_signal(trace, {"bits": detection["lines"]})
     reading = _ON_CHANGE_READINGS[(detection["on_change"]["onset"], detection["on_change"].get("end"))]
     onset_samples, offset_samples = _detect_events(line, reading)
     return _samples_to_seconds(
