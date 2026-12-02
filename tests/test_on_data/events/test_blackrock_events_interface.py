@@ -2,7 +2,7 @@ import re
 
 import numpy as np
 import pytest
-from pynwb.testing.mock.file import mock_NWBFile
+from pynwb import read_nwb
 
 from neuroconv.datainterfaces import BlackrockEventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
@@ -14,13 +14,9 @@ except ImportError:
 
 
 class BlackrockEventsInterfaceMixin(EventsInterfaceTestMixin):
-    """Builds ``self.interface`` from ``data_interface_cls`` and ``interface_kwargs`` set on the subclass."""
+    """Sets the interface class; each subclass sets ``interface_kwargs``."""
 
     data_interface_cls = BlackrockEventsInterface
-
-    @pytest.fixture
-    def interface(self):
-        return self.data_interface_cls(**self.interface_kwargs)
 
 
 class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
@@ -37,7 +33,7 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("digital_input",)
     expected_event_sources = ("digital_input",)
 
-    def test_get_metadata(self, interface):
+    def check_extracted_metadata(self, metadata: dict):
         expected_columns = {
             "digital_input": {
                 "column_name": "digital_input",
@@ -56,11 +52,11 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
                 "event_types": {"digital_input": {"event_name": "digital_input", "columns": expected_columns}},
             },
         }
-        assert interface.get_metadata()["Events"] == expected_metadata
+        assert metadata["Events"] == expected_metadata
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         digital_input = nwbfile.events["DigitalInput"]
         expected_timestamps = np.array([4000, 13155, 22297, 31439, 40585, 49741]) / 30_000
@@ -68,6 +64,7 @@ class TestDigitalInput16BitWords(BlackrockEventsInterfaceMixin):
         assert digital_input.colnames == ("timestamp", "digital_input", "packet_insertion_reason")
         assert np.allclose(digital_input["timestamp"][:], expected_timestamps)
         assert list(digital_input["digital_input"][:]) == expected_values
+        assert digital_input["digital_input"][:].dtype == np.uint16
         assert list(digital_input["packet_insertion_reason"][:]) == [1] * 6
 
     def test_separation_by_word(self):
@@ -112,13 +109,13 @@ class TestFrameCounterComments(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("digital_input", "comments")
     expected_event_sources = ("digital_input", "comments")
 
-    def test_session_start_time(self, interface):
+    def check_extracted_metadata(self, metadata: dict):
         expected_session_start_time = "2018-03-30T20:11:56.770000+00:00"
-        assert interface.get_metadata()["NWBFile"]["session_start_time"] == expected_session_start_time
+        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         assert sorted(nwbfile.events) == ["Comments", "DigitalInput"]
         assert len(nwbfile.events["DigitalInput"]) == 14
@@ -143,9 +140,9 @@ class TestLogEvent(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("comments", "log_events")
     expected_event_sources = ("comments", "log_events")
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         log_events = nwbfile.events["LogEvents"]
         assert np.allclose(log_events["timestamp"][:], [15933 / 30_000])
@@ -175,9 +172,9 @@ class TestVideoSync(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("video_sync",)
     expected_event_sources = ("video_sync",)
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         video_sync = nwbfile.events["VideoSync"]
         assert len(video_sync) == 77
@@ -201,9 +198,9 @@ class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("comments", "recording_events", "button_triggers")
     expected_event_sources = ("comments", "recording_events", "button_triggers")
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         # PTP timestamps count nanoseconds.
         recording_events = nwbfile.events["RecordingEvents"]
@@ -216,10 +213,6 @@ class TestRecordingEventsAndButtonTrigger(BlackrockEventsInterfaceMixin):
         button_triggers = nwbfile.events["ButtonTriggers"]
         assert np.allclose(button_triggers["timestamp"][:], [1793159880210114401 / 1e9])
         assert list(button_triggers["trigger_type"][:]) == [1]
-
-    def test_comment_start_time_on_the_ptp_clock(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         # The comment is written twice. With flag 1 on the PTP clock, the data field is the microseconds from the
         # start of the comment back to the packet, 3332200 here.
@@ -256,9 +249,9 @@ class TestDigitalInputDetectedOnBitChanges(BlackrockEventsInterfaceMixin):
     expected_temporal_alignment_keys = ("trial_start", "code_64", "code_99")
     expected_event_sources = ("digital_input",)
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
 
         # The port goes 65280, 65296, 65280: line 4 rises on the second packet and falls on the third.
         trial_start = nwbfile.events["TrialStart"]
