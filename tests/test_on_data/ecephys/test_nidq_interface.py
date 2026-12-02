@@ -150,7 +150,7 @@ def test_nidq_digital_channel_groups_may_reuse_labels_across_groups(tmp_path):
     assert set(lick.colnames) == {"timestamp", "event_type"}
 
 
-def test_nidq_detection_configuration_and_digital_channel_groups_conflict():
+def test_nidq_event_extraction_configuration_and_digital_channel_groups_conflict():
     """The two spellings write different NWB objects, so asking for both is an error, not a merge."""
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
 
@@ -158,17 +158,19 @@ def test_nidq_detection_configuration_and_digital_channel_groups_conflict():
         SpikeGLXNIDQInterface(
             folder_path=folder_path,
             digital_channel_groups={"camera": {"channels": {"nidq#XD0": {"labels_map": {0: "off", 1: "on"}}}}},
-            detection_configuration={"XD0": [{"signal_conditioning": {"bits": [0]}, "detection": "rising"}]},
+            event_extraction_configuration={
+                "camera": {"source": "XD0", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            },
         )
 
 
-def test_nidq_detection_configuration_selects_one_line():
+def test_nidq_event_extraction_configuration_selects_one_line():
     """A caller-supplied configuration reads only the lines it names, with the reading it names."""
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
     interface = SpikeGLXNIDQInterface(
         folder_path=folder_path,
-        detection_configuration={
-            "XD0": [{"signal_conditioning": {"bits": [0]}, "detection": "rising", "event_name": "camera_frame"}]
+        event_extraction_configuration={
+            "camera_frame": {"source": "XD0", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
         },
     )
 
@@ -183,14 +185,18 @@ def test_nidq_detection_configuration_selects_one_line():
     assert len(camera) == 163
 
 
-def test_nidq_event_time_convention_moves_events_to_the_sample_before():
-    """``event_time_convention`` reaches the NIDQ events, which no events test mixin covers."""
+def test_nidq_timestamp_estimate_moves_events_to_the_sample_before():
+    """``timestamp_estimate`` reaches the NIDQ events, which no events test mixin covers."""
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
-    spec = {"signal_conditioning": {"bits": [0]}, "detection": "high_period"}
-    default_interface = SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration={"XD0": [spec]})
+    detection = {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}}
+    default_interface = SpikeGLXNIDQInterface(
+        folder_path=folder_path, event_extraction_configuration={"XD0": {"source": "XD0", "detection": detection}}
+    )
     sample_before_interface = SpikeGLXNIDQInterface(
         folder_path=folder_path,
-        detection_configuration={"XD0": [{**spec, "event_time_convention": "sample_before_transition"}]},
+        event_extraction_configuration={
+            "XD0": {"source": "XD0", "detection": {**detection, "timestamp_estimate": "last_sample_before_change"}}
+        },
     )
 
     default_times = default_interface._events_interface.get_event_times("XD0")
@@ -664,7 +670,13 @@ class TestSpikeGLXNIDQInterface(DataInterfaceTestMixin):
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"),
         analog_channel_groups={"lever": {"channels": ["XA3"]}},
-        detection_configuration={"XA3": [{"signal_conditioning": {"binarize": 550.0}, "detection": "high_period"}]},
+        event_extraction_configuration={
+            "XA3": {
+                "source": "XA3",
+                "signal_conditioning": {"binarize": 550.0},
+                "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+            }
+        },
     )
     expected_temporal_alignment_keys = ("spikeglx_nidq_lever_0", "XA3")
 
@@ -696,19 +708,58 @@ def test_get_event_times_from_ttl_raises_for_a_channel_in_no_group():
 
 def test_event_type_with_the_temporal_alignment_key_of_an_analog_group_raises():
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"
-    detection_configuration = {
-        "XA3": [
-            {
-                "signal_conditioning": {"binarize": 550.0},
-                "detection": "rising",
-                "event_name": "spikeglx_nidq_nidq_analog_0",
-            }
-        ]
+    event_extraction_configuration = {
+        "spikeglx_nidq_nidq_analog_0": {
+            "source": "XA3",
+            "signal_conditioning": {"binarize": 550.0},
+            "detection": {"on_change": {"onset": "rising"}},
+        }
     }
 
     expected_error = (
         "The event type 'spikeglx_nidq_nidq_analog_0' has the same temporal alignment key as an analog group of "
-        "this SpikeGLXNIDQInterface. Give the event type another `event_name` in `detection_configuration`."
+        "this SpikeGLXNIDQInterface. Give the event type another name in `event_extraction_configuration`."
     )
     with pytest.raises(ValueError, match=re.escape(expected_error)):
-        SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration=detection_configuration)
+        SpikeGLXNIDQInterface(folder_path=folder_path, event_extraction_configuration=event_extraction_configuration)
+
+
+def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
+    """The released shape still works: it warns, and each event type keeps the identifier it derived."""
+    folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
+    detection_configuration = {
+        "XD0": [
+            {"signal_conditioning": {"bits": [0]}, "detection": "rising"},
+            {"signal_conditioning": {"bits": [0]}, "detection": "high_period", "event_name": "camera_exposure"},
+        ]
+    }
+    expected_warning = (
+        "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+        "Use 'event_extraction_configuration' instead."
+    )
+    with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
+        interface = SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration=detection_configuration)
+    assert interface._events_interface.get_event_type_source_ids() == ["XD0_bit0_rising", "camera_exposure"]
+
+    from pynwb.testing.mock.file import mock_NWBFile
+
+    nwbfile = mock_NWBFile()
+    interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+    assert set(nwbfile.events.keys()) == {"XD0Bit0Rising", "CameraExposure"}
+    assert nwbfile.events["XD0Bit0Rising"].colnames == ("timestamp",)
+    assert len(nwbfile.events["XD0Bit0Rising"]) == 163
+    assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "duration")
+    assert len(nwbfile.events["CameraExposure"]) == 163
+
+
+def test_nidq_unrecorded_line_raises():
+    """A line is a bit position of the word, and the header declares which ones were recorded."""
+    folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
+    configuration = {"ttl": {"source": "XD0", "detection": {"lines": [8], "on_change": {"onset": "rising"}}}}
+    expected_error = (
+        "Event extraction entry 'ttl' reads line 8 of 'XD0', which the file did not record. "
+        "Recorded lines: [0, 1, 2, 3, 4, 5, 6, 7]."
+    )
+    with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+        SpikeGLXNIDQInterface(folder_path=folder_path, event_extraction_configuration=configuration)
