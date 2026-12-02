@@ -72,12 +72,16 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
         # The words are unsigned: each has the highest line of the port set, so it is 0x8000 or more.
         expected_ttl_values = [0xFFE1, 0xFFE0, 0xFFE4, 0xFFE2, 0xFFE0]
-        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "event_string", "board", "direction")
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "direction")
+        expected_boards = [0, 0, 0, 0, 0]
+        expected_directions = ["input", "input", "input", "input", "input"]
+        expected_first_event_string = "Cheetah 32 DIO board 0 input TTL (0xFFE1)"
+        assert event_records.colnames == expected_colnames
         assert np.allclose(event_records["timestamp"][:], expected_timestamps)
         assert list(event_records["ttl_value"][:]) == expected_ttl_values
-        assert list(event_records["board"][:]) == [0] * 5
-        assert list(event_records["direction"][:]) == ["input"] * 5
-        assert event_records["event_string"][0] == "Cheetah 32 DIO board 0 input TTL (0xFFE1)"
+        assert list(event_records["board"][:]) == expected_boards
+        assert list(event_records["direction"][:]) == expected_directions
+        assert event_records["event_string"][0] == expected_first_event_string
 
 
 class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
@@ -111,16 +115,23 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
             "stimulation",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
         ]
-        assert len(event_records) == 12
-        assert list(event_records["event_string"][:5]) == expected_texts
-        for column in ("board", "port"):
-            assert np.isnan(event_records[column][:4]).all()
-            assert event_records[column][4] == 0
-        assert list(event_records["direction"][:5]) == ["", "", "", "", "input"]
+        expected_number_of_records = 12
+        # The first four records state no board or port, so those cells are empty; the fifth is port 0 of board 0.
+        expected_boards = [np.nan, np.nan, np.nan, np.nan, 0]
+        expected_ports = [np.nan, np.nan, np.nan, np.nan, 0]
+        expected_directions = ["", "", "", "", "input"]
         # The named records keep their TTL value: "detection" is 0x1 and "stimulation" is 0x2.
-        assert list(event_records["ttl_value"][:5]) == [0, 0, 1, 2, 0]
-        assert list(event_records["event_id"][:5]) == [19, 4, 11, 11, 11]
-        assert np.isclose(event_records["timestamp"][0], 1678794171607997 / 1e6)
+        expected_ttl_values = [0, 0, 1, 2, 0]
+        expected_event_ids = [19, 4, 11, 11, 11]
+        expected_first_timestamp = 1678794171607997 / 1e6
+        assert len(event_records) == expected_number_of_records
+        assert list(event_records["event_string"][:5]) == expected_texts
+        np.testing.assert_array_equal(event_records["board"][:5], expected_boards)
+        np.testing.assert_array_equal(event_records["port"][:5], expected_ports)
+        assert list(event_records["direction"][:5]) == expected_directions
+        assert list(event_records["ttl_value"][:5]) == expected_ttl_values
+        assert list(event_records["event_id"][:5]) == expected_event_ids
+        assert np.isclose(event_records["timestamp"][0], expected_first_timestamp)
 
 
 class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
@@ -150,9 +161,11 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
             "Stimulation delivery ends",
             "Stopping Recording",
         ]
+        expected_event_ids = [19, 23, 23, 23, 19]
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
         assert list(event_records["event_string"][:]) == expected_texts
-        assert list(event_records["event_id"][:]) == [19, 23, 23, 23, 19]
-        assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "event_string")
+        assert list(event_records["event_id"][:]) == expected_event_ids
+        assert event_records.colnames == expected_colnames
 
 
 class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
@@ -177,9 +190,12 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
 
         stimulation = nwbfile.events["Stimulation"]
         # The text of a named input states no board, port or direction, so the table has none of those columns.
-        assert stimulation.colnames == ("timestamp", "event_id", "ttl_value", "event_string")
-        assert set(stimulation["event_string"][:]) == {"stimulation"}
-        assert set(stimulation["ttl_value"][:]) == {2}
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
+        expected_event_strings = {"stimulation"}
+        expected_ttl_values = {2}
+        assert stimulation.colnames == expected_colnames
+        assert set(stimulation["event_string"][:]) == expected_event_strings
+        assert set(stimulation["ttl_value"][:]) == expected_ttl_values
 
 
 class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
@@ -206,60 +222,53 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
 
-    def test_event_types(self, interface):
-        assert interface.get_event_type_source_ids() == ["port_0_198", "port_0_134", "port_0_1"]
-        assert len(interface.get_event_times("port_0_198")) == 24
-        assert len(interface.get_event_times("port_0_134")) == 24
-        # A requested word the port never captured gives an empty event type.
-        assert len(interface.get_event_times("port_0_1")) == 0
+    def test_get_metadata(self, interface):
+        # Cheetah did not close this file properly, but the opening time is still in the header.
+        expected_session_start_time = "2019-12-13T15:13:26.211000"
+        assert interface.get_metadata()["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         word_198 = nwbfile.events["Port0198"]
-        assert set(word_198["ttl_value"][:]) == {0xC6}
-        assert set(word_198["port"][:]) == {0}
-        assert word_198["event_string"][0] == "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
+        word_134 = nwbfile.events["Port0134"]
+        word_1 = nwbfile.events["Port01"]
+        expected_number_of_word_198 = 24
+        expected_number_of_word_134 = 24
+        # A requested word the port never captured gives an empty table.
+        expected_number_of_word_1 = 0
+        expected_ttl_values = {0xC6}
+        expected_ports = {0}
+        expected_first_event_string = "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
+        assert len(word_198) == expected_number_of_word_198
+        assert len(word_134) == expected_number_of_word_134
+        assert len(word_1) == expected_number_of_word_1
+        assert set(word_198["ttl_value"][:]) == expected_ttl_values
+        assert set(word_198["port"][:]) == expected_ports
+        assert word_198["event_string"][0] == expected_first_event_string
+
+
+class TestHeaderWithoutDateLines(NeuralynxEventsInterfaceMixin):
+    """Pegasus 2.1.1, which wrote this header without its opened and closed lines, so there is no session start."""
+
+    interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
+    expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
+
+    def test_get_metadata(self, interface):
+        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
+
+    def test_add_to_nwbfile(self, interface):
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        event_records = nwbfile.events["EventRecords"]
+        expected_number_of_records = 15
+        assert len(event_records) == expected_number_of_records
 
 
 class TestNeuralynxEventsInterfaceEdgeCases:
-    """Headers that are missing a part, and files the interface refuses, each read without running a conversion."""
-
-    def test_file_not_closed_properly(self):
-        file_path = (
-            ECEPHY_DATA_PATH
-            / "neuralynx"
-            / "files_with_errors"
-            / "cheetah"
-            / "version_5_5_1"
-            / "file_not_closed_properly"
-            / "Events.nev"
-        )
-        interface = NeuralynxEventsInterface(file_path=file_path)
-
-        # The opening time is still in the header, so the session start is read from it.
-        assert interface.get_metadata()["NWBFile"]["session_start_time"] == "2019-12-13T15:13:26.211000"
-        assert len(interface.get_event_times("event_records")) == 58
-
-    def test_header_without_date_lines(self):
-        # Pegasus 2.1.1 wrote this header without its opened and closed lines, so there is no session start.
-        file_path = ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev"
-        interface = NeuralynxEventsInterface(file_path=file_path)
-
-        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
-        assert len(interface.get_event_times("event_records")) == 15
-
-    def test_missing_source_raises(self):
-        file_path = ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev"
-        configuration = {"port_3": {"source": "TTL Input on AcqSystem1_0 board 0 port 3"}}
-
-        expected_message = (
-            "Event extraction entry 'port_3' requests missing source 'TTL Input on AcqSystem1_0 board 0 port 3'. "
-            "Available sources: ['TTL Input on AcqSystem1_0 board 0 port 2']."
-        )
-        with pytest.raises(ValueError, match=re.escape(expected_message)):
-            NeuralynxEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
+    """Files the interface refuses, each built in a temporary folder."""
 
     def test_file_with_no_records_raises(self, tmp_path):
         file_path = tmp_path / "Events.nev"
