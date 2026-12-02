@@ -161,6 +161,9 @@ from .events.neuralynx_events.neuralynxeventsdatainterface import (
     NeuralynxEventsInterface,
 )
 from .events.npm_events.npmeventsdatainterface import NPMEventsInterface
+from .events.openephys_events.openephysbinaryeventsdatainterface import (
+    OpenEphysBinaryEventsInterface,
+)
 from .events.pyphotometry_events.pyphotometryeventsdatainterface import (
     PyPhotometryEventsInterface,
 )
@@ -286,6 +289,7 @@ interface_list = [
     MedPCPackedEventsInterface,
     NeuralynxEventsInterface,
     NPMEventsInterface,
+    OpenEphysBinaryEventsInterface,
     PlexonEventsInterface,
     PyPhotometryEventsInterface,
     TDTEventsInterface,
@@ -370,6 +374,7 @@ interfaces_by_category = dict(
         MedPCPackedEvents=MedPCPackedEventsInterface,
         NeuralynxEvents=NeuralynxEventsInterface,
         NPMEvents=NPMEventsInterface,
+        OpenEphysBinaryEvents=OpenEphysBinaryEventsInterface,
         PlexonEvents=PlexonEventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
         TDTEvents=TDTEventsInterface,
