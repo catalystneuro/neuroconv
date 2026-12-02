@@ -14,14 +14,10 @@ except ImportError:
 
 
 class NeuralynxEventsInterfaceMixin(EventsInterfaceTestMixin):
-    """Builds ``self.interface`` from ``data_interface_cls`` and ``interface_kwargs`` set on the subclass."""
+    """The interface class and the default event type shared by the Neuralynx test classes."""
 
     data_interface_cls = NeuralynxEventsInterface
     expected_temporal_alignment_keys = ("event_records",)
-
-    @pytest.fixture
-    def interface(self):
-        return self.data_interface_cls(**self.interface_kwargs)
 
 
 class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
@@ -38,7 +34,7 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
     )
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
 
-    def test_get_metadata(self, interface):
+    def check_extracted_metadata(self, metadata: dict):
         expected_columns = {
             "event_id": {
                 "column_name": "event_id",
@@ -60,9 +56,9 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
                 "event_types": {"event_records": {"event_name": "event_records", "columns": expected_columns}},
             },
         }
-        metadata = interface.get_metadata()
+        expected_session_start_time = "2012-05-29T14:23:19.380000"
         assert metadata["Events"] == expected_metadata
-        assert metadata["NWBFile"]["session_start_time"] == "2012-05-29T14:23:19.380000"
+        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -223,10 +219,10 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
 
-    def test_get_metadata(self, interface):
+    def check_extracted_metadata(self, metadata: dict):
         # Cheetah did not close this file properly, but the opening time is still in the header.
         expected_session_start_time = "2019-12-13T15:13:26.211000"
-        assert interface.get_metadata()["NWBFile"]["session_start_time"] == expected_session_start_time
+        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -256,8 +252,8 @@ class TestHeaderWithoutDateLines(NeuralynxEventsInterfaceMixin):
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
 
-    def test_get_metadata(self, interface):
-        assert "session_start_time" not in interface.get_metadata()["NWBFile"]
+    def check_extracted_metadata(self, metadata: dict):
+        assert "session_start_time" not in metadata["NWBFile"]
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
