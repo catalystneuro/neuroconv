@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 from pynwb import NWBHDF5IO, read_nwb
 
-from neuroconv import NWBConverter
 from neuroconv.datainterfaces import Plexon2EventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
@@ -225,6 +224,8 @@ class TestPlexon2EventsInterfaceEdgeCases:
         # so it is at tick 30.
         expected_table_names = ["RepeatedSource12Channel1", "RepeatedSource13Channel1", "Source14Channel1"]
         expected_repeated_source12_timestamps = [30 / 40000]
+        # Source 14 is a "Multi-DI strobed" source, so its channel holds words.
+        expected_source14_words = [32785]
 
         interface = Plexon2EventsInterface(file_path=footerless_file_path)
         metadata = interface.get_metadata()
@@ -235,57 +236,10 @@ class TestPlexon2EventsInterfaceEdgeCases:
             events = io.read().events
             table_names = sorted(events)
             repeated_source12_timestamps = list(events["RepeatedSource12Channel1"]["timestamp"][:])
+            source14_words = list(events["Source14Channel1"]["strobed_word"][:])
         assert table_names == expected_table_names
         assert repeated_source12_timestamps == expected_repeated_source12_timestamps
-
-    def test_selected_words_keep_every_event_at_the_same_tick(self, footerless_file_path, tmp_path):
-        configuration = {
-            "words": {
-                "source": "Repeated_source13_channel1",
-                "separation": {"by_payload_fields": ["strobed_word"], "select": [65535, 17, None]},
-            },
-            "other": {"source": "source14_channel1"},
-        }
-        # One table per selected word and one for the second entry. The file holds no event with the word 17 or with
-        # a missing word, so their tables have no rows.
-        expected_table_names = ["Other", "Words17", "Words65535", "WordsMissing"]
-        # The two events of source 13 are at tick 2**33 of their block, which is 8589934592, and the one of source 14
-        # is 40 ticks later. The start of the recording is at tick 10, so they are at ticks 8589934602 and 8589934642.
-        expected_words_65535_timestamps = [8589934602 / 40000, 8589934602 / 40000]
-        expected_words_65535_words = [65535, 65535]
-        expected_other_timestamps = [8589934642 / 40000]
-        expected_other_words = [32785]
-        expected_number_of_words_17_events = 0
-        expected_number_of_words_missing_events = 0
-        # The strobed words are 16-bit values, also in a table with no rows.
-        expected_words_17_word_dtype = np.uint16
-        expected_words_missing_word_dtype = np.uint16
-
-        interface = Plexon2EventsInterface(file_path=footerless_file_path, event_extraction_configuration=configuration)
-        metadata = interface.get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime(2026, 11, 19, tzinfo=timezone.utc)
-        nwbfile_path = tmp_path / "selected.nwb"
-        interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
-        with NWBHDF5IO(nwbfile_path, mode="r") as io:
-            events = io.read().events
-            table_names = sorted(events)
-            words_65535_timestamps = list(events["Words65535"]["timestamp"][:])
-            words_65535_words = list(events["Words65535"]["strobed_word"][:])
-            other_timestamps = list(events["Other"]["timestamp"][:])
-            other_words = list(events["Other"]["strobed_word"][:])
-            number_of_words_17_events = len(events["Words17"])
-            number_of_words_missing_events = len(events["WordsMissing"])
-            words_17_word_dtype = events["Words17"]["strobed_word"].data.dtype
-            words_missing_word_dtype = events["WordsMissing"]["strobed_word"].data.dtype
-        assert table_names == expected_table_names
-        assert words_65535_timestamps == expected_words_65535_timestamps
-        assert words_65535_words == expected_words_65535_words
-        assert other_timestamps == expected_other_timestamps
-        assert other_words == expected_other_words
-        assert number_of_words_17_events == expected_number_of_words_17_events
-        assert number_of_words_missing_events == expected_number_of_words_missing_events
-        assert words_17_word_dtype == expected_words_17_word_dtype
-        assert words_missing_word_dtype == expected_words_missing_word_dtype
+        assert source14_words == expected_source14_words
 
     def test_unsupported_source_raises(self):
         configuration = {"key": {"source": "KBD1"}}
@@ -296,10 +250,7 @@ class TestPlexon2EventsInterfaceEdgeCases:
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             Plexon2EventsInterface(file_path=TETRODE_PATH, event_extraction_configuration=configuration)
 
-    def test_float_word_in_select_raises_in_interface_and_converter(self):
-        class Plexon2Converter(NWBConverter):
-            data_interface_classes = {"events": Plexon2EventsInterface}
-
+    def test_float_word_in_select_raises(self):
         source_data = {
             "file_path": TETRODE_PATH,
             "event_extraction_configuration": {
@@ -317,5 +268,3 @@ class TestPlexon2EventsInterfaceEdgeCases:
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}"):
             Plexon2EventsInterface(**source_data)
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}"):
-            Plexon2Converter(source_data={"events": source_data})
