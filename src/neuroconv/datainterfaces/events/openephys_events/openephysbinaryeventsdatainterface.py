@@ -202,11 +202,6 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     "column_name": "full_word",
                     "description": "The state of the first 64 TTL lines at the moment of this event.",
                 }
-            if "full_word_at_onset" in event.payload:
-                columns["full_word_at_onset"] = {
-                    "column_name": "full_word_at_onset",
-                    "description": "The state of the first 64 TTL lines at the onset of this event.",
-                }
             if "full_word_at_end" in event.payload:
                 columns["full_word_at_end"] = {
                     "column_name": "full_word_at_end",
@@ -249,10 +244,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
                 detected_payload = {}
-                if end_indices is None:
-                    if "full_word" in payload:
-                        detected_payload["full_word"] = payload["full_word"][onset_indices]
-                else:
+                if "full_word" in payload:
+                    detected_payload["full_word"] = payload["full_word"][onset_indices]
+                if end_indices is not None:
                     durations = np.full(len(onset_indices), np.nan)
                     closed = end_indices >= 0
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
@@ -266,7 +260,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                                 f"word of {stream_name!r} uses line 64, which the int64 word columns of a pulse "
                                 "cannot hold."
                             )
-                        detected_payload["full_word_at_onset"] = full_word[onset_indices].astype("int64")
+                        detected_payload["full_word"] = detected_payload["full_word"].astype("int64")
                         full_word_at_end = np.full(len(onset_indices), -1, dtype="int64")
                         full_word_at_end[closed] = full_word[end_indices[closed]]
                         detected_payload["full_word_at_end"] = full_word_at_end

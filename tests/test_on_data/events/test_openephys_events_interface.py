@@ -84,33 +84,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         first_full_words_on_line_five = list(np.asarray(table["full_word"][:])[line_five][:4])
         assert first_full_words_on_line_five == expected_first_full_words_on_line_five
 
-    def test_rising_edges_of_one_line(self):
-        configuration = {
-            "rises": {
-                "source": "PXIe-6341/TTL",
-                "detection": {"lines": [0], "on_change": {"onset": "rising"}},
-            }
-        }
-        interface = self.data_interface_cls(
-            folder_path=self.interface_kwargs["folder_path"], event_extraction_configuration=configuration
-        )
-
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-        expected_columns = ("timestamp", "full_word")
-        # Line 0 has 3143 edges in states.npy and the first is a fall, so 1571 are rises and 1572 are falls.
-        expected_number_of_rising_edges = 1571
-        # The sample numbers of the first three rises over 30 kHz, and the words in full_words.npy at those rows.
-        expected_first_timestamps = [728.707567, 729.707667, 730.707767]
-        expected_first_full_words = [67, 67, 67]
-        table = nwbfile.events["Rises"]
-        assert table.colnames == expected_columns
-        assert len(table) == expected_number_of_rising_edges
-        first_timestamps = table["timestamp"][:3]
-        first_full_words = table["full_word"][:3]
-        np.testing.assert_allclose(first_timestamps, expected_first_timestamps)
-        np.testing.assert_array_equal(first_full_words, expected_first_full_words)
-
     def test_pulses_of_one_line(self, tmp_path):
         configuration = {
             "pulses": {
@@ -124,9 +97,11 @@ class TestDigitalLines(EventsInterfaceTestMixin):
 
         nwbfile_path = tmp_path / "pulses.nwb"
         interface.run_conversion(nwbfile_path=nwbfile_path, metadata=interface.get_metadata())
-        expected_columns = ("timestamp", "full_word_at_onset", "full_word_at_end", "duration")
-        # One pulse per rise of line 0, each closed by the fall that follows it.
+        expected_columns = ("timestamp", "full_word", "full_word_at_end", "duration")
+        # Line 0 has 3143 edges in states.npy and the first is a fall, so 1571 are rises and 1572 are falls.
+        # One pulse per rise, each closed by the fall that follows it.
         expected_number_of_pulses = 1571
+        # The sample numbers of the first two rises over 30 kHz.
         expected_first_timestamps = [728.707567, 729.707667]
         # The fall after the first rise comes 15002 samples later, half a second at 30 kHz.
         expected_first_durations = [0.500067, 0.500067]
@@ -141,13 +116,13 @@ class TestDigitalLines(EventsInterfaceTestMixin):
             assert len(table) == expected_number_of_pulses
             first_timestamps = table["timestamp"][:2]
             first_durations = table["duration"][:2]
-            full_words_at_onset = table["full_word_at_onset"][:]
+            full_words = table["full_word"][:]
             full_words_at_end = table["full_word_at_end"][:]
             np.testing.assert_allclose(first_timestamps, expected_first_timestamps)
             np.testing.assert_allclose(first_durations, expected_first_durations, atol=1e-6)
-            np.testing.assert_array_equal(full_words_at_onset[:2], expected_first_full_words)
+            np.testing.assert_array_equal(full_words[:2], expected_first_full_words)
             np.testing.assert_array_equal(full_words_at_end[:2], expected_first_full_words_at_end)
-            assert full_words_at_onset.dtype == expected_full_word_dtype
+            assert full_words.dtype == expected_full_word_dtype
             assert full_words_at_end.dtype == expected_full_word_dtype
 
 
