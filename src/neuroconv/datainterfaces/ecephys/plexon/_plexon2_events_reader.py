@@ -44,6 +44,7 @@ class _Plexon2EventsReader:
 
         names = {}
         self._channel_kinds = {}
+        cineplex_identities = set()
         position = 0x480
         header_limit = headers_end or self._data_start or self._file_size
         number_of_headers = struct.unpack_from("<I", header, 0x260)[0]
@@ -64,6 +65,8 @@ class _Plexon2EventsReader:
                 source_name = _header_text(record[112:176]).strip().lower()
                 names[identity] = name
                 self._channel_kinds[identity] = self._channel_kind(channel, source_name, header[0x11])
+                if source_name == "cineplex data":
+                    cineplex_identities.add(identity)
             position = _align_record(end)
 
         fallbacks = {identity: f"source{identity[0]}_channel{identity[1]}" for identity in names}
@@ -72,7 +75,14 @@ class _Plexon2EventsReader:
         for name, identity in self._channels.items():
             kind = self._channel_kinds[identity]
             entry = {"supported_operations": ["separation"] if kind == "word" else []}
-            if kind is None:
+            if identity in cineplex_identities:
+                entry["unsupported_reason"] = (
+                    "Only individual digital inputs and strobed words are supported. CinePlex channels are "
+                    "unsupported because no recording with CinePlex data was available when this was written. If "
+                    "you have such a file, please open an issue at https://github.com/catalystneuro/neuroconv/issues "
+                    "and support can be added."
+                )
+            elif kind is None:
                 entry["unsupported_reason"] = "Only individual digital inputs and strobed words are supported."
             self.source_info[name] = entry
         self._block_offsets = None
