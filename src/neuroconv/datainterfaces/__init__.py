@@ -1,6 +1,7 @@
 # Behavior
 from .behavior.audio.audiointerface import AudioInterface
 from .behavior.boris.borisdatainterface import BORISInterface
+from .behavior.bsoid.bsoidinterface import BSOiDInterface
 from .behavior.dannce.danncedatainterface import DANNCEInterface
 from .behavior.deeplabcut.deeplabcutdatainterface import DeepLabCutInterface
 from .behavior.ethovision.ethovisionmanualscoringinterface import (
@@ -81,6 +82,7 @@ from .ecephys.plexon.plexondatainterface import (
     PlexonLFPInterface,
     PlexonSortingInterface,
 )
+from .ecephys.plexon.plexoneventsinterface import PlexonEventsInterface
 from .ecephys.spike2.spike2datainterface import Spike2RecordingInterface
 from .ecephys.spikegadgets.spikegadgetsdatainterface import (
     SpikeGadgetsRecordingInterface,
@@ -155,6 +157,9 @@ from .events.doric_events.doriceventsdatainterface import DoricEventsInterface
 from .events.medpc_events.medpceventsdatainterface import (
     MedPCArrayEventsInterface,
     MedPCPackedEventsInterface,
+)
+from .events.neuralynx_events.neuralynxeventsdatainterface import (
+    NeuralynxEventsInterface,
 )
 from .events.npm_events.npmeventsdatainterface import NPMEventsInterface
 from .events.pyphotometry_events.pyphotometryeventsdatainterface import (
@@ -266,6 +271,7 @@ interface_list = [
     MedPCInterface,
     VameInterface,
     MoseqKeyPointsInterface,
+    BSOiDInterface,
     OptiTrackInterface,
     # Text
     CsvTimeIntervalsInterface,
@@ -280,7 +286,9 @@ interface_list = [
     DoricEventsInterface,
     MedPCArrayEventsInterface,
     MedPCPackedEventsInterface,
+    NeuralynxEventsInterface,
     NPMEventsInterface,
+    PlexonEventsInterface,
     PyPhotometryEventsInterface,
     TDTEventsInterface,
     InscopixGpioEventsInterface,
@@ -344,6 +352,7 @@ interfaces_by_category = dict(
         BORIS=BORISInterface,
         EthoVisionManualScoring=EthoVisionManualScoringInterface,
         MoseqKeyPoints=MoseqKeyPointsInterface,
+        BSOiD=BSOiDInterface,
         OptiTrack=OptiTrackInterface,
         # Text
         CsvTimeIntervals=CsvTimeIntervalsInterface,
@@ -362,7 +371,9 @@ interfaces_by_category = dict(
         IntanAnalogEvents=IntanAnalogEventsInterface,
         MedPCArrayEvents=MedPCArrayEventsInterface,
         MedPCPackedEvents=MedPCPackedEventsInterface,
+        NeuralynxEvents=NeuralynxEventsInterface,
         NPMEvents=NPMEventsInterface,
+        PlexonEvents=PlexonEventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
         TDTEvents=TDTEventsInterface,
         InscopixGpioEvents=InscopixGpioEventsInterface,

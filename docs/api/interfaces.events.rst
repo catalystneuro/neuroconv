@@ -25,6 +25,10 @@ MedPC Events
 ------------
 .. automodule:: neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface
 
+Neuralynx Events
+----------------
+.. automodule:: neuroconv.datainterfaces.events.neuralynx_events.neuralynxeventsdatainterface
+
 NPM Events
 ----------
 .. automodule:: neuroconv.datainterfaces.events.npm_events.npmeventsdatainterface
@@ -40,3 +44,7 @@ TDT Events
 Inscopix GPIO Events
 --------------------
 .. automodule:: neuroconv.datainterfaces.events.inscopix_gpio_events.inscopixgpioeventsdatainterface
+
+Plexon Events
+-------------
+.. autoclass:: neuroconv.datainterfaces.ecephys.plexon.plexoneventsinterface.PlexonEventsInterface
