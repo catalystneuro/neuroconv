@@ -9,8 +9,6 @@ from ....utils import DeepDict, to_snake_case
 class Plexon2EventsInterface(BaseEventsInterface):
     """Convert Plexon PL2 individual digital inputs and strobed words to NWB."""
 
-    _supports_event_extraction_configuration = True
-
     display_name = "Plexon2 Events"
     keywords = ("events", "Plexon")
     associated_suffixes = (".pl2",)
