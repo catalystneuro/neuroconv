@@ -19,16 +19,22 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
 
     A Record Node writes one event record the moment a digital line changes state, into
     ``events/<stream>/TTL/`` as parallel ``.npy`` arrays: ``states.npy`` (the line number as the
-    magnitude and the edge direction as the sign), ``timestamps.npy``, and ``full_words.npy`` (the
+    magnitude and the edge direction as the sign), ``sample_numbers.npy``, and ``full_words.npy`` (the
     state of the first 64 lines latched at that moment). Text annotations live beside them in a
     ``MessageCenter`` folder.
 
-    Each event folder of the experiment is a source, named by its folder (``NI-DAQmx-103.PXIe-6341``,
-    ``MessageCenter``; before v0.6 the folder path, ``Rhythm_FPGA-100.0/TTL_1``). By default every stream becomes one ``pynwb.event.EventsTable`` in
-    ``nwbfile.events``. A row of a digital input stream keeps the recorded signed ``open_ephys_state``, its
-    ``line`` counted from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it.
-    ``event_extraction_configuration`` chooses streams, keeps the edges of one line, pairs them into pulses,
-    or splits them by payload.
+    The sources are the event folders that a device wrote and the Message Center. A device's events are named
+    by its stream and the event folder (``PXIe-6341/TTL``, ``ProbeA-AP/TTL``), the Message Center is
+    ``MessageCenter``, and before v0.6 a source is named by its folder path (``Rhythm_FPGA-100.0/TTL_1``). Two
+    devices whose streams share a name take their folder names (``NI-DAQmx-103.PXIe-6341/TTL``). Events written
+    by a plugin, such as Phase Detector or Network Events, are not read.
+
+    By default every source becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of a digital
+    input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its ``line`` counted
+    from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it. The time of an event is
+    its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
+    gives the stream's signals. ``event_extraction_configuration`` chooses sources, keeps the edges of one line,
+    pairs them into pulses, or splits them by payload.
 
     One interface reads one experiment folder (``Record Node 104/experiment1``), and its recordings are read
     together because they share its clock. The session start time is the computer clock at the moment the
@@ -62,7 +68,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     @classmethod
     def get_available_event_sources(cls, folder_path: DirectoryPath) -> list[str]:
         """
-        Get the names of the event streams of an Open Ephys binary experiment, the sources of its events.
+        Get the names of the event sources of an Open Ephys binary experiment.
 
         Parameters
         ----------
@@ -73,7 +79,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            The names of the event streams.
+            The names of the event sources: the events of each device (``PXIe-6341/TTL``) and the Message Center.
         """
         experiment_folder = _select_experiment_folder(folder_path=Path(folder_path))
         return sorted(_discover_event_streams(experiment_folder=experiment_folder))
@@ -125,11 +131,24 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             for stream_name, stream_sources in self._streams.items()
         }
         resolved_configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
+        self._default_event_names = {}
         if resolved_configuration is None:
             # One event type per stream, with every recorded edge or message as an occurrence.
+            metadata_keys = {stream_name: _to_default_metadata_key(stream_name) for stream_name in self._streams}
+            event_names = {stream_name: _to_default_event_name(stream_name) for stream_name in self._streams}
+            for label, default_names in (("metadata key", metadata_keys), ("table name", event_names)):
+                for default_name in default_names.values():
+                    clashing = [source for source, name in default_names.items() if name == default_name]
+                    if len(clashing) > 1:
+                        raise ValueError(
+                            f"The event sources {clashing} give the same default {label} {default_name!r}. Please "
+                            "pass an `event_extraction_configuration` that names the event type of each source."
+                        )
             resolved_configuration = {
-                re.sub(r"[^a-zA-Z0-9]+", "_", stream_name).strip("_"): {"source": stream_name}
-                for stream_name in self._streams
+                metadata_keys[stream_name]: {"source": stream_name} for stream_name in self._streams
+            }
+            self._default_event_names = {
+                metadata_keys[stream_name]: event_names[stream_name] for stream_name in self._streams
             }
         self._event_extraction_configuration = resolved_configuration
 
@@ -159,6 +178,11 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             # stated here (the sign of a state is the edge direction, a full word is the latched port);
             # what only the experimenter knows (which wire is the reward line) is left for the metadata.
             columns = {}
+            if "sample_number" in event.payload:
+                columns["sample_number"] = {
+                    "column_name": "sample_number",
+                    "description": "The position of this event in the sample count of its stream.",
+                }
             if "open_ephys_state" in event.payload:
                 columns["open_ephys_state"] = {
                     "column_name": "open_ephys_state",
@@ -187,7 +211,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 columns["full_word_at_end"] = {
                     "column_name": "full_word_at_end",
                     "description": (
-                        "The state of the first 64 TTL lines at the end of this event, NaN when the end was "
+                        "The state of the first 64 TTL lines at the end of this event, -1 when the end was "
                         "not recorded."
                     ),
                 }
@@ -199,7 +223,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if "text" in event.payload:
                 columns["text"] = {"column_name": "text", "description": "The text of this message."}
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id,
+                "event_name": self._default_event_names.get(event_type_source_id, event_type_source_id),
                 "columns": columns,
             }
         return metadata
@@ -233,10 +257,18 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     closed = end_indices >= 0
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
                     if "full_word" in payload:
-                        detected_payload["full_word_at_onset"] = payload["full_word"][onset_indices]
-                        # A pulse left open has no closing word, so the column is float to hold NaN there.
-                        full_word_at_end = np.full(len(onset_indices), np.nan)
-                        full_word_at_end[closed] = payload["full_word"][end_indices[closed]]
+                        # A pulse left open has no closing word. The two words are int64 so that -1, which no
+                        # word can be, marks it and the columns can still be compared bit by bit.
+                        full_word = payload["full_word"]
+                        if full_word.size and int(full_word.max()) > np.iinfo("int64").max:
+                            raise ValueError(
+                                f"Event extraction entry {entry_name!r} pairs edges into pulses, and the recorded "
+                                f"word of {stream_name!r} uses line 64, which the int64 word columns of a pulse "
+                                "cannot hold."
+                            )
+                        detected_payload["full_word_at_onset"] = full_word[onset_indices].astype("int64")
+                        full_word_at_end = np.full(len(onset_indices), -1, dtype="int64")
+                        full_word_at_end[closed] = full_word[end_indices[closed]]
                         detected_payload["full_word_at_end"] = full_word_at_end
                 records = _EventsData(
                     event_type_source_id=entry_name,
@@ -255,16 +287,23 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
 
     A digital input stream gives one record per edge, and a Message Center stream one per message.
     """
-    timestamps = np.concatenate([_read_timestamps(source=source) for source in stream_sources])
+    sample_numbers = [_read_sample_numbers(path=source["path"]) for source in stream_sources]
+    # An event's time is its sample number over the stream's rate, the clock the stream's signals are read on.
+    # The seconds a v0.6 or later recording also stores are on the clock of the main stream and are not used.
+    timestamps = np.concatenate(
+        [numbers / source["sample_rate"] for numbers, source in zip(sample_numbers, stream_sources)]
+    )
+    sample_numbers = np.concatenate(sample_numbers)
     if stream_sources[0]["kind"] == "text":
         text = np.concatenate([np.char.decode(np.load(source["path"] / "text.npy")) for source in stream_sources])
-        return timestamps, {"text": text}
+        return timestamps, {"sample_number": sample_numbers, "text": text}
 
     states = np.concatenate([_read_states(path=source["path"]) for source in stream_sources])
     full_words = [_read_full_words(path=source["path"]) for source in stream_sources]
 
     # A state stores line k as k + 1, so that line 0 can carry the sign of the direction.
     payload = {
+        "sample_number": sample_numbers,
         "open_ephys_state": states,
         "line": np.abs(states) - 1,
         "onset": np.where(states > 0, "rising", "falling"),
@@ -317,11 +356,12 @@ def _select_experiment_folder(folder_path: Path) -> Path:
 
 
 def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
-    """Map each event stream of an experiment to its per-recording sources.
+    """Map each event source of an experiment to its folders, one per recording.
 
     Reads the ``structure.oebin`` of every recording of the experiment and takes its ``events`` list as the
-    catalogue of that recording's event streams. A stream the catalogue lists but the Record Node never
-    wrote is skipped, since the folder is simply absent on disk.
+    catalogue of that recording's event folders. A source is the Message Center or a folder of line events
+    that a device wrote. Line events written by a plugin and events with custom data are left out, and a
+    folder the catalogue lists but the Record Node never wrote is skipped, since it is absent on disk.
     """
     # Sorted so that the recordings are concatenated in the order they were recorded, which is their index
     # order rather than their lexicographic one (recording10 follows recording9).
@@ -330,19 +370,34 @@ def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
         key=lambda folder: _folder_sort_key(folder.name),
     )
 
-    streams = {}
+    source_names = {}
+    sources_by_folder = {}
     for recording_folder in recording_folders:
         structure = json.loads((recording_folder / "structure.oebin").read_text(encoding="utf-8"))
+        device_streams = _read_device_streams(recording_folder=recording_folder, structure=structure)
         for entry in structure.get("events", []):
             folder_name = entry["folder_name"].rstrip("/")
             path = recording_folder / "events" / folder_name
             if not path.is_dir():
                 continue
             kind = _get_stream_kind(path=path)
-            if kind is None:
-                continue  # a tracking (BINARY) stream, whose structured payload this reader does not read
-            stream_name = _get_stream_name(folder_name=folder_name)
-            streams.setdefault(stream_name, []).append(
+            if kind == "text":
+                if entry.get("source_processor") != "Message Center":
+                    continue  # text written by a plugin
+                source_name = folder_name
+            elif kind == "ttl":
+                # The folder is `<processor>-<id>.<stream>/<event folder>`, and a processor name has no dot.
+                stream_folder, _, event_folder = folder_name.partition("/")
+                processor, _, stream = stream_folder.partition(".")
+                processor_id = re.search(r"-(\d+)$", processor)
+                if processor_id is None or (int(processor_id.group(1)), stream) not in device_streams:
+                    continue  # line events written by a plugin
+                # Before v0.6 a stream has no name, only its index under the processor, so the path names it.
+                source_name = f"{stream}/{event_folder}" if "stream_name" in entry else folder_name
+            else:
+                continue  # events with custom data, such as the positions of a tracking plugin
+            source_names[folder_name] = source_name
+            sources_by_folder.setdefault(folder_name, []).append(
                 dict(
                     path=path,
                     recording_folder=recording_folder,
@@ -351,9 +406,39 @@ def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
                     num_channels=entry.get("num_channels"),
                 )
             )
-    if not streams:
-        raise ValueError(f"No event streams were found: '{experiment_folder}' holds no events folder to read.")
-    return streams
+    if not sources_by_folder:
+        raise ValueError(f"No event sources were found: '{experiment_folder}' holds no events folder to read.")
+
+    # Two devices whose streams share a name are told apart by their folder names, which carry the processor id.
+    names = list(source_names.values())
+    return {
+        (folder_name if names.count(source_name) > 1 else source_name): sources_by_folder[folder_name]
+        for folder_name, source_name in source_names.items()
+    }
+
+
+def _read_device_streams(*, recording_folder: Path, structure: dict) -> set[tuple[int, str]]:
+    """Return the streams of a recording that a device created, each as its processor id and its stream.
+
+    ``sync_messages.txt`` has one line per stream reaching the Record Node and names the processor that created
+    it, so an event folder of one of these streams holds a device's own events and any other was written by a
+    plugin. Before v0.6 a stream is identified by its index under the processor. When the file is missing or
+    lists no stream, the streams are those of the ``continuous`` entries of ``structure.oebin``.
+    """
+    device_streams = set()
+    sync_messages_path = recording_folder / "sync_messages.txt"
+    if sync_messages_path.is_file():
+        text = sync_messages_path.read_text(encoding="utf-8")
+        named_streams = re.findall(r"^Start Time for .* \((\d+)\) - (.+) @ [\d.]+ Hz: \d+", text, flags=re.MULTILINE)
+        indexed_streams = re.findall(
+            r"^Processor: .* Id: (\d+) subProcessor: (\d+) start time: ", text, flags=re.MULTILINE
+        )
+        device_streams = {(int(processor_id), stream) for processor_id, stream in named_streams + indexed_streams}
+    if not device_streams:
+        for entry in structure.get("continuous", []):
+            stream = entry["stream_name"] if "stream_name" in entry else str(entry["source_processor_sub_idx"])
+            device_streams.add((entry["source_processor_id"], stream))
+    return device_streams
 
 
 def _folder_sort_key(folder_name: str) -> tuple[int, str]:
@@ -362,15 +447,20 @@ def _folder_sort_key(folder_name: str) -> tuple[int, str]:
     return (int(match.group()) if match else 0, folder_name)
 
 
-def _get_stream_name(*, folder_name: str) -> str:
-    """Name an event stream after the folder that holds it.
+def _to_default_metadata_key(source_name: str) -> str:
+    """``"ProbeA-AP/TTL"`` -> ``probe_a_ap_ttl``: snake case, with a break where a lowercase letter meets a capital."""
+    with_breaks = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", source_name)
+    return re.sub(r"[^a-zA-Z0-9]+", "_", with_breaks).strip("_").lower()
 
-    The ``TTL`` leaf that v0.6 and later write is dropped, which leaves the stream's own folder name
-    (``NI-DAQmx-103.PXIe-6341``). Older versions number their event groups instead
-    (``Rhythm_FPGA-100.0/TTL_1``), and there the leaf is what tells one group of a processor from another,
-    so it is kept.
+
+def _to_default_event_name(source_name: str) -> str:
+    """``"ProbeA-AP/TTL"`` -> ``ProbeAAPTTL``: the parts joined with their capitals kept.
+
+    The events writer takes a name with no underscore as the table name, where it would lowercase the inner
+    capitals of a snake case name (``Probea``).
     """
-    return folder_name[: -len("/TTL")] if folder_name.endswith("/TTL") else folder_name
+    parts = re.split(r"[^a-zA-Z0-9]+", source_name)
+    return "".join(part[:1].upper() + part[1:] for part in parts)
 
 
 def _get_stream_kind(path: Path) -> str | None:
@@ -382,18 +472,15 @@ def _get_stream_kind(path: Path) -> str | None:
     return None
 
 
-def _read_timestamps(source: dict) -> np.ndarray:
-    """Read one source's event times, in seconds.
+def _read_sample_numbers(path: Path) -> np.ndarray:
+    """Read the position of each event of one source in the sample count of its stream.
 
-    From v0.6 on, ``timestamps.npy`` holds seconds and the sample count moved to ``sample_numbers.npy``;
-    before that there was no ``sample_numbers.npy`` and ``timestamps.npy`` held the sample count itself,
-    which the stream's sampling rate turns into seconds.
+    From v0.6 on the count is in ``sample_numbers.npy`` (``samples.npy`` in its first builds), beside a
+    ``timestamps.npy`` in seconds. Before that there were no seconds and ``timestamps.npy`` held the count itself.
     """
-    path = source["path"]
-    timestamps = np.load(path / "timestamps.npy")
-    if (path / "sample_numbers.npy").exists():
-        return timestamps.astype(float)
-    return timestamps / source["sample_rate"]
+    for file_name in ("sample_numbers.npy", "samples.npy", "timestamps.npy"):
+        if (path / file_name).exists():
+            return np.load(path / file_name)
 
 
 def _read_session_start_time(experiment_folder: Path) -> datetime | None:
