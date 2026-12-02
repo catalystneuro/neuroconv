@@ -2,7 +2,7 @@ import hashlib
 
 import numpy as np
 import pytest
-from pynwb import NWBHDF5IO
+from pynwb import NWBHDF5IO, read_nwb
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import AxonEventsInterface
@@ -21,15 +21,26 @@ class TestAxonEventsInterface(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
     expected_temporal_alignment_keys = ("tags_time", "tags_comment")
 
-    def test_mixed_tag_types(self):
-        interface = self.data_interface_cls(**self.interface_kwargs)
-        tables = interface.create_nwbfile().events
-        assert set(tables) == {"TimeAndCommentAxonEventsTagsTime", "TimeAndCommentAxonEventsTagsComment"}
-        for kind, timestamp in [("time", 3.357), ("comment", 5.557)]:
-            table = tables[f"TimeAndCommentAxonEventsTags{kind.title()}"]
-            np.testing.assert_allclose(table["timestamp"][:], [timestamp])
-            assert list(table["tag_type"][:]) == [kind]
-            assert "tag_time" not in table.colnames
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+
+        expected_table_names = {"TimeAndCommentAxonEventsTagsTime", "TimeAndCommentAxonEventsTagsComment"}
+        assert set(nwbfile.events) == expected_table_names
+
+        time_tags = nwbfile.events["TimeAndCommentAxonEventsTagsTime"]
+        expected_time_timestamps = [3.357]
+        expected_time_tag_types = ["time"]
+        np.testing.assert_allclose(time_tags["timestamp"][:], expected_time_timestamps)
+        assert list(time_tags["tag_type"][:]) == expected_time_tag_types
+        assert "tag_time" not in time_tags.colnames
+
+        comment_tags = nwbfile.events["TimeAndCommentAxonEventsTagsComment"]
+        expected_comment_timestamps = [5.557]
+        expected_comment_tag_types = ["comment"]
+        np.testing.assert_allclose(comment_tags["timestamp"][:], expected_comment_timestamps)
+        assert list(comment_tags["tag_type"][:]) == expected_comment_tag_types
+        assert "tag_time" not in comment_tags.colnames
 
 
 def test_between_sweeps():
