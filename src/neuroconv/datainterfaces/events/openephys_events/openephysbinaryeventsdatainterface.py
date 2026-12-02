@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -23,17 +23,16 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     state of the first 64 lines latched at that moment). Text annotations live beside them in a
     ``MessageCenter`` folder.
 
-    Each event stream of the experiment is a source, named as SpikeInterface names the recording streams
-    (``Record Node 104#NI-DAQmx-103.PXIe-6341``), so the events of a recording stream are addressed by the
-    name that stream already has. By default every stream becomes one ``pynwb.event.EventsTable`` in
+    Each event folder of the experiment is a source, named by its folder (``NI-DAQmx-103.PXIe-6341``,
+    ``MessageCenter``; before v0.6 the folder path, ``Rhythm_FPGA-100.0/TTL_1``). By default every stream becomes one ``pynwb.event.EventsTable`` in
     ``nwbfile.events``. A row of a digital input stream keeps the recorded signed ``open_ephys_state``, its
     ``line`` counted from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it.
     ``event_extraction_configuration`` chooses streams, keeps the edges of one line, pairs them into pulses,
     or splits them by payload.
 
-    One interface reads one experiment, and its recordings are read together because they share its clock.
-    The session start time comes from the settings file the GUI wrote for that experiment, so an events-only
-    conversion carries the same start time the recording interface would give it.
+    One interface reads one experiment folder (``Record Node 104/experiment1``), and its recordings are read
+    together because they share its clock. The session start time is the computer clock at the moment the
+    experiment's sample count started, taken from the first recording's ``sync_messages.txt``.
     """
 
     display_name = "OpenEphys Binary Events"
@@ -42,32 +41,48 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     info = "Interface for converting discrete events from OpenEphys binary recordings."
 
     @classmethod
-    def get_available_event_sources(cls, folder_path: DirectoryPath, *, block_index: int | None = None) -> list[str]:
+    def get_available_experiments(cls, folder_path: DirectoryPath) -> list[Path]:
+        """
+        Get the experiment folders under a folder of Open Ephys binary data, each one a possible ``folder_path``.
+
+        Each Record Node writes its own copy of an experiment, so two Record Nodes give two experiment folders.
+
+        Parameters
+        ----------
+        folder_path : DirectoryPath
+            Path to a directory containing Open Ephys binary data.
+
+        Returns
+        -------
+        list of Path
+            The experiment folders, by Record Node and then by experiment number.
+        """
+        return _find_experiment_folders(folder_path=Path(folder_path))
+
+    @classmethod
+    def get_available_event_sources(cls, folder_path: DirectoryPath) -> list[str]:
         """
         Get the names of the event streams of an Open Ephys binary experiment, the sources of its events.
 
         Parameters
         ----------
         folder_path : DirectoryPath
-            Path to a directory containing Open Ephys binary data.
-        block_index : int, optional
-            The index of the experiment to read, when the folder holds more than one.
+            Path to an experiment folder (``Record Node 104/experiment1``), or to a folder above it that holds
+            only that experiment.
 
         Returns
         -------
         list of str
             The names of the event streams.
         """
-        experiments = _discover_event_streams(folder_path=Path(folder_path))
-        experiment_name = _select_experiment(experiments=experiments, block_index=block_index)
-        return sorted(experiments[experiment_name])
+        experiment_folder = _select_experiment_folder(folder_path=Path(folder_path))
+        return sorted(_discover_event_streams(experiment_folder=experiment_folder))
 
     @validate_call
     def __init__(
         self,
         folder_path: DirectoryPath,
         *,
-        block_index: int | None = None,
         event_extraction_configuration: dict | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
@@ -77,10 +92,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         Parameters
         ----------
         folder_path : DirectoryPath
-            Path to a directory containing Open Ephys binary data.
-        block_index : int, optional
-            The index of the experiment to read, following the order of the ``experiment<index>``
-            folders; only required if the folder holds more than one experiment.
+            Path to the experiment folder to read (``Record Node 104/experiment1``). A folder above it is
+            accepted when it holds only that experiment. Call
+            ``OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=...)`` to list them.
         event_extraction_configuration : dict, optional
             The event types to write, keyed by output name, each reading the event stream named by its
             ``source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
@@ -94,16 +108,13 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         verbose : bool, optional
             Whether to print status messages, default = False.
         """
-        experiments = _discover_event_streams(folder_path=Path(folder_path))
-        experiment_name = _select_experiment(experiments=experiments, block_index=block_index)
+        self._experiment_folder = _select_experiment_folder(folder_path=Path(folder_path))
+        streams = _discover_event_streams(experiment_folder=self._experiment_folder)
 
         self.metadata_key = metadata_key or "open_ephys_events"
-        # Each stream maps to the recordings of the selected experiment, in order. They share the experiment's
+        # Each stream maps to the recordings of the experiment, in order. They share the experiment's
         # clock, so their arrays are concatenated rather than treated as separate sources.
-        self._streams = {
-            stream_name: experiments[experiment_name][stream_name]
-            for stream_name in sorted(experiments[experiment_name])
-        }
+        self._streams = {stream_name: streams[stream_name] for stream_name in sorted(streams)}
 
         available_sources = {
             stream_name: {
@@ -125,7 +136,6 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         # Last, because the base registers the event types with `temporal_alignment`, which reads the streams
         super().__init__(
             folder_path=folder_path,
-            block_index=block_index,
             event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
@@ -140,8 +150,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             The metadata dictionary for this interface.
         """
         metadata = super().get_metadata()
-        first_stream_sources = next(iter(self._streams.values()))
-        session_start_time = _read_session_start_time(recording_folder=first_stream_sources[0]["recording_folder"])
+        session_start_time = _read_session_start_time(experiment_folder=self._experiment_folder)
         if session_start_time is not None:
             metadata["NWBFile"].update(session_start_time=session_start_time)
 
@@ -173,6 +182,14 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 columns["full_word_at_onset"] = {
                     "column_name": "full_word_at_onset",
                     "description": "The state of the first 64 TTL lines at the onset of this event.",
+                }
+            if "full_word_at_end" in event.payload:
+                columns["full_word_at_end"] = {
+                    "column_name": "full_word_at_end",
+                    "description": (
+                        "The state of the first 64 TTL lines at the end of this event, NaN when the end was "
+                        "not recorded."
+                    ),
                 }
             if "full_word_pattern" in event.payload:
                 columns["full_word_pattern"] = {
@@ -217,6 +234,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
                     if "full_word" in payload:
                         detected_payload["full_word_at_onset"] = payload["full_word"][onset_indices]
+                        # A pulse left open has no closing word, so the column is float to hold NaN there.
+                        full_word_at_end = np.full(len(onset_indices), np.nan)
+                        full_word_at_end[closed] = payload["full_word"][end_indices[closed]]
+                        detected_payload["full_word_at_end"] = full_word_at_end
                 records = _EventsData(
                     event_type_source_id=entry_name,
                     timestamps=timestamps[onset_indices],
@@ -260,23 +281,12 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
     return timestamps, payload
 
 
-def _discover_event_streams(folder_path: Path) -> dict[str, dict[str, list[dict]]]:
-    """Map each experiment to its event streams, and each stream to its per-recording sources.
+def _find_experiment_folders(folder_path: Path) -> list[Path]:
+    """List the experiment folders at or under ``folder_path``, by Record Node and then by experiment number.
 
-    Walks to every ``structure.oebin`` under ``folder_path`` (one per recording) and takes its
-    ``events`` list as the catalogue of that recording's event streams. A stream the catalogue lists
-    but the Record Node never wrote is skipped, since the folder is simply absent on disk.
+    An experiment folder is the parent of a recording folder, the one holding a ``structure.oebin``.
     """
-    # Sorted so that the recordings of an experiment are concatenated in the order they were recorded,
-    # which is their index order rather than their lexicographic one (recording10 follows recording9).
-    recording_folders = sorted(
-        (path.parent for path in folder_path.rglob("structure.oebin")),
-        key=lambda folder: (
-            str(folder.parent.parent),
-            _folder_sort_key(folder.parent.name),
-            _folder_sort_key(folder.name),
-        ),
-    )
+    recording_folders = [path.parent for path in folder_path.rglob("structure.oebin")]
     if not recording_folders:
         raise ValueError(
             f"No Open Ephys binary recording was found in '{folder_path}'. Please check that the folder "
@@ -284,10 +294,44 @@ def _discover_event_streams(folder_path: Path) -> dict[str, dict[str, list[dict]
             "holding a 'structure.oebin' file."
         )
 
-    experiments = {}
+    experiment_folders = {recording_folder.parent for recording_folder in recording_folders}
+    inside_one_experiment = [folder for folder in experiment_folders if folder_path not in (folder, *folder.parents)]
+    if inside_one_experiment:
+        raise ValueError(
+            f"'{folder_path}' is inside the experiment folder '{inside_one_experiment[0]}'. Please point "
+            "`folder_path` at the experiment folder, since its recordings share one clock and are read together."
+        )
+    return sorted(experiment_folders, key=lambda folder: (str(folder.parent), _folder_sort_key(folder.name)))
+
+
+def _select_experiment_folder(folder_path: Path) -> Path:
+    """Return the one experiment folder at or under ``folder_path``, or raise listing the experiments found."""
+    experiment_folders = _find_experiment_folders(folder_path=folder_path)
+    if len(experiment_folders) > 1:
+        listed = "\n".join(f"  {folder}" for folder in experiment_folders)
+        raise ValueError(
+            f"'{folder_path}' holds more than one experiment. Please point `folder_path` at one of them "
+            f"(listed by `OpenEphysBinaryEventsInterface.get_available_experiments`):\n{listed}"
+        )
+    return experiment_folders[0]
+
+
+def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
+    """Map each event stream of an experiment to its per-recording sources.
+
+    Reads the ``structure.oebin`` of every recording of the experiment and takes its ``events`` list as the
+    catalogue of that recording's event streams. A stream the catalogue lists but the Record Node never
+    wrote is skipped, since the folder is simply absent on disk.
+    """
+    # Sorted so that the recordings are concatenated in the order they were recorded, which is their index
+    # order rather than their lexicographic one (recording10 follows recording9).
+    recording_folders = sorted(
+        (path.parent for path in experiment_folder.glob("*/structure.oebin")),
+        key=lambda folder: _folder_sort_key(folder.name),
+    )
+
+    streams = {}
     for recording_folder in recording_folders:
-        experiment_name = recording_folder.parent.name
-        record_node_name = _get_record_node_name(recording_folder=recording_folder)
         structure = json.loads((recording_folder / "structure.oebin").read_text(encoding="utf-8"))
         for entry in structure.get("events", []):
             folder_name = entry["folder_name"].rstrip("/")
@@ -297,9 +341,8 @@ def _discover_event_streams(folder_path: Path) -> dict[str, dict[str, list[dict]
             kind = _get_stream_kind(path=path)
             if kind is None:
                 continue  # a tracking (BINARY) stream, whose structured payload this reader does not read
-            stream_name = _get_stream_name(folder_name=folder_name, record_node_name=record_node_name)
-            sources = experiments.setdefault(experiment_name, {}).setdefault(stream_name, [])
-            sources.append(
+            stream_name = _get_stream_name(folder_name=folder_name)
+            streams.setdefault(stream_name, []).append(
                 dict(
                     path=path,
                     recording_folder=recording_folder,
@@ -308,29 +351,9 @@ def _discover_event_streams(folder_path: Path) -> dict[str, dict[str, list[dict]
                     num_channels=entry.get("num_channels"),
                 )
             )
-    return experiments
-
-
-def _select_experiment(experiments: dict[str, dict], block_index: int | None) -> str:
-    """Return the name of the experiment ``block_index`` selects, in ``experiment<index>`` order."""
-    experiment_names = sorted(experiments, key=_folder_sort_key)
-    if not experiment_names:
-        raise ValueError("No event streams were found: this recording holds no events folder to read.")
-
-    if block_index is None:
-        if len(experiment_names) > 1:
-            raise ValueError(
-                "More than one experiment is detected! Please specify which one you wish to read with the "
-                f"`block_index` argument, indexing {experiment_names} in that order."
-            )
-        return experiment_names[0]
-
-    if not 0 <= block_index < len(experiment_names):
-        raise ValueError(
-            f"The selected block_index {block_index} is out of range for the {len(experiment_names)} "
-            f"experiments found: {experiment_names}."
-        )
-    return experiment_names[block_index]
+    if not streams:
+        raise ValueError(f"No event streams were found: '{experiment_folder}' holds no events folder to read.")
+    return streams
 
 
 def _folder_sort_key(folder_name: str) -> tuple[int, str]:
@@ -339,30 +362,15 @@ def _folder_sort_key(folder_name: str) -> tuple[int, str]:
     return (int(match.group()) if match else 0, folder_name)
 
 
-def _get_record_node_name(recording_folder: Path) -> str | None:
-    """Return the name of the Record Node folder holding this recording, when the layout has one.
+def _get_stream_name(*, folder_name: str) -> str:
+    """Name an event stream after the folder that holds it.
 
-    A Record Node folder is the grandparent of a recording folder
-    (``Record Node 104/experiment1/recording1``); the format wrote no such folder before the GUI
-    supported several nodes, and there the grandparent is just the session folder. The GUI has
-    spelled the folder ``Record Node 104``, ``RecordNode103`` and ``Record_Node_107`` across
-    versions, so the comparison ignores what separates the two words.
+    The ``TTL`` leaf that v0.6 and later write is dropped, which leaves the stream's own folder name
+    (``NI-DAQmx-103.PXIe-6341``). Older versions number their event groups instead
+    (``Rhythm_FPGA-100.0/TTL_1``), and there the leaf is what tells one group of a processor from another,
+    so it is kept.
     """
-    candidate = recording_folder.parent.parent
-    is_record_node = candidate.name.lower().replace(" ", "").replace("_", "").startswith("recordnode")
-    return candidate.name if is_record_node else None
-
-
-def _get_stream_name(*, folder_name: str, record_node_name: str | None) -> str:
-    """Name an event stream after the folder that holds it, prefixed by its Record Node.
-
-    The ``TTL`` leaf that v0.6 and later write is dropped, which leaves the stream's own name
-    (``NI-DAQmx-103.PXIe-6341``), the one SpikeInterface gives the matching recording stream. Older
-    versions number their event groups instead (``Rhythm_FPGA-100.0/TTL_1``), and there the leaf is
-    what tells one group of a processor from another, so it is kept.
-    """
-    stream_name = folder_name[: -len("/TTL")] if folder_name.endswith("/TTL") else folder_name
-    return f"{record_node_name}#{stream_name}" if record_node_name is not None else stream_name
+    return folder_name[: -len("/TTL")] if folder_name.endswith("/TTL") else folder_name
 
 
 def _get_stream_kind(path: Path) -> str | None:
@@ -388,20 +396,52 @@ def _read_timestamps(source: dict) -> np.ndarray:
     return timestamps / source["sample_rate"]
 
 
-def _read_session_start_time(recording_folder: Path) -> datetime | None:
-    """Read the start time of this recording's experiment from the Record Node's settings file.
+def _read_session_start_time(experiment_folder: Path) -> datetime | None:
+    """Read the computer clock at the moment the experiment's sample count started.
+
+    From v0.6 on, each recording's ``sync_messages.txt`` gives the computer clock at the recording's start
+    (milliseconds since 1970, UTC) and the sample number each stream had reached then. The experiment's
+    count started that many samples earlier, so the start is the clock minus the first stream's start sample
+    over its rate, in UTC. When that file is empty or older than v0.6, the start falls back to the date the
+    GUI wrote in the experiment's settings file, to the second and in local time. Returns None when neither
+    is there.
+    """
+    recording_folders = sorted(
+        (path.parent for path in experiment_folder.glob("*/structure.oebin")),
+        key=lambda folder: _folder_sort_key(folder.name),
+    )
+    session_start_time = _read_sync_messages_start_time(sync_messages_path=recording_folders[0] / "sync_messages.txt")
+    if session_start_time is not None:
+        return session_start_time
+    return _read_settings_start_time(experiment_folder=experiment_folder)
+
+
+def _read_sync_messages_start_time(sync_messages_path: Path) -> datetime | None:
+    """Return the start of the experiment's sample count from a v0.6 or later ``sync_messages.txt``, or None."""
+    if not sync_messages_path.is_file():
+        return None
+    text = sync_messages_path.read_text(encoding="utf-8")
+    software_time = re.search(r"Software Time \(milliseconds since midnight Jan 1st 1970 UTC\): (\d+)", text)
+    first_stream_start = re.search(r"^Start Time for .* @ ([\d.]+) Hz: (\d+)", text, flags=re.MULTILINE)
+    if software_time is None or first_stream_start is None:
+        return None
+    sample_rate, start_sample = float(first_stream_start.group(1)), int(first_stream_start.group(2))
+    start_seconds = int(software_time.group(1)) / 1000 - start_sample / sample_rate
+    return datetime.fromtimestamp(start_seconds, tz=timezone.utc)
+
+
+def _read_settings_start_time(experiment_folder: Path) -> datetime | None:
+    """Read the date the GUI wrote in the experiment's settings file, or None when it wrote none.
 
     The GUI writes one settings file per experiment, next to the ``experiment<index>`` folders, named
-    ``settings.xml`` for the first and ``settings_<index>.xml`` for the rest, so the file is the one
-    naming the selected experiment rather than whichever the folder happens to hold. It is parsed with
-    the standard library instead of ``neuroconv.datainterfaces.ecephys.openephys._openephys_utils``'s
-    reader, which searches the whole tree (there is more than one file to find here) and needs ``lxml``,
-    a dependency the events of a recording do not otherwise carry. Returns None when no settings file
-    was written, which happens.
+    ``settings.xml`` for the first and ``settings_<index>.xml`` for the rest, so the file is the one naming
+    this experiment rather than whichever the folder happens to hold. It is parsed with the standard library
+    instead of ``neuroconv.datainterfaces.ecephys.openephys._openephys_utils``'s reader, which searches the
+    whole tree and needs ``lxml``, a dependency the events of a recording do not otherwise carry.
     """
-    experiment_index = _folder_sort_key(recording_folder.parent.name)[0]
+    experiment_index = _folder_sort_key(experiment_folder.name)[0]
     settings_name = "settings.xml" if experiment_index <= 1 else f"settings_{experiment_index}.xml"
-    settings_path = recording_folder.parent.parent / settings_name
+    settings_path = experiment_folder.parent / settings_name
     if not settings_path.is_file():
         return None
 
