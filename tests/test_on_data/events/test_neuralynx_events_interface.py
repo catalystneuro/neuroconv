@@ -249,8 +249,8 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         assert list(stimulation["ttl_value"][:]) == expected_ttl_values
 
 
-class TestPortWordsSeparated(EventsInterfaceTestMixin):
-    """Cheetah 5.5.1, reading two words of port 0 as event types of their own, from a file not closed properly."""
+class TestPortSource(EventsInterfaceTestMixin):
+    """Cheetah 5.5.1, with records from two ports, reading the source of port 0 as an event type of its own."""
 
     data_interface_cls = NeuralynxEventsInterface
 
@@ -262,14 +262,9 @@ class TestPortWordsSeparated(EventsInterfaceTestMixin):
         / "version_5_5_1"
         / "file_not_closed_properly"
         / "Events.nev",
-        event_extraction_configuration={
-            "port_0": {
-                "source": "TTL Input on AcqSystem1_0 board 0 port 0",
-                "separation": {"by_payload_fields": ["ttl_value"], "select": [0xC6, 0x86]},
-            },
-        },
+        event_extraction_configuration={"port_0": {"source": "TTL Input on AcqSystem1_0 board 0 port 0"}},
     )
-    expected_temporal_alignment_keys = ("port_0_198", "port_0_134")
+    expected_temporal_alignment_keys = ("port_0",)
     expected_event_sources = (
         "TTL Input on AcqSystem1_0 board 0 port 1",
         "TTL Input on AcqSystem1_0 board 0 port 0",
@@ -278,131 +273,176 @@ class TestPortWordsSeparated(EventsInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         # Cheetah did not close this file properly, but the opening time is still in the header.
         expected_session_start_time = "2019-12-13T15:13:26.211000"
-        # Each word of port 0 keeps the columns its records state.
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
-        assert list(event_types["port_0_198"]["columns"]) == expected_column_names
-        assert list(event_types["port_0_134"]["columns"]) == expected_column_names
+        assert list(event_types["port_0"]["columns"]) == expected_column_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        word_198 = nwbfile.events["Port0198"]
-        word_134 = nwbfile.events["Port0134"]
-        # Each table holds the 24 records of its word, all with the same text.
-        expected_event_strings_198 = [
+        port_0 = nwbfile.events["Port0"]
+        # The 50 records of port 0, in file order; the two records of port 1 and the data loss messages are left out.
+        expected_event_strings = [
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C7).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0087).",
         ]
-        expected_event_strings_134 = [
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
-            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+        expected_ttl_values = [
+            0xC7,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0xC6,
+            0x86,
+            0x87,
         ]
-        expected_ttl_values_198 = [
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
-            0xC6,
+        expected_ports = [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
         ]
-        expected_ttl_values_134 = [
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-            0x86,
-        ]
-        expected_ports = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        assert list(word_198["event_string"][:]) == expected_event_strings_198
-        assert list(word_134["event_string"][:]) == expected_event_strings_134
-        assert list(word_198["ttl_value"][:]) == expected_ttl_values_198
-        assert list(word_134["ttl_value"][:]) == expected_ttl_values_134
-        assert list(word_198["port"][:]) == expected_ports
-        assert list(word_134["port"][:]) == expected_ports
+        assert list(port_0["event_string"][:]) == expected_event_strings
+        assert list(port_0["ttl_value"][:]) == expected_ttl_values
+        assert list(port_0["port"][:]) == expected_ports
 
 
 class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
