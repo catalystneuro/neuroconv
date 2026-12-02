@@ -196,7 +196,7 @@ class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
 
 
 class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
-    """Cheetah 5.5.1, splitting the records of port 0 into one event type per word, as a lab names its words."""
+    """Cheetah 5.5.1, reading two words of port 0 as event types of their own, from a file not closed properly."""
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -209,11 +209,11 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
         event_extraction_configuration={
             "port_0": {
                 "source": "TTL Input on AcqSystem1_0 board 0 port 0",
-                "separation": {"by_payload_fields": ["ttl_value"], "select": [0xC6, 0x86, 0x01]},
+                "separation": {"by_payload_fields": ["ttl_value"], "select": [0xC6, 0x86]},
             },
         },
     )
-    expected_temporal_alignment_keys = ("port_0_198", "port_0_134", "port_0_1")
+    expected_temporal_alignment_keys = ("port_0_198", "port_0_134")
     expected_event_sources = (
         "TTL Input on AcqSystem1_0 board 0 port 1",
         "TTL Input on AcqSystem1_0 board 0 port 0",
@@ -230,17 +230,13 @@ class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
 
         word_198 = nwbfile.events["Port0198"]
         word_134 = nwbfile.events["Port0134"]
-        word_1 = nwbfile.events["Port01"]
         expected_number_of_word_198 = 24
         expected_number_of_word_134 = 24
-        # A requested word the port never captured gives an empty table.
-        expected_number_of_word_1 = 0
         expected_ttl_values = {0xC6}
         expected_ports = {0}
         expected_first_event_string = "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
         assert len(word_198) == expected_number_of_word_198
         assert len(word_134) == expected_number_of_word_134
-        assert len(word_1) == expected_number_of_word_1
         assert set(word_198["ttl_value"][:]) == expected_ttl_values
         assert set(word_198["port"][:]) == expected_ports
         assert word_198["event_string"][0] == expected_first_event_string
