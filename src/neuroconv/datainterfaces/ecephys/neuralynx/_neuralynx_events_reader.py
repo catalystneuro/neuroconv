@@ -6,7 +6,11 @@ event, the value of the TTL port and a text string. The TTL value is the whole 1
 any line of the port changes, so the reader keeps it as one value and does not split it by line or by value.
 
 Which port a TTL record belongs to appears only in the text Cheetah writes for it, so the reader also decodes
-that text for the writers seen in the test data.
+that text for the writers seen in the test data. The source of a TTL record is that text without the captured word, so
+the records of one port share it. Any other record with a TTL value is an input the user named in Cheetah, which
+writes the name in place of the TTL text when the named line rises, so its source is that name. The records with no
+TTL value are text a program or a person wrote (recording starts and stops, typed comments, sleep scores, Pegasus
+messages), and they share one source, `EVENT_STRINGS_SOURCE`.
 """
 
 import re
@@ -52,6 +56,13 @@ _TTL_STRING_PATTERNS = [
     re.compile(r"(?P<device>Digital Lynx Parallel) (?P<direction>Input|Output) Port TTL \((?P<value>0x[0-9A-Fa-f]+)\)"),
 ]
 
+# The source of the records with no TTL value: text a program or a person wrote, as one sequence of records.
+# Named after the record field Neuralynx calls the Event String, which is all these records carry.
+EVENT_STRINGS_SOURCE = "event_strings"
+
+# The captured word and the words around it, at the end of the text of a TTL record.
+_CAPTURED_WORD_PATTERN = re.compile(r"\s*(?:value \(0x[0-9A-Fa-f]+\)\.?|TTL Value: 0x[0-9A-Fa-f]+|\(0x[0-9A-Fa-f]+\))$")
+
 _OPENED_PATTERNS = [
     re.compile(
         r"## (?:Time|Date) Opened:* \((?:m/d/y|mm/dd/yyy)\): (?P<date>\S+)\s+(?:\(h:m:s\.ms\)|At Time:) (?P<time>\S+)"
@@ -79,8 +90,9 @@ class _NeuralynxEventFile:
     """False when Cheetah wrote "File was not closed properly" in place of the closing time."""
     records: np.ndarray
     """Structured, one row per record in file order: `timestamp` (microseconds), `system_id`, `event_id`,
-    `ttl_value` (the 16-bit port word), `extra`, `event_string`, and from the string of a TTL record
-    `ttl_direction` ("input", "output" or ""), `device`, `board` and `port` (-1 when the string does not say)."""
+    `ttl_value` (the 16-bit port word), `extra`, `event_string`, `source` (the string without the captured word of
+    a TTL record, the string of a named input, or `EVENT_STRINGS_SOURCE`), and from the string of a TTL record `ttl_direction` ("input",
+    "output" or ""), `device`, `board` and `port` (-1 when the string does not say)."""
     trailing_bytes: int
 
 
@@ -170,6 +182,7 @@ def _decode_records(raw_records: np.ndarray) -> np.ndarray:
             ("ttl_value", "<u2"),
             ("extra", "<i4", (8,)),
             ("event_string", object),
+            ("source", object),
             ("ttl_direction", object),
             ("device", object),
             ("board", "<i4"),
@@ -182,6 +195,12 @@ def _decode_records(raw_records: np.ndarray) -> np.ndarray:
         event_string = raw_string.split(b"\x00", 1)[0].decode("latin-1")
         source = _decode_ttl_string(event_string)
         records[index]["event_string"] = event_string
+        if source["value"] is not None:
+            records[index]["source"] = _CAPTURED_WORD_PATTERN.sub("", event_string)
+        elif raw_records["ttl_value"][index] != 0:
+            records[index]["source"] = event_string
+        else:
+            records[index]["source"] = EVENT_STRINGS_SOURCE
         records[index]["ttl_direction"] = source["direction"]
         records[index]["device"] = source["device"]
         records[index]["board"] = source["board"]

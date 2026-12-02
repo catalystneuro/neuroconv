@@ -36,6 +36,7 @@ class TestCheetah64HardwareEvents(NeuralynxEventsInterfaceMixin):
         / "cheetah64_hardware"
         / "Events.nev"
     )
+    expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
 
     def test_get_metadata(self, interface):
         expected_columns = {
@@ -91,6 +92,13 @@ class TestNamedTTLValues(NeuralynxEventsInterfaceMixin):
         / "named_ttl_values"
         / "Events.nev"
     )
+    # The start of the recording and the typed comment share the event_strings source; the named inputs are sources.
+    expected_event_sources = (
+        "event_strings",
+        "detection",
+        "stimulation",
+        "TTL Input on AcqSystem1_0 board 0 port 0",
+    )
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -128,6 +136,7 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
         / "stimulation_messages"
         / "Events.nev"
     )
+    expected_event_sources = ("event_strings",)
 
     def test_add_to_nwbfile(self, interface):
         nwbfile = mock_NWBFile()
@@ -144,6 +153,101 @@ class TestStimulationMessages(NeuralynxEventsInterfaceMixin):
         assert list(event_records["text"][:]) == expected_texts
         assert list(event_records["event_id"][:]) == [19, 23, 23, 23, 19]
         assert event_records.colnames == ("timestamp", "event_id", "ttl_value", "text")
+
+
+class TestNamedInputAsSource(NeuralynxEventsInterfaceMixin):
+    """Cheetah 6.4, reading the input the user named "stimulation" as an event type of its own."""
+
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "neuralynx"
+        / "cheetah"
+        / "version_6_4_1_development"
+        / "events"
+        / "named_ttl_values"
+        / "Events.nev",
+        event_extraction_configuration={"stimulation": {"source": "stimulation"}},
+    )
+    expected_temporal_alignment_keys = ("stimulation",)
+    expected_event_sources = TestNamedTTLValues.expected_event_sources
+
+    def test_add_to_nwbfile(self, interface):
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        stimulation = nwbfile.events["Stimulation"]
+        # The text of a named input states no board, port or direction, so the table has none of those columns.
+        assert stimulation.colnames == ("timestamp", "event_id", "ttl_value", "text")
+        assert set(stimulation["text"][:]) == {"stimulation"}
+        assert set(stimulation["ttl_value"][:]) == {2}
+
+
+class TestMessagesSeparatedByText(NeuralynxEventsInterfaceMixin):
+    """NeuraView sleep scores, picked out of the event_strings source by their text."""
+
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "neuralynx"
+        / "neuraview"
+        / "events"
+        / "event_markers"
+        / "NeuraviewEventMarkers-20151214_SleepScore.nev",
+        event_extraction_configuration={
+            "sleep": {
+                "source": "event_strings",
+                "separation": {"by_payload_fields": ["text"], "select": ["AWAKE", "NREM"]},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("sleep_AWAKE", "sleep_NREM")
+    expected_event_sources = ("event_strings",)
+
+    def test_event_types(self, interface):
+        assert len(interface.get_event_times("sleep_AWAKE")) == 10
+        assert len(interface.get_event_times("sleep_NREM")) == 8
+
+
+class TestPortWordsSeparated(NeuralynxEventsInterfaceMixin):
+    """Cheetah 5.5.1, splitting the records of port 0 into one event type per word, as a lab names its words."""
+
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "neuralynx"
+        / "files_with_errors"
+        / "cheetah"
+        / "version_5_5_1"
+        / "file_not_closed_properly"
+        / "Events.nev",
+        event_extraction_configuration={
+            "port_0": {
+                "source": "TTL Input on AcqSystem1_0 board 0 port 0",
+                "separation": {"by_payload_fields": ["ttl_value"], "select": [0xC6, 0x86, 0x01]},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("port_0_198", "port_0_134", "port_0_1")
+    # The record loss messages share the event_strings source.
+    expected_event_sources = (
+        "TTL Input on AcqSystem1_0 board 0 port 1",
+        "TTL Input on AcqSystem1_0 board 0 port 0",
+        "event_strings",
+    )
+
+    def test_event_types(self, interface):
+        assert interface.get_event_type_source_ids() == ["port_0_198", "port_0_134", "port_0_1"]
+        assert len(interface.get_event_times("port_0_198")) == 24
+        assert len(interface.get_event_times("port_0_134")) == 24
+        # A requested word the port never captured gives an empty event type.
+        assert len(interface.get_event_times("port_0_1")) == 0
+
+    def test_add_to_nwbfile(self, interface):
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        word_198 = nwbfile.events["Port0198"]
+        assert set(word_198["ttl_value"][:]) == {0xC6}
+        assert set(word_198["port"][:]) == {0}
+        assert word_198["text"][0] == "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."
 
 
 class TestNeuralynxEventsInterfaceEdgeCases:
@@ -172,6 +276,17 @@ class TestNeuralynxEventsInterfaceEdgeCases:
 
         assert "session_start_time" not in interface.get_metadata()["NWBFile"]
         assert len(interface.get_event_times("event_records")) == 15
+
+    def test_missing_source_raises(self):
+        file_path = ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev"
+        configuration = {"port_3": {"source": "TTL Input on AcqSystem1_0 board 0 port 3"}}
+
+        expected_message = (
+            "Event extraction entry 'port_3' requests missing source 'TTL Input on AcqSystem1_0 board 0 port 3'. "
+            "Available sources: ['event_strings', 'TTL Input on AcqSystem1_0 board 0 port 2']."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            NeuralynxEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
 
     def test_file_with_no_records_raises(self, tmp_path):
         file_path = tmp_path / "Events.nev"
