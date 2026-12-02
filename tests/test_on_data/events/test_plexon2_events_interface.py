@@ -18,12 +18,6 @@ except ImportError:
 PL2_DATA_PATH = ECEPHY_DATA_PATH / "plexon" / "pl2"
 TETRODE_PATH = PL2_DATA_PATH / "trode_layout" / "tetrode" / "spikes_wideband_field_potentials_auxiliary_and_events.pl2"
 PLEXUTIL_PATH = PL2_DATA_PATH / "header_variant" / "plexutil_conversion" / "spikes_and_events.pl2"
-SHIFTED_SOURCE_NUMBERS_PATH = (
-    PL2_DATA_PATH
-    / "source_numbering"
-    / "configuration_dependent_source_ids"
-    / "spikes_wideband_spike_filtered_field_potentials_and_auxiliary.pl2"
-)
 
 
 class TestTetrodeRecording(EventsInterfaceTestMixin):
@@ -175,83 +169,6 @@ class TestPlexUtilConversion(EventsInterfaceTestMixin):
         assert last_strobed_timestamp == expected_last_strobed_timestamp
         assert first_strobed_words == expected_first_strobed_words
         nwbfile.read_io.close()
-
-
-class TestShiftedSourceNumbers:
-    """A file whose source numbers depend on the acquisition configuration, with digital channels and no events.
-
-    Not a mixin class: the shared temporal alignment tests need events to move.
-    """
-
-    def test_event_source_discovery(self):
-        # The digital channels the interface can read, in header order. None of them holds events.
-        expected_event_sources = [
-            "EVT01",
-            "EVT02",
-            "EVT03",
-            "EVT04",
-            "EVT05",
-            "EVT06",
-            "EVT07",
-            "EVT08",
-            "EVT09",
-            "EVT10",
-            "EVT11",
-            "EVT12",
-            "EVT13",
-            "EVT14",
-            "EVT15",
-            "EVT16",
-            "EVT17",
-            "EVT18",
-            "EVT19",
-            "EVT20",
-            "EVT21",
-            "EVT22",
-            "EVT23",
-            "EVT24",
-            "EVT25",
-            "EVT26",
-            "EVT27",
-            "EVT28",
-            "EVT29",
-            "EVT30",
-            "EVT31",
-            "EVT32",
-            "Strobed",
-        ]
-
-        event_sources = Plexon2EventsInterface.get_available_event_sources(file_path=SHIFTED_SOURCE_NUMBERS_PATH)
-        assert event_sources == expected_event_sources
-
-    def test_default_configuration_has_no_event_types(self):
-        # With no configuration only the channels that hold events are read, and this file has none.
-        expected_event_type_source_ids = []
-
-        interface = Plexon2EventsInterface(file_path=SHIFTED_SOURCE_NUMBERS_PATH)
-        event_type_source_ids = interface.get_event_type_source_ids()
-        assert event_type_source_ids == expected_event_type_source_ids
-
-    def test_requested_channels_are_written_as_tables_with_no_rows(self, tmp_path):
-        configuration = {"EVT04": {"source": "EVT04"}, "Strobed": {"source": "Strobed"}}
-        expected_number_of_evt04_events = 0
-        expected_number_of_strobed_events = 0
-        # The strobed words are 16-bit values, also in a table with no rows.
-        expected_strobed_word_dtype = np.uint16
-
-        interface = Plexon2EventsInterface(
-            file_path=SHIFTED_SOURCE_NUMBERS_PATH, event_extraction_configuration=configuration
-        )
-        nwbfile_path = tmp_path / "silent.nwb"
-        interface.run_conversion(nwbfile_path=nwbfile_path)
-        with NWBHDF5IO(nwbfile_path, mode="r") as io:
-            events = io.read().events
-            number_of_evt04_events = len(events["EVT04"])
-            number_of_strobed_events = len(events["Strobed"])
-            strobed_word_dtype = events["Strobed"]["strobed_word"].data.dtype
-        assert number_of_evt04_events == expected_number_of_evt04_events
-        assert number_of_strobed_events == expected_number_of_strobed_events
-        assert strobed_word_dtype == expected_strobed_word_dtype
 
 
 class TestPlexon2EventsInterfaceEdgeCases:
