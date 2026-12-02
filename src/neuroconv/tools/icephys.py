@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from pynwb import NWBFile, TimeSeries
+from pynwb.base import TimeSeriesReference, TimeSeriesReferenceVectorData
 from pynwb.epoch import TimeIntervals
 from pynwb.icephys import (
     CurrentClampSeries,
@@ -43,6 +44,21 @@ class _IcephysSeriesData:
     # A stimulus's own `(start_index, count)` per sweep, for a source whose stimulus and response sweeps differ in
     # length. None addresses the stimulus by the response's ranges.
     sweep_sample_ranges: list[tuple[int, int]] | None = None
+
+
+@dataclass
+class _IcephysStimulusTemplateData:
+    """A stimulus template: each distinct sweep waveform once, and the index of the waveform each sweep played."""
+
+    waveforms: list[np.ndarray]
+    sweep_waveform_indices: list[int]
+    rate: float
+    conversion: float
+    offset: float = 0.0
+
+    def __post_init__(self):
+        if len({waveform.tobytes() for waveform in self.waveforms}) != len(self.waveforms):
+            raise ValueError("A stimulus template must hold each distinct waveform once.")
 
 
 def _add_patch_clamp_series_to_nwbfile(
@@ -94,6 +110,92 @@ def _add_patch_clamp_series_to_nwbfile(
     return series
 
 
+def _add_stimulus_template_series_to_nwbfile(
+    nwbfile: NWBFile,
+    metadata: dict,
+    metadata_key: str,
+    template_data: _IcephysStimulusTemplateData,
+    electrode,
+    mode: str,
+) -> list:
+    """
+    Return one stimulus template series per waveform, each starting at 0.0, in the order of
+    ``template_data.waveforms``.
+
+    A series already in the file that holds the same waveform on the same electrode is reused. The entry at
+    ``metadata_key`` names every waveform: with more than one, ``Waveform{index}`` is appended to its name and
+    ``Waveform {index} of {count}.`` to its description. An entry keyed ``{metadata_key}_{index}`` is optional and
+    overrides the shared entry for that waveform only, its name used as given.
+    """
+    _validate_metadata_key(
+        metadata,
+        metadata_path=("Icephys", "PatchClampStimulusTemplateSeries"),
+        metadata_key=metadata_key,
+    )
+    template_metadata = metadata["Icephys"]["PatchClampStimulusTemplateSeries"]
+    series_class = _STIMULUS_CLASS[mode]
+    number_of_waveforms = len(template_data.waveforms)
+    template_series = []
+    for waveform_index, waveform in enumerate(template_data.waveforms):
+        existing_series = _find_matching_stimulus_template(
+            nwbfile=nwbfile,
+            series_class=series_class,
+            waveform=waveform,
+            template_data=template_data,
+            electrode=electrode,
+        )
+        if existing_series is not None:
+            template_series.append(existing_series)
+            continue
+
+        series_metadata = {
+            **_get_icephys_metadata_placeholders()["Icephys"]["PatchClampStimulusTemplateSeries"][DEFAULT_METADATA_KEY],
+            **template_metadata[metadata_key],
+        }
+        if number_of_waveforms > 1:
+            series_metadata["name"] += f"Waveform{waveform_index}"
+            separator = "" if series_metadata["description"].endswith(".") else "."
+            series_metadata["description"] += f"{separator} Waveform {waveform_index} of {number_of_waveforms}."
+        series_metadata.update(template_metadata.get(f"{metadata_key}_{waveform_index}", {}))
+
+        if series_metadata["name"] in nwbfile.stimulus_template:
+            raise ValueError(
+                f"The stimulus template '{series_metadata['name']}' is already in the NWB file with a different "
+                "waveform or electrode. Give the templates of each protocol and electrode their own entry in "
+                "metadata['Icephys']['PatchClampStimulusTemplateSeries']."
+            )
+        series = series_class(
+            gain=np.nan,
+            **series_metadata,
+            data=waveform,
+            electrode=electrode,
+            conversion=template_data.conversion,
+            offset=template_data.offset,
+            starting_time=0.0,
+            rate=template_data.rate,
+        )
+        nwbfile.add_stimulus_template(series)
+        template_series.append(series)
+    return template_series
+
+
+def _find_matching_stimulus_template(
+    nwbfile: NWBFile, series_class, waveform: np.ndarray, template_data: _IcephysStimulusTemplateData, electrode
+):
+    """Return the stimulus template already in the file that holds this waveform on this electrode, if any."""
+    for series in nwbfile.stimulus_template.values():
+        if (
+            type(series) is series_class
+            and series.electrode is electrode
+            and series.rate == template_data.rate
+            and series.conversion == template_data.conversion
+            and series.offset == template_data.offset
+            and np.array_equal(series.data[:], waveform)
+        ):
+            return series
+    return None
+
+
 # NWB requires a `stimulus_type` on every SequentialRecordings entry, so a source that describes none still has
 # to put a string there. It is written only at that level: an interface with nothing to say omits the column from
 # the recordings table entirely rather than filling every row with a placeholder.
@@ -140,6 +242,8 @@ def _get_icephys_metadata_placeholders() -> DeepDict:
       ``electrode_metadata_key``.
     - ``Icephys.PatchClampStimulusSeries[key]``: the optional paired stimulus, in a parallel registry at the
       SAME key as its response. It reuses the response's electrode, so it carries no ``electrode_metadata_key``.
+    - ``Icephys.PatchClampStimulusTemplateSeries[key]``: the optional stimulus template, the command the protocol
+      specified. One entry names every waveform of a protocol, and ``{key}_{index}`` overrides one waveform.
     """
     metadata = DeepDict()
     metadata["Devices"] = {
@@ -163,6 +267,12 @@ def _get_icephys_metadata_placeholders() -> DeepDict:
         "PatchClampStimulusSeries": {
             DEFAULT_METADATA_KEY: {
                 "name": "PatchClampStimulusSeries",
+            }
+        },
+        "PatchClampStimulusTemplateSeries": {
+            DEFAULT_METADATA_KEY: {
+                "name": "PatchClampStimulusTemplateSeries",
+                "description": "no description",
             }
         },
     }
@@ -232,6 +342,7 @@ def _add_intracellular_recordings_to_nwbfile(
     protocol_run: str,
     stimulus_series=None,
     stimulus_sweep_sample_ranges: list | None = None,
+    stimulus_template_sweep_series: list | None = None,
     stimulus_type: str | None = None,
     repetition: str | None = None,
     condition: str | None = None,
@@ -277,6 +388,10 @@ def _add_intracellular_recordings_to_nwbfile(
     stimulus_sweep_sample_ranges : list of tuple of int, optional
         One ``(start_index, count)`` per sweep, into ``stimulus_series``, when its sweeps differ in length from
         the response's.
+    stimulus_template_sweep_series : list of PatchClampStimulusSeries, optional
+        The stimulus template each sweep played, the command the protocol specified, one per sweep. Each row
+        addresses the whole series. A run without one gets an empty reference in the ``stimulus_template`` column
+        once another run has created it.
     stimulus_type : str, optional
         What kind of run this was. Omitted rather than given a placeholder when the source stated none.
     repetition : str, optional
@@ -302,10 +417,23 @@ def _add_intracellular_recordings_to_nwbfile(
                 data=[_UNSTATED_RUN_LEVEL_VALUE] * len(table),
             )
 
+    # The stimulus template column is optional in the schema. Rows written before it existed get an empty reference
+    # (index -1, count -1), the same value pynwb writes for a later row that has no template.
+    stimuli_table = table.category_tables["stimuli"]
+    if stimulus_template_sweep_series is not None and "stimulus_template" not in stimuli_table.colnames:
+        stimuli_table.add_column(
+            name="stimulus_template",
+            description="Column storing the reference to the stimulus template for the recording (rows)",
+            col_cls=TimeSeriesReferenceVectorData,
+            data=[TimeSeriesReference(-1, -1, stimulus_template_sweep_series[0])] * len(stimuli_table),
+        )
+
     if stimulus_sweep_sample_ranges is None:
         stimulus_sweep_sample_ranges = sweep_sample_ranges
-    for (response_start_index, response_count), (stimulus_start_index, stimulus_count) in zip(
-        sweep_sample_ranges, stimulus_sweep_sample_ranges, strict=True
+    if stimulus_template_sweep_series is None:
+        stimulus_template_sweep_series = [None] * len(sweep_sample_ranges)
+    for (response_start_index, response_count), (stimulus_start_index, stimulus_count), stimulus_template in zip(
+        sweep_sample_ranges, stimulus_sweep_sample_ranges, stimulus_template_sweep_series, strict=True
     ):
         keyword_arguments = dict(
             electrode=electrode,
@@ -316,6 +444,12 @@ def _add_intracellular_recordings_to_nwbfile(
         if stimulus_series is not None:
             keyword_arguments.update(
                 stimulus=stimulus_series, stimulus_start_index=stimulus_start_index, stimulus_index_count=stimulus_count
+            )
+        if stimulus_template is not None:
+            keyword_arguments.update(
+                stimulus_template=stimulus_template,
+                stimulus_template_start_index=0,
+                stimulus_template_index_count=len(stimulus_template.data),
             )
         keyword_arguments.update(columns)
         nwbfile.add_intracellular_recording(**keyword_arguments)
