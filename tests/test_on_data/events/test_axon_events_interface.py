@@ -20,6 +20,7 @@ class TestAxonEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
     expected_temporal_alignment_keys = ("tags_time", "tags_comment")
+    expected_event_sources = ("tags",)
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
