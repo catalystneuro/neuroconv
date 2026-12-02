@@ -7,8 +7,8 @@ Install NeuroConv with the additional dependencies necessary for reading Blackro
 
     pip install "neuroconv[blackrock_events]"
 
-Convert the events of a Blackrock event file (``.nev``) to NWB using :py:class:`~neuroconv.datainterfaces.events.blackrock_events.blackrockeventsdatainterface.BlackrockEventsInterface`.
-Each kind of event packet in the file (the digital input port, comments, recording events and the others) is written as a ``pynwb.event.EventsTable`` into ``nwbfile.events``.
+Convert the digital input events of a Blackrock event file (``.nev``) to NWB using :py:class:`~neuroconv.datainterfaces.events.blackrock_events.blackrockeventsdatainterface.BlackrockEventsInterface`.
+The packets of the digital input port are written as a ``pynwb.event.EventsTable`` into ``nwbfile.events``.
 To read events on the lines of the digital input port, state how Central captured the port with ``digital_input_capture_mode`` and describe the events in ``event_extraction_configuration``. See :ref:`extract_events_from_signals`.
 
 How the event types are named, described and grouped into tables is driven entirely by the editable events metadata. See :ref:`annotate_events_metadata`.
