@@ -6,6 +6,7 @@ from pynwb.event import EventsTable
 from pynwb.file import NWBFile
 
 from .nwb_helpers._metadata_and_file_helpers import _validate_metadata_key, _validate_metadata_path
+from .signal_processing import _ON_CHANGE_READINGS, _TIMESTAMP_ESTIMATES
 from ..utils import to_camel_case
 
 # The two cuts: the routes a signal takes to become a line. Exactly one appears in every spec, and which
@@ -395,6 +396,30 @@ def _get_event_type_source_ids(detection_configuration: dict) -> list[str]:
     return [event_type_source_id for event_type_source_id, _, _ in _resolve_event_types(detection_configuration)]
 
 
+def _translate_detection_configuration(detection_configuration: dict, line_addresses: dict) -> dict:
+    """Translate the released ``detection_configuration`` into an ``event_extraction_configuration``.
+
+    The released shape is keyed by the name of a line, with a list of specs per line. ``line_addresses`` maps
+    that name to the source and the line position that read the same line now. Each spec becomes one entry
+    under the identifier the released shape gave it, so the event types, their metadata keys and their tables
+    stay as they were.
+    """
+    _validate_detection_configuration(detection_configuration, {name: {"kind": "line"} for name in line_addresses})
+    on_change_by_reading = {reading: on_change for on_change, reading in _ON_CHANGE_READINGS.items()}
+    estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
+
+    event_extraction_configuration = {}
+    for event_type_source_id, line_name, spec in _resolve_event_types(detection_configuration):
+        source, line = line_addresses[line_name]
+        onset, end = on_change_by_reading[spec["detection"]]
+        on_change = {"onset": onset} if end is None else {"onset": onset, "end": end}
+        detection = {"lines": [line], "on_change": on_change}
+        if "event_time_convention" in spec:
+            detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
+        event_extraction_configuration[event_type_source_id] = {"source": source, "detection": detection}
+    return event_extraction_configuration
+
+
 def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
     """Build a fan-out spec's identifier from its signal handle plus its distinguishing components."""
     conditioning = spec.get("signal_conditioning") or {}
@@ -529,7 +554,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     hardware events.
 
     Each change is an edge the hardware already timestamped, so nothing is detected in samples: the entry picks the edges of the
-    line in ``detection.lines``, which is line 0 when the entry names none. With only an ``onset`` the
+    line in ``detection.lines``. With only an ``onset`` the
     occurrences are that line's edges of that direction, or all of them for ``"either"``. With an ``end``
     each onset edge is paired with the next end edge on the same line into one occurrence. An onset
     followed by another onset, or by nothing, stays open. An end edge with no open onset closes a period
@@ -554,7 +579,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     lines = edges.payload["line"]
     onsets = edges.payload["onset"]
     detection = entry["detection"]
-    line = detection.get("lines", [0])[0]
+    line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
     end = detection["on_change"].get("end")
     line_indices = np.flatnonzero(lines == line)

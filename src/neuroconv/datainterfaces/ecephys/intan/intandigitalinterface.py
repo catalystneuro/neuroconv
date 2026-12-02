@@ -6,12 +6,8 @@ from pydantic import FilePath, validate_call
 
 from ._utils import _warn_if_split_siblings_detected
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import _resolve_event_types, _validate_detection_configuration
-from ....tools.signal_processing import (
-    _ON_CHANGE_READINGS,
-    _TIMESTAMP_ESTIMATES,
-    _detect_occurrences,
-)
+from ....tools.events import _translate_detection_configuration
+from ....tools.signal_processing import _detect_occurrences
 
 # The two digital words an Intan controller records. A file carries either, both, or neither, and the
 # lines of both share the amplifier's sampling rate and timeline, so one interface covers whichever are
@@ -135,9 +131,12 @@ class IntanDigitalInterface(BaseEventsInterface):
                 FutureWarning,
                 stacklevel=2,
             )
-            event_extraction_configuration = _translate_detection_configuration(
-                detection_configuration, self._port_lines
-            )
+            line_addresses = {
+                channel_id: (port, line)
+                for port, lines in self._port_lines.items()
+                for line, channel_id in lines.items()
+            }
+            event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
         if event_extraction_configuration is None:
             event_extraction_configuration = {
                 channel_id: {
@@ -152,7 +151,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
             port = entry["source"]
-            line = entry["detection"].get("lines", [0])[0]
+            line = entry["detection"]["lines"][0]
             if line not in self._port_lines[port]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {port!r}, which the file did "
@@ -240,7 +239,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             port = entry["source"]
-            line = entry["detection"].get("lines", [0])[0]
+            line = entry["detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
             trace = recording.get_traces(channel_ids=[self._port_lines[port][line]])[:, 0]
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its
@@ -259,31 +258,3 @@ class IntanDigitalInterface(BaseEventsInterface):
 
         self._events_data_dict = events_data_dict
         return self._events_data_dict
-
-
-def _translate_detection_configuration(detection_configuration: dict, port_lines: dict) -> dict:
-    """Translate the released ``detection_configuration`` into an ``event_extraction_configuration``.
-
-    The released shape is keyed by the line's header name, with a list of specs per line. Each spec becomes
-    one entry on the line's port, under the identifier the released shape gave it, so the event types,
-    their metadata keys and their tables stay as they were.
-    """
-    line_addresses = {
-        channel_id: (port, line) for port, lines in port_lines.items() for line, channel_id in lines.items()
-    }
-    _validate_detection_configuration(
-        detection_configuration, {channel_id: {"kind": "line"} for channel_id in line_addresses}
-    )
-    on_change_by_reading = {reading: on_change for on_change, reading in _ON_CHANGE_READINGS.items()}
-    estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
-
-    event_extraction_configuration = {}
-    for event_type_source_id, channel_id, spec in _resolve_event_types(detection_configuration):
-        port, line = line_addresses[channel_id]
-        onset, end = on_change_by_reading[spec["detection"]]
-        on_change = {"onset": onset} if end is None else {"onset": onset, "end": end}
-        detection = {"lines": [line], "on_change": on_change}
-        if "event_time_convention" in spec:
-            detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-        event_extraction_configuration[event_type_source_id] = {"source": port, "detection": detection}
-    return event_extraction_configuration

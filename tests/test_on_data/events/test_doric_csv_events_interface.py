@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pytest
 from pynwb.testing.mock.file import mock_NWBFile
@@ -61,16 +63,33 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         assert np.allclose(events_table["duration"][:], expected_durations, atol=1e-4)
 
     def test_rising_detection_is_onset_only(self):
-        """detection='rising' reads point events (onset timestamps only, no duration column)."""
+        """An onset with no end reads point events (onset timestamps only, no duration column)."""
         interface = DoricCSVEventsInterface(
             file_path=FILE_PATH,
-            detection_configuration={
-                "DI/O-1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
+            event_extraction_configuration={
+                "DI/O-1": {"source": "DigitalIO", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
             },
         )
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events_table = nwbfile.get_events_table("DIO-1")
+        assert events_table.colnames == ("timestamp",)
+        assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])
+
+    def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
+        """The released shape still works: it warns, and its event type keeps the identifier it had."""
+        detection_configuration = {"DI/O-1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]}
+        expected_warning = (
+            "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+            "Use 'event_extraction_configuration' instead."
+        )
+        with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
+            interface = DoricCSVEventsInterface(file_path=FILE_PATH, detection_configuration=detection_configuration)
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile)
+
+        events_table = nwbfile.get_events_table("DIO-1")
+        assert set(nwbfile.events.keys()) == {"DIO-1"}
         assert events_table.colnames == ("timestamp",)
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])
