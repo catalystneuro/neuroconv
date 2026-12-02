@@ -115,20 +115,19 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
-        port_0_fall = "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000)."
         expected_event_strings = [
             "Starting Recording",
             "start ontime",
             "detection",
             "stimulation",
-            port_0_fall,
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
             "stimulation",
-            port_0_fall,
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
             "detection",
             "stimulation",
-            port_0_fall,
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
             "stimulation",
-            port_0_fall,
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
         ]
         expected_timestamps = (
             np.array(
@@ -150,9 +149,8 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
             / 1e6
         )
         # Only the port 0 records state a board and a port; the named records and the messages leave them empty.
-        nan = np.nan
-        expected_boards = [nan, nan, nan, nan, 0, nan, 0, nan, nan, 0, nan, 0]
-        expected_ports = [nan, nan, nan, nan, 0, nan, 0, nan, nan, 0, nan, 0]
+        expected_boards = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
+        expected_ports = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
         expected_port_directions = ["", "", "", "", "input", "", "input", "", "", "input", "", "input"]
         # The named records keep their TTL value: "detection" is 0x1 and "stimulation" is 0x2.
         expected_ttl_values = [0, 0, 1, 2, 0, 2, 0, 1, 2, 0, 2, 0]
@@ -294,11 +292,111 @@ class TestPortWordsSeparated(EventsInterfaceTestMixin):
         word_198 = nwbfile.events["Port0198"]
         word_134 = nwbfile.events["Port0134"]
         # Each table holds the 24 records of its word, all with the same text.
-        expected_event_strings_198 = ["TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6)."] * 24
-        expected_event_strings_134 = ["TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086)."] * 24
-        expected_ttl_values_198 = [0xC6] * 24
-        expected_ttl_values_134 = [0x86] * 24
-        expected_ports = [0] * 24
+        expected_event_strings_198 = [
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x00C6).",
+        ]
+        expected_event_strings_134 = [
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+            "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
+        ]
+        expected_ttl_values_198 = [
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+            0xC6,
+        ]
+        expected_ttl_values_134 = [
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+            0x86,
+        ]
+        expected_ports = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         assert list(word_198["event_string"][:]) == expected_event_strings_198
         assert list(word_134["event_string"][:]) == expected_event_strings_134
         assert list(word_198["ttl_value"][:]) == expected_ttl_values_198
@@ -327,24 +425,22 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
 
         event_records = nwbfile.events["EventRecords"]
-        port_2_low = "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000)."
-        port_2_high = "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001)."
         # Line 0 of port 2 rises and falls six times between the start and the stop of the recording.
         expected_event_strings = [
             "Starting Recording",
-            port_2_low,
-            port_2_high,
-            port_2_low,
-            port_2_high,
-            port_2_low,
-            port_2_high,
-            port_2_low,
-            port_2_high,
-            port_2_low,
-            port_2_high,
-            port_2_low,
-            port_2_high,
-            port_2_low,
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0001).",
+            "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
             "Stopping Recording",
         ]
         expected_ttl_values = [0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0]
