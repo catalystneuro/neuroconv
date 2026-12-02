@@ -6,14 +6,13 @@ import numpy as np
 
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools.events import (
-    _get_event_type_source_ids,
-    _resolve_detection_plan,
+    _resolve_event_types,
     _validate_detection_configuration,
 )
 from ....tools.signal_processing import (
-    _condition_signal,
-    _detect_events,
-    _samples_to_seconds,
+    _ON_CHANGE_READINGS,
+    _TIMESTAMP_ESTIMATES,
+    _detect_occurrences,
 )
 from ....utils import DeepDict
 
@@ -41,16 +40,15 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
     :class:`~neuroconv.datainterfaces.events.baseeventsinterface.BaseEventsInterface`, and the parent is
     a plain ``BaseDataInterface`` whose ``add_to_nwbfile`` already carries the analog iterator options.
 
-    **The addressable signal is the word, not the line.** SpikeGLX saves its sixteen digital lines packed
-    into one integer channel per word (``~snsChanMap`` lists a single ``XD0`` entry, and ``niXDChans1``
-    says which bit positions that word carries), and its own extraction tool addresses a line as word
-    plus bit (``CatGT -XD=js,ip,word,bit``). So ``XD0`` is the ``signal_source_id`` and a line is reached
-    with ``signal_conditioning={"bits": [n]}``. This is the only format in the codebase that needs that
-    cut; every other one names its lines in the header.
+    **The source is the word, and a line is its bit position.** SpikeGLX saves its sixteen digital lines
+    packed into one integer channel per word (``~snsChanMap`` lists a single ``XD0`` entry, and
+    ``niXDChans1`` says which bit positions that word carries), and its own extraction tool addresses a
+    line as word plus bit (``CatGT -XD=js,ip,word,bit``). So ``XD0`` is the source and a line is reached
+    with ``detection={"lines": [n], ...}``.
 
-    Analog channels are inventoried alongside the digital words, so ``XA``/``MA`` can be cut into events
-    with ``binarize`` (a photodiode or a lever trace cut into a discrete signal). They are never derived
-    by default, since there is no defensible cut point to invent.
+    Each analog channel is a source of its own, so ``XA``/``MA`` can be cut into events with
+    ``signal_conditioning={"binarize": c}`` (a photodiode or a lever trace cut into a discrete signal).
+    They are never derived by default, since there is no defensible cut point to invent.
     """
 
     display_name = "SpikeGLX NIDQ Events"
@@ -62,6 +60,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         self,
         *,
         folder_path,
+        event_extraction_configuration: dict | None = None,
         detection_configuration: dict | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
@@ -72,16 +71,17 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         ----------
         folder_path : DirectoryPath
             Path to the folder containing the ``.nidq.bin`` file.
+        event_extraction_configuration : dict, optional
+            Entries keyed by the event type identifier. Each entry names a signal of the board in
+            ``source``, by the board's own name: the digital word ``"XD0"``, or an analog channel such as
+            ``"XA1"``. An entry on the word picks one of its lines in ``detection={"lines": [n], ...}``,
+            where a line is its bit position. An entry on an analog channel cuts it into a line with
+            ``signal_conditioning={"binarize": c}``. ``on_change`` says which changes are events. If None
+            (default), every line of the word is read as a high pulse and the analog channels are skipped.
+            ``{}`` writes no events.
         detection_configuration : dict, optional
-            Which signals to read and how, keyed by ``signal_source_id`` (the board's own handle, e.g.
-            ``"XD0"`` for a digital word or ``"XA1"`` for an analog channel). Each value is a **list** of
-            detection specs, one per event type derived from that signal. A digital word's spec must
-            carry ``signal_conditioning={"bits": [n]}`` naming the one line to read; an analog channel's
-            must carry ``signal_conditioning={"binarize": c}`` plus an ``event_name``. A spec's
-            ``detection`` is one of ``"rising"`` / ``"falling"`` (a point event at each edge),
-            ``"high_period"`` / ``"low_period"`` (a durative event), or ``"value_change"``, and it is
-            required. If None (default), every line of every digital word is read as a ``high_period``
-            and the analog channels are skipped.
+            The deprecated shape, keyed by the signal, which the parent passes on after warning. It is
+            translated to an ``event_extraction_configuration`` with the same event type identifiers.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             Defaults to ``"spikeglx_nidq"``.
@@ -117,12 +117,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             recording_extractor=self.recording_extractor,
             digital_line_names=signals_info["digital_channels"],
         )
-        if detection_configuration is None:
-            detection_configuration = self._get_default_detection_configuration()
-        else:
-            # The signal_source_id is the board's own handle ("XD0"), matching ~snsChanMap, the SpikeGLX
-            # user interface and CatGT, and matching how every other events interface keys on the source's
-            # own name. neo's stream-qualified id ("nidq#XD0") is accepted too, as a temporary
+        if detection_configuration is not None:
+            # neo's stream-qualified id ("nidq#XD0") is accepted in the deprecated shape too, as a temporary
             # backwards-compatibility shim: this interface handed those ids back from get_channel_names()
             # and took them in analog_channel_groups for its first few releases, so user code has them.
             # Both now warn and go in v0.13.0, together with this block and the collision
@@ -144,27 +140,39 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 normalized[handle] = specs
             if used_neo_addressing:
                 warnings.warn(_NEO_ADDRESSING_DEPRECATION, FutureWarning, stacklevel=4)
-            detection_configuration = normalized
-        # One construction-time check, on the default as well as on a caller-supplied configuration: the
-        # default is machine-built but its inputs are not, so it too can resolve two event types to the
-        # same identifier. Validation covers structure and identifier resolution alike.
-        #
-        # `{}` is exempt, and is the one place it means anything. The shared grammar refuses an empty
-        # configuration because selecting nothing is normally a mistake, and that rule stays intact:
-        # nothing empty is ever handed to it. Here `{}` is not a configuration at all but a suppression
-        # sentinel, "keep the analog channels, write no events", which this interface alone needs because
-        # a converter builds it for you and dropping it is not an option. It mirrors the released
-        # `analog_channel_groups={}`, so the pair keeps meaning the same thing on both sides.
-        if detection_configuration:
-            _validate_detection_configuration(detection_configuration, self._available_signals)
-        self._detection_configuration = detection_configuration
+            # `{}` wrote no events in the released shape as well, so it stays `{}`.
+            event_extraction_configuration = self._translate_detection_configuration(normalized) if normalized else {}
+        if event_extraction_configuration is None:
+            event_extraction_configuration = self._get_default_event_extraction_configuration()
+
+        # `{}` is the one configuration that names no event type, and it means "keep the analog channels,
+        # write no events", which this interface needs because a converter builds it for you and dropping it
+        # is not an option. It mirrors the released `analog_channel_groups={}`.
+        available_sources = {
+            signal_source_id: {
+                "supported_operations": (
+                    ["detection"] if descriptor["kind"] == "word" else ["signal_conditioning", "detection"]
+                )
+            }
+            for signal_source_id, descriptor in self._available_signals.items()
+        }
+        configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
+        for entry_name, entry in configuration.items():
+            descriptor = self._available_signals[entry["source"]]
+            if descriptor["kind"] != "word":
+                continue
+            line = entry["detection"]["lines"][0]
+            if line not in descriptor["bits"]:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} reads line {line} of {entry['source']!r}, which the "
+                    f"file did not record. Recorded lines: {descriptor['bits']}."
+                )
+        self._event_extraction_configuration = configuration
         super().__init__(folder_path=folder_path, verbose=verbose)
 
     def get_event_type_source_ids(self) -> list[str]:
-        """The event types the configuration resolves to, read from nothing; none for the ``{}`` sentinel."""
-        if not self._detection_configuration:
-            return []
-        return _get_event_type_source_ids(self._detection_configuration)
+        """The event types the configuration names, read from nothing; none for ``{}``."""
+        return list(self._event_extraction_configuration)
 
     @staticmethod
     def _get_available_signals(recording_extractor, digital_line_names) -> dict[str, dict]:
@@ -227,26 +235,61 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             )
         return available_signals
 
-    def _get_default_detection_configuration(self) -> dict:
-        """Every line of every digital word as its own ``high_period`` event type; analog skipped.
+    def _get_default_event_extraction_configuration(self) -> dict:
+        """Every line of every digital word as its own high pulse; analog skipped.
 
         Lossless for independent lines (the common case: each carries its own TTL), and every transition
         is preserved, so a code is still reconstructable from the per-bit tables afterwards. It is the
         wrong reading for a *trial-code* word, where the bits are one value rather than eight signals,
-        and nothing in the file distinguishes the two; a coded word therefore needs an explicit spec and
+        and nothing in the file distinguishes the two; a coded word therefore needs an explicit entry and
         is deliberately not reachable from here.
 
         Analog channels are skipped rather than guessed: a continuous trace has no defensible cut, and
         inventing one would fabricate events.
+
+        The identifiers are the ones the released default gave: ``XD0_bit0_high_period`` for line 0 of
+        ``XD0``, or ``XD0`` alone when the word carries a single line.
         """
-        detection_configuration = {}
+        event_extraction_configuration = {}
         for signal_source_id, descriptor in self._available_signals.items():
             if descriptor["kind"] != "word":
                 continue
-            specs = [{"signal_conditioning": {"bits": [bit]}, "detection": "high_period"} for bit in descriptor["bits"]]
-            if specs:
-                detection_configuration[signal_source_id] = specs
-        return detection_configuration
+            for line in descriptor["bits"]:
+                event_type_source_id = (
+                    signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}_high_period"
+                )
+                event_extraction_configuration[event_type_source_id] = {
+                    "source": signal_source_id,
+                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                }
+        return event_extraction_configuration
+
+    def _translate_detection_configuration(self, detection_configuration: dict) -> dict:
+        """Translate the released ``detection_configuration`` into an ``event_extraction_configuration``.
+
+        The released shape is keyed by the signal, with a list of specs per signal, and reached a line of a
+        word with ``signal_conditioning={"bits": [n]}``. Each spec becomes one entry under the identifier the
+        released shape gave it, so the event types, their metadata keys and their tables stay as they were.
+        """
+        _validate_detection_configuration(detection_configuration, self._available_signals)
+        on_change_by_reading = {reading: on_change for on_change, reading in _ON_CHANGE_READINGS.items()}
+        estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
+
+        event_extraction_configuration = {}
+        for event_type_source_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
+            onset, end = on_change_by_reading[spec["detection"]]
+            detection = {"on_change": {"onset": onset} if end is None else {"onset": onset, "end": end}}
+            entry = {"source": signal_source_id}
+            conditioning = spec["signal_conditioning"]
+            if "bits" in conditioning:
+                detection["lines"] = list(conditioning["bits"])
+            else:
+                entry["signal_conditioning"] = dict(conditioning)
+            if "event_time_convention" in spec:
+                detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
+            entry["detection"] = detection
+            event_extraction_configuration[event_type_source_id] = entry
+        return event_extraction_configuration
 
     def get_metadata(self) -> DeepDict:
         """Seed one ``event_types`` entry per event type the configuration resolves to.
@@ -279,34 +322,28 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         if self._events_data_dict is not None:
             return self._events_data_dict
 
-        # Built here rather than held on the interface: the configuration is the source of truth, and the
-        # plan is pure and cheap to rebuild. Grouped by signal, so a word is read once however many lines
-        # are carved out of it.
-        detection_plan = _resolve_detection_plan(self._detection_configuration)
-
         events_data_dict = {}
-        for signal_source_id, detection_specs in detection_plan.items():
-            channel_id = self._available_signals[signal_source_id]["channel_id"]
-            # Unscaled (the extractor's default). Required for a word, whose value *is* the bit pattern:
-            # SpikeGLX declares one input range for the device, so the reader hands digital channels the
-            # same volts-per-count gain as the analog ones and applying it would destroy what `bits`
-            # carves. Analog channels are read the same way, so a `binarize` cut point is expressed in
-            # the signal's stored values, matching every other interface using this grammar.
-            trace = np.ravel(self.recording_extractor.get_traces(channel_ids=[channel_id]))
-            for event_type_source_id, spec in detection_specs:
-                conditioned = _condition_signal(trace, spec["signal_conditioning"])
-                onset_samples, offset_samples = _detect_events(conditioned, spec["detection"])
-                onsets, durations = _samples_to_seconds(
-                    onset_samples=onset_samples,
-                    offset_samples=offset_samples,
-                    timestamps=self.recording_extractor.sample_index_to_time,
-                    event_time_convention=spec.get("event_time_convention", "sample_after_transition"),
-                )
-                events_data_dict[event_type_source_id] = _EventsData(
-                    event_type_source_id=event_type_source_id,
-                    timestamps=onsets,
-                    durations=durations,
-                )
+        traces = {}  # read once per signal, however many entries take it as their source
+        for event_type_source_id, entry in self._event_extraction_configuration.items():
+            signal_source_id = entry["source"]
+            if signal_source_id not in traces:
+                channel_id = self._available_signals[signal_source_id]["channel_id"]
+                # Unscaled (the extractor's default). Required for a word, whose value *is* the bit pattern:
+                # SpikeGLX declares one input range for the device, so the reader hands digital channels the
+                # same volts-per-count gain as the analog ones and applying it would destroy the lines.
+                # Analog channels are read the same way, so a `binarize` cut point is expressed in the
+                # signal's stored values, matching every other interface using this grammar.
+                traces[signal_source_id] = np.ravel(self.recording_extractor.get_traces(channel_ids=[channel_id]))
+            onsets, durations = _detect_occurrences(
+                entry=entry,
+                trace=traces[signal_source_id],
+                timestamps=self.recording_extractor.sample_index_to_time,
+            )
+            events_data_dict[event_type_source_id] = _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=onsets,
+                durations=durations,
+            )
 
         self._events_data_dict = events_data_dict
         return self._events_data_dict

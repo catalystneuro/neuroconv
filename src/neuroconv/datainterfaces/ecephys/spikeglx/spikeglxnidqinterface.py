@@ -59,6 +59,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         metadata_key: str | None = None,
         analog_channel_groups: dict[str, dict] | None = None,
         digital_channel_groups: dict[str, dict] | None = None,
+        event_extraction_configuration: dict[str, dict] | None = None,
         detection_configuration: dict | None = None,
     ):
         """
@@ -107,7 +108,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
                     },
                 }
         digital_channel_groups : dict[str, dict], optional
-            **Deprecated.** Superseded by ``detection_configuration``, which reaches the same lines
+            **Deprecated.** Superseded by ``event_extraction_configuration``, which reaches the same lines
             through the shared signal-encoded grammar and writes native ``pynwb.event.EventsTable``
             objects into ``nwbfile.events`` instead of ``ndx-events`` ``LabeledEvents`` objects into
             ``acquisition``. Passing it keeps the old behaviour and raises a ``FutureWarning``.
@@ -141,16 +142,22 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
                         },
                     },
                 }
-        detection_configuration : dict, optional
-            Which NIDQ signals to derive events from and how, keyed by the board's own handle
-            (``"XD0"`` for a digital word, ``"XA1"`` for an analog channel). SpikeGLX saves its digital
-            lines packed into one integer word per channel, so a line is reached by naming the word and
-            the bit: ``{"XD0": [{"signal_conditioning": {"bits": [0]}, "detection": "high_period"}]}``.
-            An analog channel is cut into events with ``{"binarize": c}`` plus an
-            ``event_name``. If None (default), every line of every digital word is read as a
-            ``high_period`` and the analog channels are skipped.
+        event_extraction_configuration : dict, optional
+            Entries keyed by the event type identifier. Each entry names a NIDQ signal in ``source`` by the
+            board's own name: the digital word ``"XD0"`` or an analog channel such as ``"XA1"``. SpikeGLX
+            saves its digital lines packed into one integer word, so an entry on the word picks a line by
+            its bit position, counted from 0:
+            ``{"camera": {"source": "XD0", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}}``.
+            An entry on an analog channel cuts it into a line with ``signal_conditioning={"binarize": c}``,
+            where ``c`` is in the stored values. If None (default), every line of the word becomes an event
+            type read from each rising change to the next falling change, and the analog channels are
+            skipped. ``{}`` writes no events.
 
             Mutually exclusive with the deprecated ``digital_channel_groups``.
+        detection_configuration : dict, optional
+            Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
+            The released shape, keyed by the signal, is translated to an
+            ``event_extraction_configuration`` with the same event type identifiers.
 
         """
 
@@ -192,9 +199,22 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
                 stacklevel=2,
             )
 
-        if digital_channel_groups is not None and detection_configuration is not None:
+        if detection_configuration is not None:
+            if event_extraction_configuration is not None:
+                raise ValueError(
+                    "Pass 'event_extraction_configuration' or the deprecated 'detection_configuration', not both."
+                )
+            warnings.warn(
+                "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+                "Use 'event_extraction_configuration' instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+        if digital_channel_groups is not None and (
+            event_extraction_configuration is not None or detection_configuration is not None
+        ):
             raise ValueError(
-                "Pass either detection_configuration or the deprecated digital_channel_groups, not both. "
+                "Pass either event_extraction_configuration or the deprecated digital_channel_groups, not both. "
                 "They are two spellings of the same thing and write different NWB objects."
             )
         # The deprecated path is opt-in from here on: it is selected only by passing
@@ -203,8 +223,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         if self._uses_legacy_digital_path:
             warnings.warn(
                 "digital_channel_groups is deprecated and will be removed in v0.13.0. "
-                "Use detection_configuration instead, which reaches the same lines through the shared "
-                "signal-encoded grammar. Note that the events are now written as a pynwb EventsTable "
+                "Use event_extraction_configuration instead, which reaches the same lines. Note that the events are now written as a pynwb EventsTable "
                 "into nwbfile.events rather than as an ndx-events LabeledEvents into acquisition; the "
                 "group still becomes one object with one row per edge, and labels_map still names the "
                 "two edges, now through the table's event_type column.",
@@ -249,7 +268,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         # this object is the part of it that owns the EventsTable writer. It opens its own reader on the
         # same file rather than borrowing this one, for the reasons its own __init__ gives; both readers
         # see one immutable file and therefore one clock.
-        # A deprecated digital_channel_groups is translated into the new grammar rather than writing
+        # A deprecated digital_channel_groups is translated into the released grammar rather than writing
         # through a second path: each group becomes a rising and a falling spec on its line, routed into
         # one table, which is structurally what its LabeledEvents was. `None` is not translated, since
         # the new default is the better reading and nobody chose the old auto-generated names.
@@ -263,6 +282,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         if self.has_digital_channels and not (self._uses_legacy_digital_path and not self._digital_channel_groups):
             self._events_interface = _SpikeGLXNIDQEventsInterface(
                 folder_path=self.folder_path,
+                event_extraction_configuration=event_extraction_configuration,
                 detection_configuration=detection_configuration,
                 metadata_key=self.metadata_key,
                 verbose=verbose,
@@ -296,8 +316,8 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
             if event_type_source_id in self._alignment.keys():
                 raise ValueError(
                     f"The event type '{event_type_source_id}' has the same temporal alignment key as an analog "
-                    f"group of this {type(self).__name__}. Give the event type another `event_name` in "
-                    "`detection_configuration`."
+                    f"group of this {type(self).__name__}. Give the event type another name in "
+                    "`event_extraction_configuration`."
                 )
             self._alignment._link_time_bearing_object(
                 key=event_type_source_id, time_bearing_object=events_alignment[event_type_source_id]
@@ -644,7 +664,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
                 metadata["Events"][self.metadata_key] = self._get_default_events_metadata()
         elif self._events_interface is not None:
             events_metadata = self._events_interface.get_metadata()["Events"][self.metadata_key]
-            # A suppressed events half (detection_configuration={}) seeds nothing rather than an empty block.
+            # A suppressed events half (event_extraction_configuration={}) seeds nothing rather than an empty block.
             if events_metadata:
                 metadata["Events"][self.metadata_key] = events_metadata
 
