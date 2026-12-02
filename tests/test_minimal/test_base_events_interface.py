@@ -734,6 +734,25 @@ class TestEventDetection:
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
+    def test_detection_on_a_digital_source_without_lines_raises(self):
+        configuration = {"camera": {"source": "digital_port", "detection": {"on_change": {"onset": "rising"}}}}
+        expected_error = (
+            "Event extraction entry 'camera' detects events on 'digital_port' without naming the line to read. "
+            "Set 'lines' in 'detection', for example 'lines': [0]."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_extraction_configuration=configuration)
+
+    def test_detection_on_an_analog_source_without_signal_conditioning_raises(self):
+        configuration = {"photodiode": {"source": "analog", "detection": {"on_change": {"onset": "rising"}}}}
+        expected_error = (
+            "Event extraction entry 'photodiode' detects events on 'analog' without 'signal_conditioning'. "
+            "Set it to say where the signal is cut into high and low, for example "
+            "'signal_conditioning': {'binarize': 'midpoint'}."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_extraction_configuration=configuration)
+
     @pytest.mark.parametrize(
         "lines, expected_event_codes",
         [([0, 1], [1, 2, 3, 2, 0, 1, 0]), ([1, 0], [2, 1, 3, 1, 0, 2, 0])],

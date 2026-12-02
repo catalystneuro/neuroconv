@@ -69,8 +69,14 @@
   "events/medpc_events.rst": {
     "extra": "medpc"
   },
+  "events/neuralynx_events.rst": {
+    "extra": "neuralynx_events"
+  },
   "events/npm_events.rst": {
     "extra": "npm_events"
+  },
+  "events/openephys_events.rst": {
+    "extra": "openephys_events"
   },
   "events/plexon2_events.rst": {
     "extra": null
