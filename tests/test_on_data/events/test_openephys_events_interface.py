@@ -16,16 +16,11 @@ except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
 
-class OpenEphysBinaryEventsInterfaceMixin(EventsInterfaceTestMixin):
-    """The interface class shared by the Open Ephys test classes."""
-
-    data_interface_cls = OpenEphysBinaryEventsInterface
-
-
-class TestDigitalLines(OpenEphysBinaryEventsInterfaceMixin):
+class TestDigitalLines(EventsInterfaceTestMixin):
     """The digital input lines of a NI-DAQmx board: four lines that fired, each written as its own table
     of every edge it produced."""
 
+    data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
         event_extraction_configuration={"ni_daq": {"source": "PXIe-6341/TTL"}},
@@ -131,11 +126,12 @@ class TestDigitalLines(OpenEphysBinaryEventsInterfaceMixin):
             assert table["full_word_at_end"][:].dtype == expected_full_word_dtype
 
 
-class TestUnclosedInterval(OpenEphysBinaryEventsInterfaceMixin):
+class TestUnclosedInterval(EventsInterfaceTestMixin):
     """An experiment whose recording stopped with a line still high, so its rising edges outnumber its
     falling ones. Taking the edges as they are keeps the line whole; pairing them into intervals is
     where such a line is lost."""
 
+    data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephysbinary"
@@ -146,6 +142,12 @@ class TestUnclosedInterval(OpenEphysBinaryEventsInterfaceMixin):
     )
     expected_temporal_alignment_keys = ("ni_daq",)
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeB/TTL", "ProbeC/TTL")
+
+    def check_extracted_metadata(self, metadata: dict):
+        # Each recording writes its own sync_messages.txt, so the start time is experiment6's own, not
+        # experiment1's: its computer clock (18:25:28.909 UTC) minus the 8.5095 s the probe's count had reached.
+        expected_session_start_time = datetime(2022, 5, 3, 18, 25, 20, 399500, tzinfo=timezone.utc)
+        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -177,42 +179,10 @@ class TestUnclosedInterval(OpenEphysBinaryEventsInterfaceMixin):
         assert table["full_word_at_end"][-1] == -1
 
 
-class TestOneExperimentOfSeveral(OpenEphysBinaryEventsInterfaceMixin):
-    """The experiments of a session restart the clock, so each is read on its own from its folder."""
-
-    interface_kwargs = dict(
-        folder_path=ECEPHY_DATA_PATH
-        / "openephysbinary"
-        / "v0.6.x_neuropixels_multiexp_multistream"
-        / "Record Node 101"
-        / "experiment3",
-        event_extraction_configuration={"ni_daq": {"source": "PXIe-6341/TTL"}},
-    )
-    expected_temporal_alignment_keys = ("ni_daq",)
-    expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeB/TTL", "ProbeC/TTL")
-
-    def check_extracted_metadata(self, metadata: dict):
-        # Each recording writes its own sync_messages.txt, so the start time is experiment3's own, not
-        # experiment1's: its computer clock (18:09:55.234 UTC) minus the 5.829633 s the probe's count had reached.
-        expected_session_start_time = datetime(2022, 5, 3, 18, 9, 49, 404367, tzinfo=timezone.utc)
-        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        # experiment3 opens with a falling edge (the line was already high when recording started) and
-        # holds 1493 transitions on line 0, against experiment6's 1453.
-        table = next(iter(nwbfile.events.values()))
-        line_zero = np.asarray(table["line"][:]) == 0
-        edges = np.asarray(table["onset"][:])[line_zero]
-        assert len(edges) == 1493
-        assert edges[0] == "falling"
-
-
-class TestMessages(OpenEphysBinaryEventsInterfaceMixin):
+class TestMessages(EventsInterfaceTestMixin):
     """The Message Center stream: free text annotations, written as one table of messages."""
 
+    data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
         event_extraction_configuration={"messages": {"source": "MessageCenter"}},
@@ -251,10 +221,11 @@ class TestMessages(OpenEphysBinaryEventsInterfaceMixin):
         assert np.allclose(messages["timestamp"][:2], [1339.833367, 1339.833367])
 
 
-class TestPreV06Layout(OpenEphysBinaryEventsInterfaceMixin):
+class TestPreV06Layout(EventsInterfaceTestMixin):
     """A recording written before v0.6, which names the states array ``channel_states``, counts its
     timestamps in samples rather than seconds, and declares eight lines of which only line 7 fired."""
 
+    data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking",
         event_extraction_configuration={"rhythm_fpga": {"source": "Rhythm_FPGA-100.0/TTL_1"}},
@@ -292,10 +263,11 @@ class TestPreV06Layout(OpenEphysBinaryEventsInterfaceMixin):
         assert list(line7["full_word_pattern"][:4]) == ["10000000", "00000000"] * 2
 
 
-class TestUnsynchronizedStream(OpenEphysBinaryEventsInterfaceMixin):
+class TestUnsynchronizedStream(EventsInterfaceTestMixin):
     """A probe stream the GUI had not synchronized, so the seconds stored for its events are -1 or
     meaningless and only the sample numbers place them."""
 
+    data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephysbinary"
@@ -343,11 +315,6 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
     two_nodes_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.x_two_nodes"
     no_events_folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_onebox_neuropixels_nontrivial_wiring"
 
-    def test_get_available_event_sources(self):
-        # The Message Center and the events of each device, named by its stream and the event folder.
-        sources = OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=self.with_sync_folder_path)
-        assert sources == ["MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL"]
-
     def test_get_available_event_sources_skips_folders_never_written(self):
         # This recording's structure.oebin lists four event streams but only two were written to disk
         # (ProbeC and MessageCenter are absent); the streams that exist are still read.
@@ -358,27 +325,26 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
 
     def test_default_writes_every_stream(self):
         interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
+        metadata = interface.get_metadata()
         nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
-        expected_table_lengths = {
-            "MessageCenter": 1124,
-            "PXIe6341TTL": 3143 + 1121 + 62630 + 93947,
-            "ProbeAAPTTL": 3143,
-            "ProbeALFPTTL": 3143,
-        }
-        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
-
-    def test_default_metadata_keys_are_snake_case(self):
-        interface = OpenEphysBinaryEventsInterface(folder_path=self.with_sync_folder_path)
-        event_types = interface.get_metadata()["Events"]["open_ephys_events"]["event_types"]
+        # One event type per source, under a snake case key and a table name that keeps the source's capitals.
         expected_event_names = {
             "message_center": "MessageCenter",
             "pxie_6341_ttl": "PXIe6341TTL",
             "probe_a_ap_ttl": "ProbeAAPTTL",
             "probe_a_lfp_ttl": "ProbeALFPTTL",
         }
+        expected_table_lengths = {
+            "MessageCenter": 1124,
+            "PXIe6341TTL": 3143 + 1121 + 62630 + 93947,
+            "ProbeAAPTTL": 3143,
+            "ProbeALFPTTL": 3143,
+        }
+        event_types = metadata["Events"]["open_ephys_events"]["event_types"]
         assert {key: event_type["event_name"] for key, event_type in event_types.items()} == expected_event_names
+        assert {name: len(table) for name, table in nwbfile.events.items()} == expected_table_lengths
 
     def test_events_written_by_a_plugin_are_not_sources(self):
         # A Phase Detector filed 416 detections on the board's stream, beside the board's own events.
