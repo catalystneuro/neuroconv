@@ -5,14 +5,7 @@ Use :py:class:`~neuroconv.datainterfaces.AxonEventsInterface` once per file to w
 recorded during acquisition, including tags between sweeps. Each tag type present in the file
 gets its own events table. Each row carries the event ``timestamp`` in seconds and the
 ``tag_type`` as text. An annotation tag can have both a short ``comment`` and a separate
-``annotation`` text. For a voice tag, ``voice_series_name`` identifies the acquisition time
-series containing its audio.
-
-Install the dependency for compressed voice tags:
-
-.. code-block:: bash
-
-    pip install "neuroconv[axon_events]"
+``annotation`` text.
 
 .. code-block:: python
 

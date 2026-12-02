@@ -3,8 +3,6 @@ from pathlib import Path
 
 import numpy as np
 from pydantic import FilePath, validate_call
-from pynwb import TimeSeries
-from pynwb.file import NWBFile
 
 from ._abf_tag_reader import read_abf_tags
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
@@ -46,7 +44,6 @@ class AxonEventsInterface(BaseEventsInterface):
         """
         self._abf_tags = read_abf_tags(file_path)
         self._configuration = event_extraction_configuration
-        self._indices_by_type = {}
         self.metadata_key = metadata_key or f"{Path(file_path).stem}_axon_events"
         super().__init__(
             file_path=file_path,
@@ -63,10 +60,6 @@ class AxonEventsInterface(BaseEventsInterface):
                 raise ValueError(f"'{file_path}' does not start with an ABF signature.")
         return ["tags"]
 
-    def _voice_series_name(self, index):
-        prefix = self.metadata_key.replace("/", "_").replace(":", "_")
-        return f"{prefix}_voice_tag_{index}"
-
     def _get_events_data_dict(self):
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -78,10 +71,6 @@ class AxonEventsInterface(BaseEventsInterface):
             "voice_tag_or_annotation_index": tags["voice_tag_or_annotation_index"],
             "annotation": tags["annotation"],
             "sweep_index": tags["sweep_index"],
-            "voice_series_name": np.asarray(
-                [self._voice_series_name(index) if tag["type"] == 3 else "" for index, tag in enumerate(tags)],
-                dtype=str,
-            ),
         }
         selection_fields = {**payload, "tag_type": tags["type_name"]}
         configuration = self._configuration
@@ -116,7 +105,6 @@ class AxonEventsInterface(BaseEventsInterface):
                         f"{origin}. Rename an entry, change the separation fields, or correct the source values."
                     )
                 origins[identifier] = origin
-                self._indices_by_type[identifier] = indices
                 result[identifier] = _EventsData(
                     event_type_source_id=identifier,
                     timestamps=tags["time_in_seconds"][indices],
@@ -202,7 +190,6 @@ class AxonEventsInterface(BaseEventsInterface):
             "voice_tag_or_annotation_index": "The stored voice tag number or annotation index, interpreted according to tag_type.",
             "annotation": "The annotation text, empty for other tag types.",
             "sweep_index": "Index of the sweep containing the tag, or -1 outside recorded sweeps.",
-            "voice_series_name": "Name of the acquisition time series containing the voice recording, empty for other tag types.",
         }
         tags = self._abf_tags.tags
         type_labels = {str(code): name for code, name in zip(tags["type"], tags["type_name"])}
@@ -215,42 +202,6 @@ class AxonEventsInterface(BaseEventsInterface):
                 "columns": columns,
             }
         return metadata
-
-    def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict | None = None) -> None:
-        if metadata is None:
-            metadata = self.get_metadata()
-        selected_types = metadata.get("Events", {}).get(self.metadata_key, {}).get("event_types", {})
-        voice_times = {}
-        for identifier in selected_types:
-            indices = self._indices_by_type[identifier]
-            for index, time in zip(indices, self.get_event_times(identifier)):
-                if self._abf_tags.tags[index]["type"] != 3:
-                    continue
-                if index in voice_times and voice_times[index] != time:
-                    raise ValueError(f"Voice tag {index} is selected with conflicting aligned times.")
-                voice_times[index] = time
-        for index in voice_times:
-            name = self._voice_series_name(index)
-            if name in nwbfile.acquisition:
-                raise ValueError(f"An acquisition named '{name}' already exists. Use a distinct metadata_key.")
-        super().add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
-        for index, time in voice_times.items():
-            voice_number = int(self._abf_tags.tags[index]["voice_tag_or_annotation_index"])
-            voice = self._abf_tags.voice_tags[voice_number]
-            conversion = 1 / 2 ** (voice.bits_per_sample - 1)
-            offset = -1.0 if voice.samples.dtype.kind == "u" else 0.0
-            nwbfile.add_acquisition(
-                TimeSeries(
-                    name=self._voice_series_name(index),
-                    data=voice.samples,
-                    unit="normalized intensity",
-                    conversion=conversion,
-                    offset=offset,
-                    starting_time=float(time),
-                    rate=voice.sampling_frequency,
-                    description=f"Voice tag {voice_number} from {Path(self.source_data['file_path']).name}.",
-                )
-            )
 
 
 def _scalar(value):

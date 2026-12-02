@@ -12,7 +12,6 @@ sweep by comparing the two directly.
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from zlib import crc32
 
 import numpy as np
 
@@ -32,21 +31,6 @@ _STRING_TABLE_HEADER = np.dtype(
 )
 
 _SYNCH_ENTRY = np.dtype([("start", "<i4"), ("length", "<i4")])
-
-_VOICE_ENTRY = np.dtype(
-    [
-        ("tag_number", "<i4"),
-        ("file_offset", "<i4"),
-        ("uncompressed_size", "<i4"),
-        ("compressed_size", "<i4"),
-        ("compression", "<i2"),
-        ("sample_bytes", "<i2"),
-        ("rate", "<i4"),
-        ("crc", "<u4"),
-        ("channels", "<u2"),
-        ("unused", "<u2"),
-    ]
-)
 
 _TAG_TYPE_NAMES = {
     0: "time",
@@ -101,8 +85,6 @@ _ABF1_FIELDS = {
     "start_seconds": (24, "<i4"),
     "tag_section_pointer": (44, "<i4"),
     "tag_count": (48, "<i4"),
-    "voice_pointer": (80, "<i4"),
-    "voice_count": (84, "<i4"),
     "synch_array_pointer": (92, "<i4"),
     "synch_array_size": (96, "<i4"),
     "annotation_pointer": (108, "<i4"),
@@ -115,13 +97,6 @@ _ABF1_FIELDS = {
 
 
 @dataclass
-class _VoiceTag:
-    samples: np.ndarray
-    sampling_frequency: float
-    bits_per_sample: int
-
-
-@dataclass
 class _ABFTags:
     file_path: Path
     version: float
@@ -131,7 +106,6 @@ class _ABFTags:
     """Samples per second of each channel."""
     seconds_per_tag_count: float
     session_start_time: datetime | None
-    voice_tags: dict[int, _VoiceTag]
     tags: np.ndarray
     """Structured, one row per tag in file order: `time` (the raw `lTagTime`), `time_in_seconds`, `type`,
     `type_name`, `comment`, `voice_tag_or_annotation_index`, `annotation` (the text an annotation tag points
@@ -192,7 +166,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
     annotations = []
     if np.any(raw_tags["type"] == _ANNOTATION_TAG_TYPE):
         annotations = _read_annotations(file_path, header["annotation_offset"], header["annotation_count"])
-    voice_tags = {}
     for index, raw_tag in enumerate(raw_tags):
         tag_type = int(raw_tag["type"])
         tags[index]["type_name"] = _TAG_TYPE_NAMES.get(tag_type, f"unknown_tag_{tag_type}")
@@ -203,10 +176,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
             if not 0 <= reference < len(annotations):
                 raise ValueError(f"Tag {index} in '{file_path.name}' references missing annotation {reference}.")
             tags[index]["annotation"] = annotations[reference]
-        elif tag_type == 3 and reference not in voice_tags:
-            if not 0 <= reference < header["voice_count"]:
-                raise ValueError(f"Tag {index} in '{file_path.name}' references missing voice tag {reference}.")
-            voice_tags[reference] = _read_voice_tag(file_path, header["voice_offset"], reference)
     sweep_stops_in_seconds = sweep_starts_in_seconds + sweep_durations
     tags["sweep_index"] = [
         _find_sweep(time, sweep_starts_in_seconds, sweep_stops_in_seconds) for time in tags["time_in_seconds"]
@@ -220,7 +189,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         sampling_frequency=sampling_frequency,
         seconds_per_tag_count=seconds_per_tag_count,
         session_start_time=_session_start_time(header["start_date"], header["start_milliseconds"]),
-        voice_tags=voice_tags,
         tags=tags,
         sweep_starts_in_seconds=sweep_starts_in_seconds,
         sweep_durations_in_seconds=np.asarray(sweep_durations, dtype="float64"),
@@ -283,8 +251,6 @@ def _read_abf1_header(file_path: Path) -> dict:
         data_sample_count=fields["data_sample_count"],
         annotation_offset=fields["annotation_pointer"] * _BLOCK_SIZE,
         annotation_count=fields["annotation_count"],
-        voice_offset=fields["voice_pointer"] * _BLOCK_SIZE,
-        voice_count=fields["voice_count"],
     )
 
 
@@ -317,8 +283,6 @@ def _read_abf2_header(file_path: Path) -> dict:
         data_sample_count=int(data_section["entry_count"]),
         annotation_offset=int(sections["AnnotationSection"]["block_index"]) * _BLOCK_SIZE,
         annotation_count=int(sections["AnnotationSection"]["entry_count"]),
-        voice_offset=int(sections["VoiceTagSection"]["block_index"]) * _BLOCK_SIZE,
-        voice_count=int(sections["VoiceTagSection"]["entry_count"]),
     )
 
 
@@ -337,35 +301,3 @@ def _read_annotations(file_path: Path, offset: int, count: int) -> list[str]:
     if len(strings) <= string_count:
         raise ValueError(f"Incomplete annotation string table in '{file_path.name}'.")
     return [string.decode("latin-1") for string in strings[:string_count]]
-
-
-def _read_voice_tag(file_path: Path, catalog_offset: int, number: int) -> _VoiceTag:
-    info = _read_entries(file_path, _VOICE_ENTRY, catalog_offset + number * _VOICE_ENTRY.itemsize, 1)[0]
-    audio = _read_entries(file_path, np.dtype("u1"), int(info["file_offset"]), int(info["compressed_size"])).tobytes()
-    compression = int(info["compression"])
-    if compression == 1:
-        from dclimplode import decompressobj
-
-        decoder = decompressobj()
-        audio = decoder.decompress(audio)
-        if not decoder.eof:
-            raise ValueError(f"Incomplete compressed audio for voice tag {number} in '{file_path.name}'.")
-    elif compression != 0:
-        raise ValueError(f"Unsupported compression {compression} for voice tag {number} in '{file_path.name}'.")
-    if len(audio) != info["uncompressed_size"] or (info["crc"] and crc32(audio) != info["crc"]):
-        raise ValueError(f"Audio size or checksum mismatch for voice tag {number} in '{file_path.name}'.")
-    sample_bytes = int(info["sample_bytes"])
-    if sample_bytes == 3:
-        # NumPy has no signed 24-bit dtype. Sign-extend the high byte into the fourth byte.
-        octets = np.frombuffer(audio, dtype="u1").reshape(-1, 3).astype("i4")
-        samples = ((octets[:, 2] << 24) >> 8) | (octets[:, 1] << 8) | octets[:, 0]
-    elif sample_bytes in (1, 2, 4):
-        dtype = "u1" if sample_bytes == 1 else f"<i{sample_bytes}"
-        samples = np.frombuffer(audio, dtype=dtype)
-    else:
-        raise ValueError(f"Unsupported {sample_bytes}-byte samples for voice tag {number} in '{file_path.name}'.")
-    return _VoiceTag(
-        samples=samples.reshape(-1, int(info["channels"])),
-        sampling_frequency=float(info["rate"]),
-        bits_per_sample=8 * sample_bytes,
-    )

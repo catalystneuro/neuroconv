@@ -1,5 +1,3 @@
-import hashlib
-
 import numpy as np
 import pytest
 from pynwb import NWBHDF5IO, read_nwb
@@ -132,29 +130,6 @@ def test_missing_source_and_wrong_value_type():
         AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration=configuration)
 
 
-def test_compressed_voice():
-    # The voice tag of voice_compressed.abf holds 8-bit audio at 11025 Hz, PKWARE compressed. The conversion is 1
-    # over 2 to the power of the 7 bits after the sign, and the offset is -1 because the 8-bit samples are
-    # unsigned, which is how the source code derives them.
-    expected_rate = 11025
-    expected_offset = -1
-    expected_conversion = 1 / 128
-    # The SHA-256 of the 155648 bytes of audio that the voice tag holds once decompressed, the size the file records.
-    expected_data_sha256 = "3674223f57c3640f672a64df4d2d2d5bbcedab32cfc362f53ae0e1e9b8b64651"
-    interface = AxonEventsInterface(file_path=TAG_PATH / "voice_compressed.abf")
-    nwbfile = mock_NWBFile()
-    interface.add_to_nwbfile(nwbfile)
-    voice = next(iter(nwbfile.acquisition.values()))
-    rate = voice.rate
-    offset = voice.offset
-    conversion = voice.conversion
-    data_sha256 = hashlib.sha256(voice.data.tobytes()).hexdigest()
-    assert rate == expected_rate
-    assert offset == expected_offset
-    assert conversion == expected_conversion
-    assert data_sha256 == expected_data_sha256
-
-
 def test_untagged_file_and_empty_selection_round_trip(tmp_path):
     untagged = TAG_PATH.parent / "abf2_zero_current_clamp.abf"
     # abf2_zero_current_clamp.abf holds no tags, and time_and_comment.abf holds no external tag.
@@ -179,25 +154,6 @@ def test_untagged_file_and_empty_selection_round_trip(tmp_path):
         assert empty_tag_types == expected_empty_tag_types
 
 
-def test_overlapping_selections_share_voice_acquisition():
-    configuration = {
-        "all_tags": {},
-        "voice": {"separation": {"by_payload_fields": ["tag_type"], "select": ["voice"]}},
-    }
-    interface = AxonEventsInterface(
-        file_path=TAG_PATH / "annotation_and_voice_uncompressed.abf", event_extraction_configuration=configuration
-    )
-    nwbfile = mock_NWBFile()
-    interface.add_to_nwbfile(nwbfile)
-    # annotation_and_voice_uncompressed.abf holds one voice tag, selected by both entries.
-    expected_number_of_voice_series = 1
-    number_of_voice_series = len(nwbfile.acquisition)
-    assert number_of_voice_series == expected_number_of_voice_series
-    name = next(iter(nwbfile.acquisition))
-    event = interface._get_events_data_dict()["voice_voice"]
-    assert event.payload["voice_series_name"][0] == name
-
-
 def test_distinct_metadata_keys_name_distinct_tables():
     first = AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", metadata_key="first")
     second = AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", metadata_key="second")
@@ -218,13 +174,7 @@ def test_voice_and_annotation_round_trip(tmp_path):
     expected_comment = "annotation tag"
     expected_annotation = "Generated with abffio.dll: annotation text for tag 3"
     # The voice tag is at 1.5 s in the README of the tags folder, and the test shifts the times by 2.0 s.
-    expected_voice_start_time = 3.5
-    # The voice entry of the file: 8000 Hz, one channel, 16-bit samples, 8000 bytes, so 4000 samples. The
-    # conversion is 1 over 2 to the 15th, the range of the 16 bits. The first four samples are read from the audio.
-    expected_voice_rate = 8000
-    expected_voice_conversion = 1 / 32768
-    expected_voice_shape = (4000, 1)
-    expected_first_voice_samples = [0, 2709, 5099, 6885]
+    expected_voice_timestamp = 3.5
     interface = AxonEventsInterface(file_path=file_path)
     interface.temporal_alignment.shift_times(2.0)
     output_path = tmp_path / "voice.nwb"
@@ -235,21 +185,10 @@ def test_voice_and_annotation_round_trip(tmp_path):
         comment = annotation_table["comment"][0]
         annotation = annotation_table["annotation"][0]
         voice_table = nwbfile.events["AnnotationAndVoiceUncompressedAxonEventsTagsVoice"]
-        voice_name = voice_table["voice_series_name"][0]
-        voice = nwbfile.acquisition[voice_name]
-        voice_start_time = voice.starting_time
-        table_voice_start_time = voice_table["timestamp"][0]
-        voice_rate = voice.rate
-        voice_conversion = voice.conversion
-        voice_shape = voice.data.shape
-        first_voice_samples = voice.data[:4, 0]
+        voice_timestamp = voice_table["timestamp"][0]
         assert comment == expected_comment
         assert annotation == expected_annotation
-        assert voice_start_time == table_voice_start_time == expected_voice_start_time
-        assert voice_rate == expected_voice_rate
-        assert voice_conversion == expected_voice_conversion
-        assert voice_shape == expected_voice_shape
-        np.testing.assert_array_equal(first_voice_samples, expected_first_voice_samples)
+        assert voice_timestamp == expected_voice_timestamp
 
 
 def test_discovery_and_missing_fields():
@@ -271,36 +210,6 @@ def test_discovery_and_missing_fields():
     (table,) = interface.create_nwbfile().events.values()
     tag_types = list(table["tag_type"][:])
     assert tag_types == expected_tag_types
-
-
-def test_unselected_voice_does_not_write_audio():
-    interface = AxonEventsInterface(file_path=TAG_PATH / "annotation_and_voice_uncompressed.abf")
-    metadata = interface.get_metadata()
-    metadata["Events"][interface.metadata_key]["event_types"].clear()
-    # The test clears the event types, so no voice tag is selected and no audio is written.
-    expected_number_of_acquisition_objects = 0
-    nwbfile = mock_NWBFile()
-    interface.add_to_nwbfile(nwbfile, metadata=metadata)
-    number_of_acquisition_objects = len(nwbfile.acquisition)
-    assert number_of_acquisition_objects == expected_number_of_acquisition_objects
-
-
-def test_overlapping_voice_with_conflicting_alignment_raises_before_writing():
-    configuration = {"all_tags": {}, "voice": {"separation": {"by_payload_fields": ["tag_type"], "select": ["voice"]}}}
-    interface = AxonEventsInterface(
-        file_path=TAG_PATH / "annotation_and_voice_uncompressed.abf", event_extraction_configuration=configuration
-    )
-    interface.temporal_alignment["voice_voice"].shift_times(2.0)
-    # The call raises, so nothing is written to the file.
-    expected_number_of_tables = 0
-    expected_number_of_acquisition_objects = 0
-    nwbfile = mock_NWBFile()
-    with pytest.raises(ValueError, match="conflicting aligned times"):
-        interface.add_to_nwbfile(nwbfile)
-    number_of_tables = len(nwbfile.events)
-    number_of_acquisition_objects = len(nwbfile.acquisition)
-    assert number_of_tables == expected_number_of_tables
-    assert number_of_acquisition_objects == expected_number_of_acquisition_objects
 
 
 def test_missing_identifier_fallback_is_per_field(monkeypatch):
