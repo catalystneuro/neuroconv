@@ -18,8 +18,11 @@ TETRODE_PATH = PL2_DATA_PATH / "trode_layout" / "tetrode" / "spikes_wideband_fie
 PLEXUTIL_PATH = PL2_DATA_PATH / "header_variant" / "plexutil_conversion" / "spikes_and_events.pl2"
 
 
-class TestTetrodeRecording(EventsInterfaceTestMixin):
-    """A tetrode recording with events on three single-bit channels and four strobed words."""
+class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
+    """OmniPlex file where three single-bit inputs and the strobed input fired.
+
+    Each gets a table, and the 29 inputs that are declared but never fired get none.
+    """
 
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": TETRODE_PATH}
@@ -84,8 +87,11 @@ class TestTetrodeRecording(EventsInterfaceTestMixin):
         nwbfile.read_io.close()
 
 
-class TestPlexUtilConversion(EventsInterfaceTestMixin):
-    """A file converted to PL2 by PlexUtil, with events over the whole recording and repeated strobed words."""
+class TestLegacyChannelNamesAndRepeatedWords(EventsInterfaceTestMixin):
+    """PlexUtil file whose tables take the legacy channel names.
+
+    It covers a 50-minute recording, and each repeated strobed word is its own row.
+    """
 
     data_interface_cls = Plexon2EventsInterface
     interface_kwargs = {"file_path": PLEXUTIL_PATH}
