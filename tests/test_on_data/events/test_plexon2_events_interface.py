@@ -37,23 +37,33 @@ class TestPlexon2EventsInterface(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path):
         super().check_read_nwb(nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        # The digital events of the file as its data blocks hold them. The strobed words are the 16-bit values of the
+        # Strobed channel. The ticks are the timestamps of each channel at 40 kHz, counted from the start of the
+        # recording, which the header places at 3339180 ticks (83.48 s) on the file clock.
+        expected_strobed_words = [65281, 65282, 65283, 65284]
+        expected_elapsed_ticks = {
+            "EVT01": [27242, 35560],
+            "EVT02": [31401, 35597],
+            "EVT03": [39800],
+            "Strobed": [27279, 31439, 35637, 39837],
+        }
+        expected_evt01_columns = ("timestamp",)
         try:
-            np.testing.assert_array_equal(nwbfile.events["Strobed"]["strobed_word"][:], [65281, 65282, 65283, 65284])
-            for name, elapsed_ticks in {
-                "EVT01": [27242, 35560],
-                "EVT02": [31401, 35597],
-                "EVT03": [39800],
-                "Strobed": [27279, 31439, 35637, 39837],
-            }.items():
-                np.testing.assert_array_equal(
-                    nwbfile.events[name]["timestamp"][:], (np.asarray(elapsed_ticks) + 3339180) / 40000
-                )
-            assert nwbfile.events["EVT01"].colnames == ("timestamp",)
+            strobed_words = nwbfile.events["Strobed"]["strobed_word"][:]
+            np.testing.assert_array_equal(strobed_words, expected_strobed_words)
+            for name, elapsed_ticks in expected_elapsed_ticks.items():
+                expected_timestamps = (np.asarray(elapsed_ticks) + 3339180) / 40000
+                timestamps = nwbfile.events[name]["timestamp"][:]
+                np.testing.assert_array_equal(timestamps, expected_timestamps)
+            assert nwbfile.events["EVT01"].colnames == expected_evt01_columns
         finally:
             nwbfile.read_io.close()
 
     def test_source_datetime(self, setup_interface):
-        assert self.interface.get_metadata()["NWBFile"]["session_start_time"] == datetime(2013, 11, 20, 16, 4, 21)
+        # The date and time in the header of the file.
+        expected_session_start_time = datetime(2013, 11, 20, 16, 4, 21)
+        session_start_time = self.interface.get_metadata()["NWBFile"]["session_start_time"]
+        assert session_start_time == expected_session_start_time
 
 
 def test_discovery_and_empty_channels_on_shifted_source_numbers(tmp_path):
@@ -63,22 +73,31 @@ def test_discovery_and_empty_channels_on_shifted_source_numbers(tmp_path):
         / "configuration_dependent_source_ids"
         / "spikes_wideband_spike_filtered_field_potentials_and_auxiliary.pl2"
     )
+    expected_sources = {"EVT04", "Strobed", "KBD1", "RSTOP"}
+    # The file has 46 digital channel headers and no events, so no source holds events.
+    expected_source_ids = []
     available_sources = Plexon2EventsInterface.get_available_event_sources(file_path=path)
-    assert {"EVT04", "Strobed", "KBD1", "RSTOP"}.issubset(available_sources)
-    assert Plexon2EventsInterface(file_path=path).get_event_type_source_ids() == []
+    source_ids = Plexon2EventsInterface(file_path=path).get_event_type_source_ids()
+    assert expected_sources.issubset(available_sources)
+    assert source_ids == expected_source_ids
 
     selected = Plexon2EventsInterface(
         file_path=path,
         event_extraction_configuration={"EVT04": {"source": "EVT04"}, "Strobed": {"source": "Strobed"}},
     )
+    # The file has no events, and the strobed words are 16-bit values.
+    expected_number_of_events = 0
+    expected_strobed_word_dtype = np.uint16
     output = tmp_path / "silent.nwb"
     metadata = selected.get_metadata()
     metadata["NWBFile"]["session_start_time"] = datetime(2026, 11, 19, tzinfo=timezone.utc)
     selected.run_conversion(nwbfile_path=output, metadata=metadata)
     with NWBHDF5IO(output, mode="r") as io:
         events = io.read().events
-        assert len(events["EVT04"]) == len(events["Strobed"]) == 0
-        assert events["Strobed"]["strobed_word"].data.dtype == np.uint16
+        strobed_word_dtype = events["Strobed"]["strobed_word"].data.dtype
+        assert len(events["EVT04"]) == expected_number_of_events
+        assert len(events["Strobed"]) == expected_number_of_events
+        assert strobed_word_dtype == expected_strobed_word_dtype
 
 
 def test_deferred_source_is_declared_but_not_readable():
@@ -106,14 +125,22 @@ def test_word_selection_rejects_float_in_interface_and_converter():
 
 
 def test_plexutil_preserves_gaps_and_every_repeated_word():
+    # The names of the digital channel headers that hold events, and the date and time in the header of the file.
+    expected_source_ids = ["Event001", "Event002", "Event003", "Strobed"]
+    expected_session_start_time = datetime(2017, 9, 8, 10, 56, 4)
+    # The timestamps of the Strobed channel in the data blocks, 1071 in all. The first seven are ticks at 40 kHz,
+    # and the start of the recording is 0 ticks in this file.
+    expected_number_of_strobed_events = 1071
+    expected_first_strobed_times = np.asarray([101580, 132752, 247086, 278258, 349820, 455172, 561543]) / 40000
     interface = Plexon2EventsInterface(file_path=PLEXUTIL_PATH)
-    assert interface.get_event_type_source_ids() == ["Event001", "Event002", "Event003", "Strobed"]
-    assert interface.get_metadata()["NWBFile"]["session_start_time"] == datetime(2017, 9, 8, 10, 56, 4)
+    source_ids = interface.get_event_type_source_ids()
+    session_start_time = interface.get_metadata()["NWBFile"]["session_start_time"]
     times = interface.get_event_times("Strobed")
-    assert len(times) == 1071
-    np.testing.assert_array_equal(
-        times[:7], np.asarray([101580, 132752, 247086, 278258, 349820, 455172, 561543]) / 40000
-    )
+    first_strobed_times = times[:7]
+    assert source_ids == expected_source_ids
+    assert session_start_time == expected_session_start_time
+    assert len(times) == expected_number_of_strobed_events
+    np.testing.assert_array_equal(first_strobed_times, expected_first_strobed_times)
     assert times[-1] > 2900
 
     split = Plexon2EventsInterface(
@@ -123,9 +150,13 @@ def test_plexutil_preserves_gaps_and_every_repeated_word():
         },
     )
     word_18_hits = split.get_event_times("strobes_18")
+    # The word 18 is the first and the sixth strobed word of the file, so its first hits are those two times.
+    expected_first_word_18_times = times[[0, 5]]
+    first_word_18_hits = word_18_hits[:2]
+    number_of_split_events = sum(len(split.get_event_times(name)) for name in split.get_event_type_source_ids())
     assert len(word_18_hits) > 2
-    np.testing.assert_array_equal(word_18_hits[:2], times[[0, 5]])
-    assert sum(len(split.get_event_times(name)) for name in split.get_event_type_source_ids()) == 1071
+    np.testing.assert_array_equal(first_word_18_hits, expected_first_word_18_times)
+    assert number_of_split_events == expected_number_of_strobed_events
 
 
 def test_footerless_padded_blocks_keep_equal_timestamps_and_native_identity(tmp_path):
@@ -166,13 +197,16 @@ def test_footerless_padded_blocks_keep_equal_timestamps_and_native_identity(tmp_
     path = tmp_path / "footerless.pl2"
     path.write_bytes(header + channels + blocks)
 
+    # The test writes the channel names and the three sources. A name shared by two channels takes the source and
+    # channel numbers, and a channel with no name takes them alone. The one event on source 12 is at tick 20 and
+    # the start of the recording is at tick 10, so it is at 30 ticks over the 40 kHz the test writes.
+    expected_source_ids = ["Repeated_source12_channel1", "Repeated_source13_channel1", "source14_channel1"]
+    expected_repeated_source12_times = [30 / 40000]
     interface = Plexon2EventsInterface(file_path=path)
-    assert interface.get_event_type_source_ids() == [
-        "Repeated_source12_channel1",
-        "Repeated_source13_channel1",
-        "source14_channel1",
-    ]
-    assert interface.get_event_times("Repeated_source12_channel1").tolist() == [30 / 40000]
+    source_ids = interface.get_event_type_source_ids()
+    repeated_source12_times = interface.get_event_times("Repeated_source12_channel1").tolist()
+    assert source_ids == expected_source_ids
+    assert repeated_source12_times == expected_repeated_source12_times
 
     selected = Plexon2EventsInterface(
         file_path=path,
@@ -184,19 +218,37 @@ def test_footerless_padded_blocks_keep_equal_timestamps_and_native_identity(tmp_
             "other": {"source": "source14_channel1"},
         },
     )
-    assert selected.get_event_type_source_ids() == ["words_65535", "words_17", "words_missing", "other"]
+    # The selected words of the configuration in order, 65535, 17 and None, then the second entry. The test writes
+    # no event with the word 17 or with a missing word.
+    expected_selected_source_ids = ["words_65535", "words_17", "words_missing", "other"]
+    selected_source_ids = selected.get_event_type_source_ids()
+    assert selected_source_ids == expected_selected_source_ids
     selected.temporal_alignment["words_65535"].shift_times(2.0)
     metadata = selected.get_metadata()
     metadata["NWBFile"]["session_start_time"] = datetime(2026, 11, 19, tzinfo=timezone.utc)
     metadata["Events"][selected.metadata_key]["event_types"]["words_65535"]["event_name"] = "Renamed"
+    # The test writes two events with the word 65535 at the tick 2**33 and one event with the word 32785 at the tick
+    # 2**33 + 40. The start of the recording is at tick 10, and the test shifts the times of words_65535 by 2.0 s.
+    expected_renamed_timestamps = [(late_tick + 10) / 40000 + 2.0, (late_tick + 10) / 40000 + 2.0]
+    expected_renamed_words = [65535, 65535]
+    expected_other_timestamps = [(late_tick + 50) / 40000]
+    expected_other_words = [32785]
+    # The selected words 17 and missing have no events, and the strobed words are 16-bit values.
+    expected_empty_word_dtype = np.uint16
+    expected_number_of_empty_events = 0
     output = tmp_path / "selected.nwb"
     selected.run_conversion(nwbfile_path=output, metadata=metadata)
     with NWBHDF5IO(output, mode="r") as io:
         events = io.read().events
-        assert events["Renamed"]["timestamp"][:].tolist() == [(late_tick + 10) / 40000 + 2.0] * 2
-        assert events["Renamed"]["strobed_word"][:].tolist() == [65535, 65535]
-        assert events["Other"]["timestamp"][:].tolist() == [(late_tick + 50) / 40000]
-        assert events["Other"]["strobed_word"][:].tolist() == [32785]
+        renamed_timestamps = events["Renamed"]["timestamp"][:].tolist()
+        renamed_words = events["Renamed"]["strobed_word"][:].tolist()
+        other_timestamps = events["Other"]["timestamp"][:].tolist()
+        other_words = events["Other"]["strobed_word"][:].tolist()
+        assert renamed_timestamps == expected_renamed_timestamps
+        assert renamed_words == expected_renamed_words
+        assert other_timestamps == expected_other_timestamps
+        assert other_words == expected_other_words
         for name in ("Words17", "WordsMissing"):
-            assert events[name]["strobed_word"].data.dtype == np.uint16
-            assert len(events[name]) == 0
+            empty_word_dtype = events[name]["strobed_word"].data.dtype
+            assert empty_word_dtype == expected_empty_word_dtype
+            assert len(events[name]) == expected_number_of_empty_events
