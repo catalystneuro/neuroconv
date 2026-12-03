@@ -25,7 +25,7 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCArrayEventsInterface
     expected_event_sources = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "N", "T", "U", "X", "Y")
-    expected_tables = {
+    expected_rows_per_table = {
         "LeftNosePokeTimes": 114,
         "LeftRewardTimes": 49,
         "PortEntries": 175,
@@ -183,7 +183,7 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCArrayEventsInterface
     expected_event_sources = ("A", "C", "G", "H", "I", "K", "M", "N", "P", "Q", "R", "S", "V", "W")
-    expected_tables = {
+    expected_rows_per_table = {
         "CsPresentation": 30,
         "EthanolLaserTriggerOff": 0,
         "LickEndEthanol": 906,
@@ -317,7 +317,7 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "B", "T")
-    expected_tables = {
+    expected_rows_per_table = {
         "ConcentrationHigh": 6,
         "ConcentrationLow": 6,
         "Lick": 1127,
@@ -422,7 +422,7 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "B")
-    expected_tables = {
+    expected_rows_per_table = {
         "Code001": 1447,
         "Code002": 56,
         "Code004": 69,
@@ -540,7 +540,7 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "C", "J", "L", "M", "N", "O", "P", "V", "Y", "Z")
-    expected_tables = {
+    expected_rows_per_table = {
         "ATrialOffset": 16,
         "AxTrialOffset": 16,
         "AxTrialOnset": 16,
@@ -684,7 +684,7 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("C", "W", "Y")
-    expected_tables = {"LeverPress": 141}
+    expected_rows_per_table = {"LeverPress": 141}
     expected_temporal_alignment_keys = ("1",)
     event_names = {"1": "lever_press"}
 

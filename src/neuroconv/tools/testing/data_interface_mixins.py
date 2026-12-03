@@ -1749,7 +1749,7 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
 
     # Stated by each test class as a literal dict of the table names the conversion writes to the number of rows
     # in each, so an extra, a missing or a mis-sized table fails the round trip.
-    expected_tables: dict[str, int] | None = None
+    expected_rows_per_table: dict[str, int] | None = None
 
     #: ``event_type_source_id`` to ``event_name``. Empty means the interface's own names are written.
     event_names: dict[str, str] = {}
@@ -1767,10 +1767,10 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
 
         assert (
-            self.expected_tables is not None
-        ), f"{type(self).__name__} must set `expected_tables` to the number of rows of each table it writes."
+            self.expected_rows_per_table is not None
+        ), f"{type(self).__name__} must set `expected_rows_per_table` to the number of rows of each table it writes."
         written_tables = {table_name: len(table) for table_name, table in nwbfile.events.items()}
-        assert written_tables == self.expected_tables
+        assert written_tables == self.expected_rows_per_table
 
         for event_type_source_id in self.interface.get_event_type_source_ids():
             entry = event_types[event_type_source_id]

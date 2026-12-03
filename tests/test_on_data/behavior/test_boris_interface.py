@@ -161,7 +161,7 @@ class TestBORISVersion1_6(BORISTestMixin):
 
     data_interface_cls = BORISInterface
     expected_event_sources = ("media observation", "live observation")
-    expected_tables = {"MediaObservation": 4}
+    expected_rows_per_table = {"MediaObservation": 4}
     expected_temporal_alignment_keys = ("forage", "rest", "groom", "call")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -227,7 +227,7 @@ class TestBORISVersion4_0(BORISTestMixin):
 
     data_interface_cls = BORISInterface
     expected_event_sources = ("media observation", "live observation")
-    expected_tables = {"MediaObservation": 5}
+    expected_rows_per_table = {"MediaObservation": 5}
     expected_temporal_alignment_keys = ("walk", "stand", "drink", "peck", "vigilance")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -316,7 +316,7 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
         "xxx",
         "zzz",
     )
-    expected_tables = {"Test1": 6}
+    expected_rows_per_table = {"Test1": 6}
     expected_temporal_alignment_keys = (
         "groom",
         "run",
@@ -397,7 +397,7 @@ class TestBORISModifierSlots(BORISTestMixin):
 
     data_interface_cls = BORISInterface
     expected_event_sources = ("1", "paola", "aa")
-    expected_tables = {"Observation1": 4}
+    expected_rows_per_table = {"Observation1": 4}
     expected_temporal_alignment_keys = (
         "p",
         "a",
@@ -549,7 +549,7 @@ class TestBORISMultiSubject(BORISTestMixin):
         "observation #2 (copy)",
         "observation without events",
     )
-    expected_tables = {"Observation1": 4}
+    expected_rows_per_table = {"Observation1": 4}
     expected_temporal_alignment_keys = ("p", "s", "q", "r", "m")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -617,7 +617,7 @@ class TestBORISUntidyModifiers(BORISTestMixin):
 
     data_interface_cls = BORISInterface
     expected_event_sources = ("test1 live",)
-    expected_tables = {"Test1Live": 4}
+    expected_rows_per_table = {"Test1Live": 4}
     expected_temporal_alignment_keys = ("p", "r")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -695,7 +695,7 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
 
     data_interface_cls = BORISInterface
     expected_event_sources = ("positive offset", "negative offset", "removed behaviors")
-    expected_tables = {"PositiveOffset": 6}
+    expected_rows_per_table = {"PositiveOffset": 6}
     expected_temporal_alignment_keys = (
         "Foraging/Caching",
         "Exploración",

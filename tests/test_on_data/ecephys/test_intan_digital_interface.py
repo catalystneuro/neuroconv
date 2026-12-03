@@ -26,7 +26,7 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500" / "info.rhd"
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs",)
-    expected_tables = {"DIGITAL-IN-01": 1}
+    expected_rows_per_table = {"DIGITAL-IN-01": 1}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -94,7 +94,7 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs", "digital_outputs")
-    expected_tables = {
+    expected_rows_per_table = {
         "DIGITAL-IN-01": 0,
         "DIGITAL-IN-02": 0,
         "DIGITAL-IN-03": 0,

@@ -32,7 +32,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
-    expected_tables = {"NiDaq": 160841, "Pulses": 1571}
+    expected_rows_per_table = {"NiDaq": 160841, "Pulses": 1571}
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["open_ephys_events"]["event_types"]
@@ -170,7 +170,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeB/TTL", "ProbeC/TTL")
-    expected_tables = {"NiDaq": 2173, "Pulses": 727}
+    expected_rows_per_table = {"NiDaq": 2173, "Pulses": 727}
 
     def check_extracted_metadata(self, metadata: dict):
         # Each recording writes its own sync_messages.txt, so the start time is experiment6's own, not
@@ -227,7 +227,7 @@ class TestMessages(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("messages",)
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
-    expected_tables = {"Messages": 1124}
+    expected_rows_per_table = {"Messages": 1124}
 
     def check_extracted_metadata(self, metadata: dict):
         expected_metadata = {
@@ -290,7 +290,7 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("rhythm_fpga",)
     # The recording also holds `Sync_Port-129.0/TTL_1`, written by a plugin and so not a source.
     expected_event_sources = ("Message_Center-904.0/TEXT_group_1", "Rhythm_FPGA-100.0/TTL_1")
-    expected_tables = {"RhythmFpga": 14}
+    expected_rows_per_table = {"RhythmFpga": 14}
 
     def check_extracted_metadata(self, metadata: dict):
         # Before v0.6, sync_messages.txt counts the computer clock in ticks without a date, so the start time
@@ -373,7 +373,7 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         "ProbeF-AP/TTL",
         "ProbeF-LFP/TTL",
     )
-    expected_tables = {"ProbeB": 20}
+    expected_rows_per_table = {"ProbeB": 20}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)

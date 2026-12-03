@@ -30,7 +30,7 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("digital_inputs",)
     expected_event_sources = ("digital_inputs",)
-    expected_tables = {"DigitalInputs": 6}
+    expected_rows_per_table = {"DigitalInputs": 6}
 
     def check_extracted_metadata(self, metadata: dict):
         # The descriptions of the two fields of a packet come from one place in the interface, so they are
@@ -121,7 +121,7 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("digital_inputs",)
     expected_event_sources = ("digital_inputs",)
-    expected_tables = {"DigitalInputs": 284}
+    expected_rows_per_table = {"DigitalInputs": 284}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -184,7 +184,7 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("task_codes", "trial_start")
     expected_event_sources = ("digital_inputs",)
-    expected_tables = {"TaskCodes": 7, "TrialStart": 1}
+    expected_rows_per_table = {"TaskCodes": 7, "TrialStart": 1}
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
@@ -271,7 +271,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("line_8",)
     expected_event_sources = ("digital_inputs",)
-    expected_tables = {"Line8": 3}
+    expected_rows_per_table = {"Line8": 3}
 
     def check_extracted_metadata(self, metadata: dict):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in

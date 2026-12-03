@@ -103,7 +103,7 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_tables = {"Digital1": 37, "Digital2": 0}
+    expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -150,7 +150,7 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_tables = {"Digital1": 33, "Digital2": 0}
+    expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -197,7 +197,7 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_tables = {"Digital1": 2, "Digital2": 2}
+    expected_rows_per_table = {"Digital1": 2, "Digital2": 2}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)

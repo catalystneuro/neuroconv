@@ -61,7 +61,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-OUT-1",
         "ANALOG-OUT-2",
     )
-    expected_tables = {"ANALOG-IN-1": 4072}
+    expected_rows_per_table = {"ANALOG-IN-1": 4072}
     expected_temporal_alignment_keys = ("ANALOG-IN-1",)
     interface_kwargs = dict(
         file_path=FILE_PATH,
