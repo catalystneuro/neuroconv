@@ -98,9 +98,9 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
         expected_start_time = datetime(2017, 2, 2, 15, 39, 33, 108257, tzinfo=timezone(timedelta(hours=-6)))
         assert metadata["NWBFile"]["session_start_time"] == expected_start_time
 
-        # Default identity: the electrode key is the acquisition stem the cycles share (PrairieView writes it
-        # into `DataFile`), and the device key is the amplifier, which runs share. The electrode is per run
-        # rather than per signal, since `Primary` and `Secondary` are two outputs of one headstage.
+        # Default identity: the series key is the acquisition stem the cycles share (PrairieView writes it into
+        # `DataFile`) plus the signal, and the device key is the amplifier, which runs share. The files record no
+        # electrode identity, so the electrode entry, keyed by the amplifier too, only states the link to it.
         assert metadata["Devices"] == {
             "multiclamp700b_ch1": {
                 "name": "Multiclamp700B Ch1",
@@ -108,17 +108,13 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
             }
         }
         assert metadata["Icephys"]["IntracellularElectrodes"] == {
-            "cell1-001": {
-                "name": "IntracellularElectrodeCell1001",
-                "description": "Patch-clamp electrode.",
-                "device_metadata_key": "multiclamp700b_ch1",
-            }
+            "multiclamp700b_ch1": {"device_metadata_key": "multiclamp700b_ch1"}
         }
         assert metadata["Icephys"]["PatchClampSeries"] == {
             "cell1-001_Primary": {
                 "name": "CurrentClampSeriesCell1001Primary",
                 "description": "Intracellular response (current_clamp).",
-                "electrode_metadata_key": "cell1-001",
+                "electrode_metadata_key": "multiclamp700b_ch1",
             }
         }
 
@@ -141,7 +137,8 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
 
         stimulus = nwbfile.stimulus["CurrentClampStimulusSeriesCell1001Primary"]
         assert isinstance(stimulus, CurrentClampStimulusSeries)
-        assert stimulus.electrode.name == "IntracellularElectrodeCell1001"
+        # The files record no electrode identity, so the stimulus and its response are on the placeholder electrode.
+        assert stimulus.electrode.name == "PlaceholderIntracellularElectrode"
 
         # Two components played back to back, 900 ms in all at the protocol's 10 kHz. The step is the first
         # one's single pulse, 200 ms in and 500 ms wide, at -0.3 V times 400 pA/V.
@@ -523,8 +520,9 @@ class TestBrukerVoltageRecordingConverter:
             (max(first._recording_start_datetime, second._recording_start_datetime) - earliest).total_seconds()
         )
 
-        # Distinct runs keep distinct identities, so nothing is merged across cells.
-        assert len(nwbfile.icephys_electrodes) == 2
+        # Distinct runs keep distinct identities. The files record no electrode identity, so both runs are on the
+        # one placeholder electrode until the user states the cells.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
         assert set(nwbfile.intracellular_recordings["protocol_run"][:]) == {"cell2-020", "cell1-001"}
 
         # The tables the interfaces deliberately leave unbuilt.
@@ -605,7 +603,7 @@ class TestBrukerVoltageRecordingConverter:
 
     def test_runs_sharing_a_stem_are_disambiguated(self, tmp_path):
         """The acquisition stem is the experimenter's own naming and collides across session folders, so the
-        converter falls back to the folder to keep the two runs (and their electrodes) apart."""
+        converter falls back to the folder to keep the two runs apart."""
         first_folder = tmp_path / "session_a"
         second_folder = tmp_path / "session_b"
         first_folder.mkdir()
@@ -631,4 +629,3 @@ class TestBrukerVoltageRecordingConverter:
             "session_a_cell1-001",
             "session_b_cell1-001",
         }
-        assert len(nwbfile.icephys_electrodes) == 2

@@ -359,6 +359,50 @@ class TestElectrodeSharingThroughMetadata:
         assert len(nwbfile.icephys_sequential_recordings) == len(interfaces)
 
 
+class TestPlaceholderElectrode:
+    """The formats record no electrode identity, so an electrode the metadata does not state is the single placeholder
+    electrode, shared by every run, and a run that would put it on a second device raises."""
+
+    def test_runs_naming_no_electrode_share_the_placeholder(self):
+        interfaces = create_runs(num_runs=2)
+        converter = ConverterPipe(data_interfaces=interfaces)
+        metadata = converter.get_metadata()
+        del metadata["Icephys"]["IntracellularElectrodes"]
+        for series_entry in metadata["Icephys"]["PatchClampSeries"].values():
+            del series_entry["electrode_metadata_key"]
+
+        nwbfile = create_finalized_nwbfile(interfaces, metadata=metadata)
+
+        # Both runs name no electrode, so both are on the placeholder electrode.
+        expected_electrode_names = ["PlaceholderIntracellularElectrode"]
+        assert list(nwbfile.icephys_electrodes) == expected_electrode_names
+
+        # The placeholder electrode names no device either, so it is on the placeholder device.
+        expected_device_name = "PlaceholderIntracellularDevice"
+        assert nwbfile.icephys_electrodes["PlaceholderIntracellularElectrode"].device.name == expected_device_name
+
+    def test_placeholder_on_two_devices_raises(self):
+        interfaces = create_runs(num_runs=2)
+        converter = ConverterPipe(data_interfaces=interfaces)
+        metadata = converter.get_metadata()
+        # Each run states only its amplifier, as an interface does when the source names the amplifier, and the two
+        # amplifiers differ.
+        metadata["Devices"] = {"amplifier_a": {"name": "AmplifierA"}, "amplifier_b": {"name": "AmplifierB"}}
+        metadata["Icephys"]["IntracellularElectrodes"] = {
+            "amplifier_a": {"device_metadata_key": "amplifier_a"},
+            "amplifier_b": {"device_metadata_key": "amplifier_b"},
+        }
+        metadata["Icephys"]["PatchClampSeries"]["run_0"]["electrode_metadata_key"] = "amplifier_a"
+        metadata["Icephys"]["PatchClampSeries"]["run_1"]["electrode_metadata_key"] = "amplifier_b"
+
+        expected_message = (
+            "The intracellular electrode 'PlaceholderIntracellularElectrode' was written with the device 'AmplifierA', "
+            "and another series links it to the device 'AmplifierB'."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            converter.create_nwbfile(metadata=metadata)
+
+
 # TODO: move these into the generic icephys interface tests once they exist, so they run through
 # BaseIcephysInterface.add_to_nwbfile() instead of calling the writer directly.
 class TestMetadataEntryFields:
