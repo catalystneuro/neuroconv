@@ -228,6 +228,67 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
 
+class TestStrobedWordsFromWordStrobeCapture(EventsInterfaceTestMixin):
+    """With the port captured on a word strobe, the packets of each word become an event type.
+
+    A spec 3.0 file that Central recorded with the port in "16-bit on word strobe", where a packet holds the
+    levels of the 16 lines at the moment the strobe pin rose.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "digital_input_16_bit_on_word_strobe"
+        / "digital_input_16_bit_on_word_strobe.nev",
+        event_extraction_configuration={
+            "words": {
+                "source": "digital_inputs",
+                "separation": {"by_payload_fields": ["unparsed_data"], "select": [32767, 65279]},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("words_32767", "words_65279")
+    expected_event_sources = ("digital_inputs",)
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+
+        # Of the 190 digital input packets (identifier 0) of the file, three hold the word 32767, at 118054,
+        # 118101 and 118137 samples over the 30 kHz of the header, and three hold 65279, at 208199, 208250 and
+        # 208284. The insertion reason of every packet is 3, which reads strobe_pin_rose.
+        expected_colnames = ("timestamp", "unparsed_data", "insertion_reason")
+        expected_words_32767_timestamps = np.array([118054, 118101, 118137]) / 30_000
+        expected_words_32767_unparsed_data = [32767] * 3
+        expected_words_32767_insertion_reasons = ["strobe_pin_rose"] * 3
+        expected_words_65279_timestamps = np.array([208199, 208250, 208284]) / 30_000
+        expected_words_65279_unparsed_data = [65279] * 3
+        expected_words_65279_insertion_reasons = ["strobe_pin_rose"] * 3
+
+        words_32767 = nwbfile.events["Words32767"]
+        words_32767_colnames = words_32767.colnames
+        words_32767_timestamps = words_32767["timestamp"][:]
+        words_32767_unparsed_data = list(words_32767["unparsed_data"][:])
+        words_32767_insertion_reasons = list(words_32767["insertion_reason"][:])
+        assert words_32767_colnames == expected_colnames
+        assert np.allclose(words_32767_timestamps, expected_words_32767_timestamps)
+        assert words_32767_unparsed_data == expected_words_32767_unparsed_data
+        assert words_32767_insertion_reasons == expected_words_32767_insertion_reasons
+
+        words_65279 = nwbfile.events["Words65279"]
+        words_65279_colnames = words_65279.colnames
+        words_65279_timestamps = words_65279["timestamp"][:]
+        words_65279_unparsed_data = list(words_65279["unparsed_data"][:])
+        words_65279_insertion_reasons = list(words_65279["insertion_reason"][:])
+        assert words_65279_colnames == expected_colnames
+        assert np.allclose(words_65279_timestamps, expected_words_65279_timestamps)
+        assert words_65279_unparsed_data == expected_words_65279_unparsed_data
+        assert words_65279_insertion_reasons == expected_words_65279_insertion_reasons
+
+
 class TestBlackrockEventsInterfaceEdgeCases:
     """The files and configurations the interface refuses."""
 
