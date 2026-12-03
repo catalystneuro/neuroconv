@@ -29,9 +29,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     devices whose streams share a name take their folder names (``NI-DAQmx-103.PXIe-6341/TTL``). Events written
     by a plugin, such as Phase Detector or Network Events, are not read.
 
-    By default every source with events becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of a digital
-    input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its ``line`` counted
-    from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it. The time of an event is
+    By default every source with events becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of
+    a digital input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its
+    ``line_index`` counted from 0 and ``line_change``, and the recorded ``full_word`` when the recording supplies
+    it. The time of an event is
     its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
     gives the stream's signals. ``event_extraction_configuration`` chooses sources, keeps the edges of one line,
     pairs them into pulses, or splits them by payload.
@@ -194,12 +195,12 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     "column_name": "open_ephys_state",
                     "description": "The signed state stored in the recording: the line plus one, negative for a fall.",
                 }
-                columns["line"] = {
-                    "column_name": "line",
-                    "description": "The line that changed, counted from 0.",
+                columns["line_index"] = {
+                    "column_name": "line_index",
+                    "description": "The position of the line that changed, counted from 0.",
                 }
-                columns["onset"] = {
-                    "column_name": "onset",
+                columns["line_change"] = {
+                    "column_name": "line_change",
                     "description": "The direction of the recorded change.",
                     "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
                 }
@@ -305,8 +306,8 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
     payload = {
         "sample_number": sample_numbers,
         "open_ephys_state": states,
-        "line": np.abs(states) - 1,
-        "onset": np.where(states > 0, "rising", "falling"),
+        "line_index": np.abs(states) - 1,
+        "line_change": np.where(states > 0, "rising", "falling"),
     }
     if all(word is not None for word in full_words):
         payload["full_word"] = np.concatenate(full_words)

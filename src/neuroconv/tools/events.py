@@ -99,7 +99,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
             },
             "separation": {
                 "type": "object",
-                "required": ["by_payload_fields"],
+                "required": ["by_payload_fields", "select"],
                 "properties": {
                     "by_payload_fields": {
                         "type": "array",
@@ -108,7 +108,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                         "maxItems": 2,
                         "uniqueItems": True,
                     },
-                    "select": {"type": "array"},
+                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
                 },
                 "additionalProperties": False,
             },
@@ -443,8 +443,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
 
     An entry without ``separation`` is one event type identified by the entry name. An entry with it
-    becomes one event type per distinct value, or pair of values, of ``by_payload_fields``, in order of
-    first occurrence, or one per item of ``select`` in the order listed. The identifier is the entry
+    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
+    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
     Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
     ``None`` and written as ``missing`` in the identifier.
@@ -487,8 +487,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                     values.append(None if isinstance(value, float) and np.isnan(value) else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
-            selection = separation.get("select")
-            if selection is None:
+            selection = separation["select"]
+            if selection == "all":
                 requested = list(indices_by_values)
             elif len(fields) == 1:
                 requested = list(dict.fromkeys((value,) for value in selection))
@@ -565,8 +565,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     entry : dict
         The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
     edges : _EventsData
-        The line changes in time order, whose payload holds the ``line`` of each edge, counted from 0, and
-        its ``onset``, ``"rising"`` or ``"falling"``.
+        The line changes in time order, whose payload holds the ``line_index`` of each edge, counted from 0,
+        and its ``line_change``, ``"rising"`` or ``"falling"``.
 
     Returns
     -------
@@ -576,8 +576,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
         ``None`` without an ``end``. Otherwise the index of the edge that closes each occurrence, or ``-1``
         for an occurrence that stays open.
     """
-    lines = edges.payload["line"]
-    onsets = edges.payload["onset"]
+    lines = edges.payload["line_index"]
+    changes = edges.payload["line_change"]
     detection = entry["detection"]
     line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
@@ -587,12 +587,12 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     if end is None:
         if onset == "either":
             return line_indices, None
-        return line_indices[onsets[line_indices] == onset], None
+        return line_indices[changes[line_indices] == onset], None
 
     onset_indices, end_indices = [], []
     open_index = None
     for index in line_indices:
-        if onsets[index] == onset:
+        if changes[index] == onset:
             if open_index is not None:
                 onset_indices.append(open_index)
                 end_indices.append(-1)
