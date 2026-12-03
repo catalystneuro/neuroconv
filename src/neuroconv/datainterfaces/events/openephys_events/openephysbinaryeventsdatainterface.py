@@ -29,7 +29,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     devices whose streams share a name take their folder names (``NI-DAQmx-103.PXIe-6341/TTL``). Events written
     by a plugin, such as Phase Detector or Network Events, are not read.
 
-    By default every source becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of a digital
+    By default every source with events becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of a digital
     input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its ``line`` counted
     from 0 and ``onset``, and the recorded ``full_word`` when the recording supplies it. The time of an event is
     its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
@@ -106,8 +106,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
             see the streams. On a digital input stream, ``detection`` with ``lines`` and ``on_change`` keeps the
             edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
-            splits the edges by a payload field such as ``line``. If None (default), every stream is one table
-            with a row per recorded edge or message.
+            splits the edges by a payload field such as ``line``. If None (default), every stream with events is
+            one table with a row per recorded edge or message.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"open_ephys_events"`` is used.
@@ -133,9 +133,15 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         resolved_configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._default_event_names = {}
         if resolved_configuration is None:
-            # One event type per stream, with every recorded edge or message as an occurrence.
-            metadata_keys = {stream_name: _to_default_metadata_key(stream_name) for stream_name in self._streams}
-            event_names = {stream_name: _to_default_event_name(stream_name) for stream_name in self._streams}
+            # One event type per stream with events, with every recorded edge or message as an occurrence. A
+            # stream with no events gets no table, so the sample numbers of every stream are read here.
+            populated_streams = [
+                stream_name
+                for stream_name, stream_sources in self._streams.items()
+                if any(_read_sample_numbers(path=source["path"]).size for source in stream_sources)
+            ]
+            metadata_keys = {stream_name: _to_default_metadata_key(stream_name) for stream_name in populated_streams}
+            event_names = {stream_name: _to_default_event_name(stream_name) for stream_name in populated_streams}
             for label, default_names in (("metadata key", metadata_keys), ("table name", event_names)):
                 for default_name in default_names.values():
                     clashing = [source for source, name in default_names.items() if name == default_name]
@@ -145,10 +151,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                             "pass an `event_extraction_configuration` that names the event type of each source."
                         )
             resolved_configuration = {
-                metadata_keys[stream_name]: {"event_source": stream_name} for stream_name in self._streams
+                metadata_keys[stream_name]: {"event_source": stream_name} for stream_name in populated_streams
             }
             self._default_event_names = {
-                metadata_keys[stream_name]: event_names[stream_name] for stream_name in self._streams
+                metadata_keys[stream_name]: event_names[stream_name] for stream_name in populated_streams
             }
         self._event_extraction_configuration = resolved_configuration
 

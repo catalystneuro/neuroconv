@@ -436,6 +436,34 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         table_lengths = {name: len(table) for name, table in nwbfile.events.items()}
         assert table_lengths == expected_table_lengths
 
+    def test_default_skips_a_stream_with_no_events(self, tmp_path):
+        # The Message Center folder of this recording holds no messages, and the board's folder five edges.
+        folder_path = (
+            ECEPHY_DATA_PATH
+            / "openephysbinary"
+            / "v1.0.x_nidaq_usb_6341_16_channels_1_v_range"
+            / "2026-11-12_14-23-04"
+            / "Record Node 101"
+            / "experiment1"
+        )
+        interface = OpenEphysBinaryEventsInterface(folder_path=folder_path)
+        nwbfile_path = tmp_path / "default_skips_a_stream_with_no_events.nwb"
+        interface.run_conversion(nwbfile_path=nwbfile_path, metadata=interface.get_metadata())
+        nwbfile = read_nwb(nwbfile_path)
+
+        expected_table_lengths = {"USB6341TTL": 5}
+        table_lengths = {name: len(table) for name, table in nwbfile.events.items()}
+        assert table_lengths == expected_table_lengths
+
+    def test_default_writes_nothing_when_no_stream_has_events(self):
+        # Neither the board's folder nor the Message Center folder of this recording holds a record.
+        folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_spikes"
+        interface = OpenEphysBinaryEventsInterface(folder_path=folder_path)
+        assert interface.get_event_type_source_ids() == []
+
+        nwbfile = interface.create_nwbfile()
+        assert len(nwbfile.events) == 0
+
     def test_events_written_by_a_plugin_are_not_sources(self):
         # A Phase Detector filed 416 detections on the board's stream, beside the board's own events.
         folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v1.0.x_spikes_and_processor_ttl_events"

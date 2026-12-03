@@ -5,7 +5,8 @@ Convert the discrete events of an `Open Ephys <https://open-ephys.org/gui>`_ bin
 :py:class:`~neuroconv.datainterfaces.events.openephys_events.openephysbinaryeventsdatainterface.OpenEphysBinaryEventsInterface`.
 A Record Node writes one record every time a digital line changes state, into ``events/<stream>/TTL/``, and
 writes its text annotations into a ``MessageCenter`` folder. By default the events of every device and the
-Message Center become one ``pynwb.event.EventsTable`` each in ``nwbfile.events``, and a digital input has one
+Message Center become one ``pynwb.event.EventsTable`` each in ``nwbfile.events``, except a source with no
+events, and a digital input has one
 row per recorded edge. Each row keeps its ``sample_number``, the signed ``open_ephys_state``, its ``line``
 counted from 0 and ``onset``, and the recorded ``full_word`` when available. The time of an event is its sample
 number over the sampling rate of its stream.
