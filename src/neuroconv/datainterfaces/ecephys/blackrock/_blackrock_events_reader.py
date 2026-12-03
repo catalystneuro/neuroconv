@@ -54,7 +54,8 @@ class _NEVEvents:
     application: str
     comment: str
     digital_events: np.ndarray
-    """Structured: `timestamp`, `insertion_reason` and `value`, the 16-bit word of the digital input port."""
+    """Structured: `timestamp`, `insertion_reason` (the flags of the packet as a word, such as
+    `data_lines_changed`) and `value`, the 16-bit word of the digital input port."""
 
 
 def _read_time_origin(header: np.void) -> datetime | None:
@@ -112,11 +113,26 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         + ([("unused", f"V{remainder}")] if remainder > 0 else [])
     )
     digital_packets = np.asarray(packets[(packet_ids == _DIGITAL_PACKET_ID) & ~is_continuation]).view(digital_dtype)
-    digital_events = np.zeros(
-        len(digital_packets), dtype=[("timestamp", "<u8"), ("insertion_reason", "u1"), ("value", "<u2")]
+    # The insertion reason is a byte of flags (LB-0110, table 4-7), read here into a word for what it says. Bit 0
+    # is a change on the data lines, bit 1 the strobe, bit 7 the serial input, and bits 2 to 6 are reserved. A
+    # packet with a reserved bit, or with no bit at all, keeps its number.
+    reason_numbers = np.asarray(digital_packets["insertion_reason"])
+    insertion_reasons = np.select(
+        [
+            ((reason_numbers & 0b01111100) != 0) | (reason_numbers == 0),
+            (reason_numbers & 0b10000000) != 0,
+            (reason_numbers & 0b00000010) != 0,
+        ],
+        [np.char.add("reserved_", reason_numbers.astype(str)), "serial_byte_received", "strobe_pin_rose"],
+        default="data_lines_changed",
     )
-    for name in digital_events.dtype.names:
-        digital_events[name] = digital_packets[name]
+    digital_events = np.zeros(
+        len(digital_packets),
+        dtype=[("timestamp", "<u8"), ("insertion_reason", insertion_reasons.dtype), ("value", "<u2")],
+    )
+    digital_events["timestamp"] = digital_packets["timestamp"]
+    digital_events["insertion_reason"] = insertion_reasons
+    digital_events["value"] = digital_packets["value"]
 
     return _NEVEvents(
         file_path=file_path,

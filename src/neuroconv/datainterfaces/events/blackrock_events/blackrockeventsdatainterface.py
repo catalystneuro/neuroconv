@@ -1,5 +1,6 @@
 """Interface for the digital input events of a Blackrock event file (``.nev``)."""
 
+import warnings
 from typing import Literal
 
 import numpy as np
@@ -21,11 +22,21 @@ from ....utils import DeepDict
 _COLUMN_DESCRIPTIONS = {
     "unparsed_data": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
     "insertion_reason": (
-        "Why the packet was written, as the bit flags of the Blackrock file specification. Bit 0 is a change "
-        "on the digital input port; the other bits changed meaning between spec 2.x and spec 3.0."
+        "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
     ),
     "event_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
 }
+
+# The words the reader gives for the insertion reason of a packet, each with its meaning. A value the file
+# specification marks as reserved reads ``reserved_<number>`` and takes the meaning below them.
+_INSERTION_REASON_MEANINGS = {
+    "data_lines_changed": "One or more data lines of the digital input changed.",
+    "strobe_pin_rose": "The strobe pin of the digital input rose and the data lines were read at that moment.",
+    "serial_byte_received": "A byte arrived at the serial input.",
+}
+_RESERVED_INSERTION_REASON_MEANING = (
+    "The file specification marks this value as reserved. What produced the packet is not known."
+)
 
 # The capture modes of the digital input port, worded as Central's Function list words them.
 _CaptureMode = Literal[
@@ -104,6 +115,18 @@ class BlackrockEventsInterface(BaseEventsInterface):
         self._events = read_event_file(file_path)
         if len(self._events.digital_events) == 0:
             raise ValueError(f"'{self._events.file_path.name}' holds no digital input packets.")
+        insertion_reasons = self._events.digital_events["insertion_reason"]
+        is_reserved = np.char.startswith(insertion_reasons, "reserved_")
+        if is_reserved.any():
+            warnings.warn(
+                f"'{self._events.file_path.name}' has {int(is_reserved.sum())} digital input packets with an "
+                "insertion reason that the Blackrock file specification marks as reserved. They are kept in the "
+                "source 'digital_input' with 'insertion_reason' set to "
+                f"{', '.join(sorted(set(insertion_reasons[is_reserved].tolist())))}, and what their 'unparsed_data' "
+                "holds is not known. If you know what produced these packets, or can share the file, please open "
+                "an issue at https://github.com/catalystneuro/neuroconv/issues",
+                stacklevel=2,
+            )
         available_sources = {"digital_input": {"supported_operations": ["detection", "separation"]}}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in (configuration or {}).items():
@@ -161,6 +184,17 @@ class BlackrockEventsInterface(BaseEventsInterface):
                         "description": _COLUMN_DESCRIPTIONS[field_source_id],
                     }
                     for field_source_id in events.payload
+                }
+            if "insertion_reason" in events.payload:
+                # The two reasons of the digital input are always declared, and any other when the file holds it.
+                reasons = ["data_lines_changed", "strobe_pin_rose"]
+                reasons += sorted(set(self._events.digital_events["insertion_reason"].tolist()) - set(reasons))
+                entry["columns"]["insertion_reason"]["column_categories"] = {
+                    "labels": {reason: reason for reason in reasons},
+                    "meanings": {
+                        reason: _INSERTION_REASON_MEANINGS.get(reason, _RESERVED_INSERTION_REASON_MEANING)
+                        for reason in reasons
+                    },
                 }
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = entry
         return metadata

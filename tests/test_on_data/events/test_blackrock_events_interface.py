@@ -42,9 +42,17 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
             "insertion_reason": {
                 "column_name": "insertion_reason",
                 "description": (
-                    "Why the packet was written, as the bit flags of the Blackrock file specification. Bit 0 is a "
-                    "change on the digital input port; the other bits changed meaning between spec 2.x and spec 3.0."
+                    "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
                 ),
+                "column_categories": {
+                    "labels": {"data_lines_changed": "data_lines_changed", "strobe_pin_rose": "strobe_pin_rose"},
+                    "meanings": {
+                        "data_lines_changed": "One or more data lines of the digital input changed.",
+                        "strobe_pin_rose": (
+                            "The strobe pin of the digital input rose and the data lines were read at that moment."
+                        ),
+                    },
+                },
             },
         }
         expected_metadata = {
@@ -63,11 +71,11 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         expected_colnames = ("timestamp", "unparsed_data", "insertion_reason")
         # The six digital input packets (identifier 0) of the file. Each timestamp is the packet's timestamp in
         # samples over the 30 kHz that the file header gives. The value is the 16-bit word of the port, and the
-        # insertion reason is the first byte of the packet body, 1 each time.
+        # insertion reason is the first byte of the packet body, 1 each time, which reads data_lines_changed.
         expected_timestamps = np.array([4000, 13155, 22297, 31439, 40585, 49741]) / 30_000
         expected_unparsed_data = [59136, 35328, 48896, 33280, 48896, 55808]
         expected_unparsed_data_dtype = np.uint16
-        expected_insertion_reasons = [1, 1, 1, 1, 1, 1]
+        expected_insertion_reasons = ["data_lines_changed"] * 6
 
         packets = nwbfile.events["DigitalInput"]
         colnames = packets.colnames
@@ -137,11 +145,11 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         # 67524 and 73280 samples over the 30 kHz of the header, with the words 65280, 65296, 65280, 65344,
         # 65349, 65344, 65350 and 65382. The first packet has no earlier state to change from, so each of the
         # other seven is a change of the code. The code is the word without lines 8 to 15, the word minus 65280.
-        # The insertion reason of every packet is 1.
+        # The insertion reason of every packet is 1, which reads data_lines_changed.
         expected_task_codes_colnames = ("timestamp", "event_code", "insertion_reason")
         expected_task_codes_timestamps = np.array([4155, 4814, 16264, 28306, 37442, 67524, 73280]) / 30_000
         expected_task_codes_event_codes = [16, 0, 64, 69, 64, 70, 102]
-        expected_task_codes_insertion_reasons = [1, 1, 1, 1, 1, 1, 1]
+        expected_task_codes_insertion_reasons = ["data_lines_changed"] * 7
 
         task_codes = nwbfile.events["TaskCodes"]
         task_codes_colnames = task_codes.colnames
@@ -159,7 +167,7 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         expected_trial_start_timestamps = [4155 / 30_000]
         expected_trial_start_durations = [(4814 - 4155) / 30_000]
         expected_trial_start_event_codes = [16]
-        expected_trial_start_insertion_reasons = [1]
+        expected_trial_start_insertion_reasons = ["data_lines_changed"]
 
         trial_start = nwbfile.events["TrialStart"]
         trial_start_colnames = trial_start.colnames
@@ -215,10 +223,10 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
 
         # Each packet holding line 8 is one rise of it. Of the 95 digital input packets (identifier 0) of the
         # file, three have bit 8 of the word set, at 208224, 208281 and 209071 samples over the 30 kHz of the
-        # header. The insertion reason of each is 1.
+        # header. The insertion reason of each is 1, which reads data_lines_changed.
         expected_colnames = ("timestamp", "insertion_reason")
         expected_timestamps = np.array([208224, 208281, 209071]) / 30_000
-        expected_insertion_reasons = [1, 1, 1]
+        expected_insertion_reasons = ["data_lines_changed"] * 3
 
         line_8 = nwbfile.events["Line8"]
         colnames = line_8.colnames
