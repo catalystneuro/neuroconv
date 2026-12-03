@@ -110,11 +110,9 @@ into ``nwbfile.events``, one table per event type.
 
 SpikeGLX does not save each digital line as its own channel. It packs up to sixteen of them into one
 integer *word* per sample, so ``~snsChanMap`` lists a single ``XD0`` entry and a line is addressed as
-word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. That is what
-``detection_configuration`` spells out: it maps a signal to a list of detection specs, one per event
-type you want derived from it. The grammar itself, the two stages every spec states and the readings
-each one admits, is in :ref:`extract_events_from_signals`. This page covers what it looks like on a
-NIDQ board.
+word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
+``event_extraction_configuration`` the word ``XD0`` is the ``source`` and a line is its bit position in
+``lines``, counted from 0. Each entry is one event type, keyed by its name.
 
 .. code-block:: python
 
@@ -123,23 +121,19 @@ NIDQ board.
     >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/DigitalChannelTest_g0"
     >>>
     >>> # Two lines carved out of the same word, each read the way its signal calls for.
-    >>> detection_configuration = {
-    ...     "XD0": [
-    ...         {
-    ...             "signal_conditioning": {"bits": [0]},
-    ...             "detection": "high_period",
-    ...             "event_name": "camera_exposure",
-    ...         },
-    ...         {
-    ...             "signal_conditioning": {"bits": [1]},
-    ...             "detection": "rising",
-    ...             "event_name": "trial_start",
-    ...         },
-    ...     ],
+    >>> event_extraction_configuration = {
+    ...     "camera_exposure": {
+    ...         "source": "XD0",
+    ...         "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+    ...     },
+    ...     "trial_start": {
+    ...         "source": "XD0",
+    ...         "detection": {"lines": [1], "on_change": {"onset": "rising"}},
+    ...     },
     ... }
     >>> interface = SpikeGLXNIDQInterface(
     ...     folder_path=folder_path,
-    ...     detection_configuration=detection_configuration,
+    ...     event_extraction_configuration=event_extraction_configuration,
     ... )
     >>>
     >>> metadata = interface.get_metadata()
@@ -156,11 +150,11 @@ trial-start pulse only marks an instant. (In this particular fixture only line 0
 ``TrialStart`` comes out with zero rows.)
 
 To customize how these events are named, described and grouped into tables once they are derived, see
-:ref:`annotate_events_metadata`. ``detection_configuration`` decides *which* events exist; the events
+:ref:`annotate_events_metadata`. ``event_extraction_configuration`` decides *which* events exist; the events
 metadata decides how they are presented.
 
-If ``detection_configuration`` is ``None`` (the default), every line the file's ``niXDChans1`` header
-field declares is read as a ``high_period``. That reading is lossless, since every transition is
+If ``event_extraction_configuration`` is ``None`` (the default), every line the file's ``niXDChans1``
+header field declares is read from each rising change to the next falling change. That reading is lossless, since every transition is
 preserved. A declared line that never toggles still gets its table, written with zero rows: the line
 existed in the recording and nothing fired on it, and knowing which is which would require reading
 the samples, which building metadata deliberately does not do. Pass an explicit configuration naming
@@ -168,15 +162,17 @@ only the lines you care about to avoid the empty tables, or ``{}`` to write no e
 still writing the analog channels.
 
 The analog channels can be read as events too, since a TTL wired into an analog input is a common way
-to get more lines out of a board. An analog signal is cut into a discrete one with ``binarize``
-instead of ``bits``:
+to get more lines out of a board. Each analog channel is a source of its own, cut into a line with
+``signal_conditioning``:
 
 .. code-block:: python
 
-    >>> detection_configuration = {
-    ...     "XA3": [
-    ...         {"signal_conditioning": {"binarize": 550.0}, "detection": "rising"},
-    ...     ],
+    >>> event_extraction_configuration = {
+    ...     "lever_press": {
+    ...         "source": "XA3",
+    ...         "signal_conditioning": {"binarize": 550.0},
+    ...         "detection": {"on_change": {"onset": "rising"}},
+    ...     },
     ... }
 
 Cut points are expressed in the signal's **stored values**, not in volts. The companion ``TimeSeries``
@@ -194,7 +190,7 @@ arguments take the board's names).
     ``EventsTable`` in ``nwbfile.events`` rather than an ``ndx-events`` ``LabeledEvents`` in
     ``acquisition``, the state is carried by an ``event_type`` column rather than by an index into a
     ``labels`` list, and the timestamps sit on the recording's own clock. Use
-    ``detection_configuration`` instead.
+    ``event_extraction_configuration`` instead.
 
 Customizing analog channel metadata
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
