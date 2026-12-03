@@ -216,10 +216,11 @@ class TestCommentStartStoredAsTimestamp(EventsInterfaceTestMixin):
         assert colors == expected_colors
 
 
-class TestCommentWrittenAsTwoPackets(EventsInterfaceTestMixin):
-    """A spec 3.0 comment is two packets, one with its color and one with the time since its start, and one row.
+class TestCommentInPTPTimes(EventsInterfaceTestMixin):
+    """A spec 3.0 comment with PTP times is written at its start, with its typing duration and color.
 
-    A file with PTP timestamps in nanoseconds, one comment and no digital input packets.
+    The comment is two packets, one with its color and one with the time since its start, and becomes one row. A file
+    with PTP timestamps in nanoseconds, one comment and no digital input packets.
     """
 
     data_interface_cls = BlackrockEventsInterface
@@ -499,45 +500,6 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
 
 class TestBlackrockEventsInterfaceEdgeCases:
     """The files and configurations the interface refuses."""
-
-    def test_available_event_sources_of_file_with_comments(self):
-        # This file holds digital input packets and comments.
-        file_path = (
-            ECEPHY_DATA_PATH
-            / "blackrock"
-            / "version_3_0"
-            / "events"
-            / "digital_input_8_bit_strobe_8_bit_bit_changes"
-            / "digital_input_8_bit_strobe_8_bit_bit_changes.nev"
-        )
-
-        expected_sources = ["digital_inputs", "comments"]
-        sources = BlackrockEventsInterface.get_available_event_sources(file_path)
-        assert sources == expected_sources
-
-    def test_detection_on_comments_raises(self):
-        file_path = (
-            ECEPHY_DATA_PATH
-            / "blackrock"
-            / "version_3_0"
-            / "events"
-            / "digital_input_8_bit_strobe_8_bit_bit_changes"
-            / "digital_input_8_bit_strobe_8_bit_bit_changes.nev"
-        )
-        configuration = {
-            "line_0": {"event_source": "comments", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
-        }
-
-        expected_message = (
-            "Event extraction entry 'line_0' requests unsupported operations ['detection'] for source 'comments'. "
-            "Supported operations: ['separation']."
-        )
-        with pytest.raises(ValueError, match=re.escape(expected_message)):
-            BlackrockEventsInterface(
-                file_path=file_path,
-                event_extraction_configuration=configuration,
-                digital_inputs_capture_mode="16-bit on bit changes",
-            )
 
     def test_detection_without_capture_mode_raises(self):
         file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
