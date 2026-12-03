@@ -123,7 +123,7 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
             (reason_numbers & 0b10000000) != 0,
             (reason_numbers & 0b00000010) != 0,
         ],
-        [np.char.add("reserved_", reason_numbers.astype(str)), "serial_byte_received", "strobe_pin_rose"],
+        [np.char.add("reserved_", reason_numbers.astype(str)), "serial_data_received", "strobe_pin_rose"],
         default="data_lines_changed",
     )
     digital_events = np.zeros(

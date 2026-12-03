@@ -32,7 +32,7 @@ _COLUMN_DESCRIPTIONS = {
 _INSERTION_REASON_MEANINGS = {
     "data_lines_changed": "One or more data lines of the digital input changed.",
     "strobe_pin_rose": "The strobe pin of the digital input rose and the data lines were read at that moment.",
-    "serial_byte_received": "A byte arrived at the serial input.",
+    "serial_data_received": "Data arrived at the serial input.",
 }
 _RESERVED_INSERTION_REASON_MEANING = (
     "The file specification marks this value as reserved. What produced the packet is not known."
