@@ -103,7 +103,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             ``OpenEphysBinaryEventsInterface.get_available_experiments(folder_path=...)`` to list them.
         event_extraction_configuration : dict, optional
             The event types to write, keyed by output name, each reading the event stream named by its
-            ``source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
+            ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
             see the streams. On a digital input stream, ``detection`` with ``lines`` and ``on_change`` keeps the
             edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
             splits the edges by a payload field such as ``line``. If None (default), every stream is one table
@@ -145,7 +145,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                             "pass an `event_extraction_configuration` that names the event type of each source."
                         )
             resolved_configuration = {
-                metadata_keys[stream_name]: {"source": stream_name} for stream_name in self._streams
+                metadata_keys[stream_name]: {"event_source": stream_name} for stream_name in self._streams
             }
             self._default_event_names = {
                 metadata_keys[stream_name]: event_names[stream_name] for stream_name in self._streams
@@ -235,7 +235,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         records_by_stream = {}
         events_by_entry = {}
         for entry_name, entry in self._event_extraction_configuration.items():
-            stream_name = entry["source"]
+            stream_name = entry["event_source"]
             if stream_name not in records_by_stream:
                 records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
             timestamps, payload = records_by_stream[stream_name]

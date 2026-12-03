@@ -26,8 +26,8 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
     "additionalProperties": {
         "type": "object",
         "properties": {
-            "source": {"type": "string", "minLength": 1},
-            "format_options": {"type": "object"},
+            "event_source": {"type": "string", "minLength": 1},
+            "event_source_options": {"type": "object"},
             "signal_conditioning": {
                 "type": "object",
                 "required": ["binarize"],
@@ -416,7 +416,7 @@ def _translate_detection_configuration(detection_configuration: dict, line_addre
         detection = {"lines": [line], "on_change": on_change}
         if "event_time_convention" in spec:
             detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-        event_extraction_configuration[event_type_source_id] = {"source": source, "detection": detection}
+        event_extraction_configuration[event_type_source_id] = {"event_source": source, "detection": detection}
     return event_extraction_configuration
 
 

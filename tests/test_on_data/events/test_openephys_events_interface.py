@@ -22,9 +22,9 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
         event_extraction_configuration={
-            "ni_daq": {"source": "PXIe-6341/TTL"},
+            "ni_daq": {"event_source": "PXIe-6341/TTL"},
             "pulses": {
-                "source": "PXIe-6341/TTL",
+                "event_source": "PXIe-6341/TTL",
                 "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
@@ -131,9 +131,9 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         / "Record Node 101"
         / "experiment6",
         event_extraction_configuration={
-            "ni_daq": {"source": "PXIe-6341/TTL"},
+            "ni_daq": {"event_source": "PXIe-6341/TTL"},
             "pulses": {
-                "source": "PXIe-6341/TTL",
+                "event_source": "PXIe-6341/TTL",
                 "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
@@ -184,7 +184,7 @@ class TestMessages(EventsInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
-        event_extraction_configuration={"messages": {"source": "MessageCenter"}},
+        event_extraction_configuration={"messages": {"event_source": "MessageCenter"}},
     )
     expected_temporal_alignment_keys = ("messages",)
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
@@ -237,7 +237,7 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryEventsInterface
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking",
-        event_extraction_configuration={"rhythm_fpga": {"source": "Rhythm_FPGA-100.0/TTL_1"}},
+        event_extraction_configuration={"rhythm_fpga": {"event_source": "Rhythm_FPGA-100.0/TTL_1"}},
     )
     expected_temporal_alignment_keys = ("rhythm_fpga",)
     # The recording also holds `Sync_Port-129.0/TTL_1`, written by a plugin and so not a source.
@@ -299,7 +299,7 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         / "2024-08-07_11-33-59"
         / "Record Node 101"
         / "experiment1",
-        event_extraction_configuration={"probe_b": {"source": "ProbeB-AP/TTL"}},
+        event_extraction_configuration={"probe_b": {"event_source": "ProbeB-AP/TTL"}},
     )
     expected_temporal_alignment_keys = ("probe_b",)
     expected_event_sources = (

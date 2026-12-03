@@ -23,7 +23,7 @@ class _Separation(TypedDict):
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    source: NotRequired[StrictStr]
+    event_source: NotRequired[StrictStr]
     separation: NotRequired[_Separation]
 
 
@@ -60,7 +60,7 @@ def _select_plexon_events(
     events = {}
     entry_names = {}
     for entry_name, entry in resolved_configuration.items():
-        native_events = read_source(entry["source"])
+        native_events = read_source(entry["event_source"])
         separation = entry.get("separation")
         if separation is None:
             groups = {entry_name: slice(None)}

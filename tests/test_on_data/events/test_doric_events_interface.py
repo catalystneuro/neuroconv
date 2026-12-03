@@ -79,7 +79,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface = DoricEventsInterface(
             file_path=self.FILE_PATH,
             event_extraction_configuration={
-                "Camera1": {"source": "Camera1", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+                "Camera1": {"event_source": "Camera1", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
             },
         )
         nwbfile = mock_NWBFile()
@@ -232,7 +232,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
             file_path=self.FILE_PATH,
             event_extraction_configuration={
                 "CAM1": {
-                    "source": "CAM1",
+                    "event_source": "CAM1",
                     "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
@@ -298,7 +298,9 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
 
     def test_unrecorded_line_raises(self):
         """``DI--O-1`` is line 0 of ``DigitalIO``, and the file records no other numbered line."""
-        configuration = {"ttl": {"source": "DigitalIO", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}}
+        configuration = {
+            "ttl": {"event_source": "DigitalIO", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+        }
         expected_error = (
             "Event extraction entry 'ttl' reads line 1 of 'DigitalIO', which the file did not record. "
             "Recorded lines: [0]."

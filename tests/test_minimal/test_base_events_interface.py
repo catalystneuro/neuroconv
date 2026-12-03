@@ -561,7 +561,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 class TestEventSourceResolution:
     def test_missing_event_source(self):
         missing_source = "missing_test_source"
-        event_extraction_configuration = {"requested": {"source": missing_source}}
+        event_extraction_configuration = {"requested": {"event_source": missing_source}}
         expected_error = (
             f"Event extraction entry 'requested' requests missing source '{missing_source}'. "
             "Available sources: ['events_0', 'events_1', 'silent', 'digital_port', 'analog', 'line_changes']. "
@@ -576,8 +576,8 @@ class TestEventSourceResolution:
         default_interface = MockEventsInterface(num_event_types=num_event_types)
         expected_timestamps = default_interface.get_event_times(source_name)
         event_extraction_configuration = {
-            "first_read": {"source": source_name},
-            "second_read": {"source": source_name},
+            "first_read": {"event_source": source_name},
+            "second_read": {"event_source": source_name},
         }
         interface = MockEventsInterface(
             num_event_types=num_event_types,
@@ -590,7 +590,7 @@ class TestEventSourceResolution:
 
     def test_requested_silent_source_writes_empty_table_with_native_payload_dtype(self):
         requested_event_type = "silent_read"
-        event_extraction_configuration = {requested_event_type: {"source": "silent"}}
+        event_extraction_configuration = {requested_event_type: {"event_source": "silent"}}
         interface = MockEventsInterface(
             event_payload="multi value",
             event_extraction_configuration=event_extraction_configuration,
@@ -606,7 +606,7 @@ class TestEventSourceResolution:
     def test_omitted_source_with_multiple_discovered_sources(self):
         configuration = {"requested": {}}
         expected_error = (
-            "Event extraction entry 'requested' must specify 'source' because this recording has "
+            "Event extraction entry 'requested' must specify 'event_source' because this recording has "
             "multiple event sources. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
@@ -637,7 +637,7 @@ class TestEventSourceResolution:
             MockInterfaceWithoutEventSources()
 
     def test_extraction_configuration_rejects_unsupported_operation(self):
-        configuration = {"requested": {"source": "events", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"requested": {"event_source": "events", "detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'requested' requests unsupported operations ['detection'] for source 'events'. "
             "Supported operations: ['separation']."
@@ -657,7 +657,7 @@ class TestEventDetection:
 
     def test_lines_selects_one_bit_of_a_digital_port(self):
         configuration = {
-            "camera": {"source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -669,7 +669,7 @@ class TestEventDetection:
     def test_onset_and_end_give_an_event_with_duration(self):
         configuration = {
             "camera": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
@@ -683,7 +683,7 @@ class TestEventDetection:
     def test_analog_signal_is_cut_into_a_line(self):
         configuration = {
             "photodiode": {
-                "source": "analog",
+                "event_source": "analog",
                 "signal_conditioning": {"binarize": 2.5},
                 "detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
@@ -706,7 +706,7 @@ class TestEventDetection:
     def test_timestamp_estimate_picks_the_time_of_each_change(self, timestamp_estimate, expected_timestamps):
         configuration = {
             "camera": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {
                     "lines": [0],
                     "on_change": {"onset": "rising"},
@@ -723,7 +723,7 @@ class TestEventDetection:
     def test_end_equal_to_the_onset_raises(self):
         configuration = {
             "camera": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "rising"}},
             }
         }
@@ -735,7 +735,7 @@ class TestEventDetection:
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_a_digital_source_without_lines_raises(self):
-        configuration = {"camera": {"source": "digital_port", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"camera": {"event_source": "digital_port", "detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'camera' detects events on 'digital_port' without naming the line to read. "
             "Set 'lines' in 'detection', for example 'lines': [0]."
@@ -744,7 +744,7 @@ class TestEventDetection:
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_an_analog_source_without_signal_conditioning_raises(self):
-        configuration = {"photodiode": {"source": "analog", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"photodiode": {"event_source": "analog", "detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'photodiode' detects events on 'analog' without 'signal_conditioning'. "
             "Set it to say where the signal is cut into high and low, for example "
@@ -769,7 +769,7 @@ class TestEventDetection:
         At 0.3 s both lines change on the same sample, which is one event. With lines [1, 0] line 1 is
         bit 0, so the codes are 2, 1, 3, 1, 0, 2, 0.
         """
-        configuration = {"codes": {"source": "digital_port", "detection": {"lines": lines, "on_code_change": {}}}}
+        configuration = {"codes": {"event_source": "digital_port", "detection": {"lines": lines, "on_code_change": {}}}}
         interface = MockEventsInterface(event_extraction_configuration=configuration)
         nwbfile_path = tmp_path / "codes.nwb"
         interface.run_conversion(nwbfile_path=nwbfile_path)
@@ -793,7 +793,7 @@ class TestEventDetection:
         """
         configuration = {
             "codes": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0, 1], "on_code_change": {}},
                 "separation": {"by_payload_fields": ["event_code"], "select": [1, 3]},
             }
@@ -827,7 +827,7 @@ class TestEventDetection:
         """
         configuration = {
             "codes": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
             }
         }
@@ -853,7 +853,7 @@ class TestEventDetection:
         """
         configuration = {
             "codes": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "falling"}},
             }
         }
@@ -881,7 +881,7 @@ class TestEventDetection:
         """
         configuration = {
             "trials": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[0, 2], [1, 2]], "onset": "entering", "end": "leaving"},
@@ -916,7 +916,7 @@ class TestEventDetection:
         """
         configuration = {
             "trials": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[1], [1, 2]], "onset": "entering", "end": "leaving"},
@@ -949,7 +949,7 @@ class TestEventDetection:
         """
         configuration = {
             "exits": {
-                "source": "digital_port",
+                "event_source": "digital_port",
                 "detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
             }
         }
@@ -975,7 +975,7 @@ class TestEventDetection:
         """
         configuration = {
             "pulses": {
-                "source": "line_changes",
+                "event_source": "line_changes",
                 "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
@@ -997,7 +997,7 @@ class TestEventDetection:
         events         *              *
         """
         configuration = {
-            "rises": {"source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "rises": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -1017,7 +1017,7 @@ class TestEventSeparation:
             num_events=num_events, event_payload="multi value", event_extent="event with duration"
         )
         recorded = unseparated._get_events_data_dict()["events"]
-        configuration = {"choices": {"source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
         interface = MockEventsInterface(
             num_events=num_events,
             event_payload="multi value",
@@ -1038,7 +1038,7 @@ class TestEventSeparation:
                 np.testing.assert_array_equal(events.payload[field], values[rows])
 
     def test_text_field_gives_text_identifiers(self):
-        configuration = {"choices": {"source": "events", "separation": {"by_payload_fields": ["side"]}}}
+        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"]}}}
         interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
 
         expected_times = {"choices_left": [0.1, 0.2], "choices_right": [0.3, 0.4]}
@@ -1047,7 +1047,9 @@ class TestEventSeparation:
             np.testing.assert_allclose(interface.get_event_times(identifier), times)
 
     def test_two_fields_give_one_event_type_per_recorded_pair(self):
-        configuration = {"choices": {"source": "events", "separation": {"by_payload_fields": ["outcome", "side"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome", "side"]}}
+        }
         interface = MockEventsInterface(
             num_events=8, event_payload="multi value", event_extraction_configuration=configuration
         )
@@ -1066,7 +1068,7 @@ class TestEventSeparation:
         selected_outcomes = [1, 2]
         configuration = {
             "choices": {
-                "source": "events",
+                "event_source": "events",
                 "separation": {"by_payload_fields": ["outcome"], "select": selected_outcomes},
             }
         }
@@ -1086,7 +1088,7 @@ class TestEventSeparation:
         selected_pair = {"outcome": 1, "side": "right"}
         configuration = {
             "choices": {
-                "source": "events",
+                "event_source": "events",
                 "separation": {"by_payload_fields": ["outcome", "side"], "select": [selected_pair]},
             }
         }
@@ -1099,7 +1101,7 @@ class TestEventSeparation:
 
     def test_missing_value_gets_an_event_type_of_its_own(self):
         # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
-        configuration = {"choices": {"source": "events", "separation": {"by_payload_fields": ["amplitude"]}}}
+        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"]}}}
         interface = MockEventsInterface(
             num_events=6, event_payload="multi value", event_extraction_configuration=configuration
         )
@@ -1114,7 +1116,7 @@ class TestEventSeparation:
         selected_pair = {"outcome": 0, "amplitude": None}
         configuration = {
             "choices": {
-                "source": "events",
+                "event_source": "events",
                 "separation": {"by_payload_fields": ["outcome", "amplitude"], "select": [selected_pair]},
             }
         }
@@ -1130,7 +1132,10 @@ class TestEventSeparation:
     def test_text_missing_and_missing_values_in_one_entry_raise(self):
         # Here the text "missing" is requested; a field that records it next to missing values raises the same way.
         configuration = {
-            "choices": {"source": "events", "separation": {"by_payload_fields": ["side"], "select": ["missing", None]}}
+            "choices": {
+                "event_source": "events",
+                "separation": {"by_payload_fields": ["side"], "select": ["missing", None]},
+            }
         }
         expected_message = (
             "Event extraction entry 'choices' separates by 'side', where some occurrences have the text 'missing' "
@@ -1145,8 +1150,8 @@ class TestEventSeparation:
 
     def test_entry_named_like_a_separated_type_raises(self):
         configuration = {
-            "choices_1": {"source": "events"},
-            "choices": {"source": "events", "separation": {"by_payload_fields": ["outcome"]}},
+            "choices_1": {"event_source": "events"},
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}},
         }
         expected_error = (
             "Two event types get the identifier 'choices_1': entry 'choices_1' and entry 'choices' with "

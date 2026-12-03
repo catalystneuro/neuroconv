@@ -52,9 +52,9 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to the DoricStudio CSV export.
         event_extraction_configuration : dict, optional
-            Entries keyed by the event type identifier. Each entry names a source in ``source``, picks one of
+            Entries keyed by the event type identifier. Each entry names a source in ``event_source``, picks one of
             its lines in ``detection={"lines": [line], ...}`` and says which changes are events with
-            ``on_change``, for example ``{"ttl": {"source": "DigitalIO", "detection": {"lines": [0],
+            ``on_change``, for example ``{"ttl": {"event_source": "DigitalIO", "detection": {"lines": [0],
             "on_change": {"onset": "rising"}}}}``. A numbered line is counted from 0 on ``DigitalIO``, so
             ``DI/O-1`` is line 0. ``get_available_event_sources`` lists the sources in a file.
 
@@ -96,7 +96,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         if event_extraction_configuration is None:
             event_extraction_configuration = {
                 column_name: {
-                    "source": source,
+                    "event_source": source,
                     "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
                 }
                 for column_name, (source, line) in line_addresses.items()
@@ -105,7 +105,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         available_sources = {source: {"supported_operations": ["detection"]} for source in self._source_lines}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
-            source = entry["source"]
+            source = entry["event_source"]
             line = entry["detection"]["lines"][0]
             if line not in self._source_lines[source]:
                 raise ValueError(
@@ -215,7 +215,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             line = entry["detection"]["lines"][0]
-            column = self._source_lines[entry["source"]][line]
+            column = self._source_lines[entry["event_source"]][line]
             # Each column holds one 0/1 line. Placing it back at its position on the source lets the entry
             # address the line as it would in a word.
             word = dataframe[column].to_numpy().astype("uint64") << line

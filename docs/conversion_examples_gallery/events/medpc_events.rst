@@ -28,7 +28,7 @@ times of another. Nothing is packed into the values.
 
 Use :py:class:`~neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface.MedPCArrayEventsInterface`.
 Nothing in the file marks a variable as events, so ``event_extraction_configuration`` has one entry per event
-type, naming the variable that holds it as the ``source``.
+type, naming the variable that holds it as the ``event_source``.
 
 .. code-block:: python
 
@@ -42,12 +42,12 @@ type, naming the variable that holds it as the ``source``.
     ...     file_path=file_path,
     ...     session_header={"Start Date": "04/09/19", "Start Time": "10:34:30"},
     ...     event_extraction_configuration={
-    ...         "left_nose_poke": {"source": "A"},
-    ...         "left_reward": {"source": "B"},
-    ...         "right_nose_poke": {"source": "C"},
-    ...         "right_reward": {"source": "D"},
+    ...         "left_nose_poke": {"event_source": "A"},
+    ...         "left_reward": {"event_source": "B"},
+    ...         "right_nose_poke": {"event_source": "C"},
+    ...         "right_reward": {"event_source": "D"},
     ...         # An entry naming a duration is durative: G holds the port entry onsets and E their durations
-    ...         "port_entry": {"source": "G", "format_options": {"duration": "E"}},
+    ...         "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
     ...     },
     ...     # This program stored elapsed times in seconds, the default. Pass time_unit where yours used
     ...     # another unit, and relative_mode=True where it stored the gap since the previous event.
@@ -77,7 +77,9 @@ event type's table through ``payload``.
     ...     file_path=file_path,
     ...     session_header={"Start Date": "10/06/22", "Subject": "cohort10-M3.3"},
     ...     # S holds the time of each conditioned stimulus and K holds which one it was
-    ...     event_extraction_configuration={"cs_presentation": {"source": "S", "format_options": {"payload": ["K"]}}},
+    ...     event_extraction_configuration={
+    ...         "cs_presentation": {"event_source": "S", "event_source_options": {"payload": ["K"]}},
+    ...     },
     ... )
 
 Every event in one variable

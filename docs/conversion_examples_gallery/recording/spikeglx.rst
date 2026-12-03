@@ -111,7 +111,7 @@ into ``nwbfile.events``, one table per event type.
 SpikeGLX does not save each digital line as its own channel. It packs up to sixteen of them into one
 integer *word* per sample, so ``~snsChanMap`` lists a single ``XD0`` entry and a line is addressed as
 word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
-``event_extraction_configuration`` the word ``XD0`` is the ``source`` and a line is its bit position in
+``event_extraction_configuration`` the word ``XD0`` is the ``event_source`` and a line is its bit position in
 ``lines``, counted from 0. Each entry is one event type, keyed by its name.
 
 .. code-block:: python
@@ -123,11 +123,11 @@ word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
     >>> # Two lines carved out of the same word, each read the way its signal calls for.
     >>> event_extraction_configuration = {
     ...     "camera_exposure": {
-    ...         "source": "XD0",
+    ...         "event_source": "XD0",
     ...         "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "trial_start": {
-    ...         "source": "XD0",
+    ...         "event_source": "XD0",
     ...         "detection": {"lines": [1], "on_change": {"onset": "rising"}},
     ...     },
     ... }
@@ -169,7 +169,7 @@ to get more lines out of a board. Each analog channel is a source of its own, cu
 
     >>> event_extraction_configuration = {
     ...     "lever_press": {
-    ...         "source": "XA3",
+    ...         "event_source": "XA3",
     ...         "signal_conditioning": {"binarize": 550.0},
     ...         "detection": {"on_change": {"onset": "rising"}},
     ...     },

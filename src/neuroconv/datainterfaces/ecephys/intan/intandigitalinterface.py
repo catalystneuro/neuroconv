@@ -72,7 +72,7 @@ class IntanDigitalInterface(BaseEventsInterface):
             Path to either a ``.rhd`` or a ``.rhs`` file. When ``saved_files_are_split=True`` this is
             any single file in the session folder; its parent directory is scanned for siblings.
         event_extraction_configuration : dict, optional
-            Entries keyed by the event type identifier. Each entry names a port in ``source``
+            Entries keyed by the event type identifier. Each entry names a port in ``event_source``
             (``"digital_inputs"`` or ``"digital_outputs"``), picks one of its lines in
             ``detection={"lines": [line], ...}`` and says which changes are events with ``on_change``.
             A line is counted from 0 by its position on the port, so ``DIGITAL-IN-01`` and ``DIN-00`` are
@@ -140,7 +140,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         if event_extraction_configuration is None:
             event_extraction_configuration = {
                 channel_id: {
-                    "source": port,
+                    "event_source": port,
                     "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
                 }
                 for port, lines in self._port_lines.items()
@@ -150,7 +150,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         available_sources = {port: {"supported_operations": ["detection"]} for port in self._port_lines}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
-            port = entry["source"]
+            port = entry["event_source"]
             line = entry["detection"]["lines"][0]
             if line not in self._port_lines[port]:
                 raise ValueError(
@@ -238,7 +238,7 @@ class IntanDigitalInterface(BaseEventsInterface):
 
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
-            port = entry["source"]
+            port = entry["event_source"]
             line = entry["detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
             trace = recording.get_traces(channel_ids=[self._port_lines[port][line]])[:, 0]

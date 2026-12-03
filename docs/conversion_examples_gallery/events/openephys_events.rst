@@ -38,7 +38,7 @@ table descriptions can be edited in the metadata. See :ref:`annotate_events_meta
     ...     folder_path=folder_path,
     ...     event_extraction_configuration={
     ...         "sync_pulse": {
-    ...             "source": "PXIe-6341/TTL",
+    ...             "event_source": "PXIe-6341/TTL",
     ...             "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...         },
     ...     },

@@ -38,7 +38,7 @@ start and stop of the recording, have no source and are written only in the defa
     ['TTL Input on AcqSystem1_0 board 0 port 2']
     >>> event_extraction_configuration = {
     ...     "port_2": {
-    ...         "source": "TTL Input on AcqSystem1_0 board 0 port 2",
+    ...         "event_source": "TTL Input on AcqSystem1_0 board 0 port 2",
     ...         "separation": {"by_payload_fields": ["ttl_value"], "select": [1]},
     ...     },
     ... }

@@ -145,7 +145,7 @@ class TestPlexon2EventsInterfaceEdgeCases:
     """The configurations the interface refuses."""
 
     def test_unsupported_source_raises(self):
-        configuration = {"key": {"source": "KBD1"}}
+        configuration = {"key": {"event_source": "KBD1"}}
         expected_error = (
             "Event extraction entry 'key' cannot read 'KBD1': "
             "Only individual digital inputs and strobed words are supported."

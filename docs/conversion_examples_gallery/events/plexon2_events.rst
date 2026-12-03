@@ -49,7 +49,7 @@ events, such as ``EVT04`` here, produces an empty table.
     ...     file_path=file_path,
     ...     event_extraction_configuration={
     ...         "strobes": {
-    ...             "source": "Strobed",
+    ...             "event_source": "Strobed",
     ...             "separation": {"by_payload_fields": ["strobed_word"], "select": [65281]},
     ...         }
     ...     },

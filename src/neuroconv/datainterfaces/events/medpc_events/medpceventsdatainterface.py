@@ -376,8 +376,8 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
 
     Each lettered array holds the onset times of one event type. Which arrays those are is decided by the MSN
     program that wrote the file and stated through ``event_extraction_configuration``, one entry per event type
-    with the array as its ``source``. An entry whose ``format_options`` name a ``duration`` is durative and takes
-    its per-event durations from a second array; one naming a ``payload`` carries a per-event value from each
+    with the array as its ``event_source``. An entry whose ``event_source_options`` name a ``duration`` is durative
+    and takes its per-event durations from a second array; one naming a ``payload`` carries a per-event value from each
     array it names as a column of the event type's table.
 
     Use :class:`MedPCPackedEventsInterface` instead for a file whose events are all in one array as
@@ -422,13 +422,14 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
         event_extraction_configuration : dict
             The event types of a per-array file, one entry per event type keyed by its identifier, the handle
             ``get_event_times`` takes and the key of its metadata entry. Each entry names the MedPC variable
-            holding the onset times as its ``source``. Its optional ``format_options`` say how the record is put
-            together from other arrays: 'duration' names the MedPC variable holding the per-event durations,
+            holding the onset times as its ``event_source``. Its optional ``event_source_options`` say how the record
+            is put together from other arrays: 'duration' names the MedPC variable holding the per-event durations,
             which makes the type durative rather than a point event, and 'payload' lists MedPC variables holding
             one value per event, each written as a column of the same table.
             ``get_available_event_sources`` lists the arrays of the selected session.
-            ex. {"left_nose_poke": {"source": "A"}, "port_entry": {"source": "G", "format_options": {"duration": "E"}},
-            "stimulus": {"source": "S", "format_options": {"payload": ["K"]}}}
+            ex. {"left_nose_poke": {"event_source": "A"},
+            "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
+            "stimulus": {"event_source": "S", "event_source_options": {"payload": ["K"]}}}
 
             A payload column arrives named after its variable; set ``column_name`` in the editable metadata,
             which is also where its raw codes are relabelled and explained through ``column_categories``.
@@ -468,7 +469,7 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
             # The released shape is keyed by the array, which is both the source and the identifier, so the
             # translation keeps every identifier and metadata key as it was.
             event_extraction_configuration = {
-                medpc_name: {"source": medpc_name, **({"format_options": info_dict} if info_dict else {})}
+                medpc_name: {"event_source": medpc_name, **({"event_source_options": info_dict} if info_dict else {})}
                 for medpc_name, info_dict in event_configuration.items()
             }
         if event_extraction_configuration is None:
@@ -481,11 +482,13 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
         available_arrays = self.get_available_event_sources(file_path=file_path, session_header=session_header)
         configuration = self._resolve_event_sources(
             event_extraction_configuration,
-            {medpc_name: {"supported_operations": ["format_options"]} for medpc_name in available_arrays},
+            {medpc_name: {"supported_operations": ["event_source_options"]} for medpc_name in available_arrays},
         )
         for entry_name, entry in configuration.items():
-            _validate_format_options(
-                entry_name=entry_name, format_options=entry.get("format_options", {}), available_arrays=available_arrays
+            _validate_event_source_options(
+                entry_name=entry_name,
+                event_source_options=entry.get("event_source_options", {}),
+                available_arrays=available_arrays,
             )
         self._event_extraction_configuration = configuration
 
@@ -511,16 +514,20 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
         # Read every array in one pass, keyed by the MedPC variable name.
         read_dict = {}
         for entry in configuration.values():
-            format_options = entry.get("format_options", {})
-            for medpc_name in [entry["source"], format_options.get("duration"), *format_options.get("payload", [])]:
+            event_source_options = entry.get("event_source_options", {})
+            for medpc_name in [
+                entry["event_source"],
+                event_source_options.get("duration"),
+                *event_source_options.get("payload", []),
+            ]:
                 if medpc_name is not None:
                     read_dict[medpc_name] = {"name": medpc_name, "is_array": True}
         session_dict = self._read_session(medpc_name_to_info_dict=read_dict)
 
         events_data_dict = {}
         for entry_name, entry in configuration.items():
-            medpc_name = entry["source"]
-            info_dict = entry.get("format_options", {})
+            medpc_name = entry["event_source"]
+            info_dict = entry.get("event_source_options", {})
             raw_timestamps = self._get_variable_array(session_dict=session_dict, medpc_name=medpc_name)
             timestamps = self._decode_times(values=raw_timestamps, medpc_name=medpc_name)
             durations = None
@@ -562,7 +569,11 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
 
     def _payload_variables(self, event_type_source_id: str) -> list[str]:
         """Return the value arrays one event type carries."""
-        return self._event_extraction_configuration[event_type_source_id].get("format_options", {}).get("payload", [])
+        return (
+            self._event_extraction_configuration[event_type_source_id]
+            .get("event_source_options", {})
+            .get("payload", [])
+        )
 
 
 class MedPCPackedEventsInterface(_MedPCEventsInterface):
@@ -799,17 +810,17 @@ def _parse_session_start_time(start_date: str | None, start_time: str | None) ->
     return None
 
 
-def _validate_format_options(entry_name: str, format_options: dict, available_arrays: list[str]) -> None:
-    """Check that an entry's ``format_options`` hold only ``duration`` and ``payload``, naming arrays of the session."""
-    unknown = sorted(set(format_options) - {"duration", "payload"})
+def _validate_event_source_options(entry_name: str, event_source_options: dict, available_arrays: list[str]) -> None:
+    """Check that an entry's ``event_source_options`` hold only ``duration`` and ``payload``, naming session arrays."""
+    unknown = sorted(set(event_source_options) - {"duration", "payload"})
     if unknown:
         raise ValueError(
-            f"Event extraction entry {entry_name!r} sets {unknown} in 'format_options'. A MedPC entry takes "
+            f"Event extraction entry {entry_name!r} sets {unknown} in 'event_source_options'. A MedPC entry takes "
             "'duration', the variable holding each event's duration, and 'payload', the variables holding one "
             "value per event."
         )
-    duration = format_options.get("duration")
-    payload = format_options.get("payload", [])
+    duration = event_source_options.get("duration")
+    payload = event_source_options.get("payload", [])
     if duration is not None and not isinstance(duration, str):
         raise ValueError(f"Event extraction entry {entry_name!r} sets 'duration' to {duration!r}; name one variable.")
     if not isinstance(payload, list) or not all(isinstance(name, str) for name in payload):
@@ -817,6 +828,6 @@ def _validate_format_options(entry_name: str, format_options: dict, available_ar
     for medpc_name in [duration, *payload]:
         if medpc_name is not None and medpc_name not in available_arrays:
             raise ValueError(
-                f"Event extraction entry {entry_name!r} reads {medpc_name!r} in 'format_options', which is not an "
-                f"array of the selected session. Arrays of the session: {available_arrays}."
+                f"Event extraction entry {entry_name!r} reads {medpc_name!r} in 'event_source_options', which is not "
+                f"an array of the selected session. Arrays of the session: {available_arrays}."
             )
