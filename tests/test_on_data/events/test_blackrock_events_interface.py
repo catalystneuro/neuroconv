@@ -304,8 +304,11 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
         comment_texts = list(comments["comment"][:])
         assert comment_texts == expected_comments
 
-        # Each comment is two packets with one timestamp, 355816 and 505702 ticks, the press of Enter. The data
-        # field of the packet with flag 1 is 326100 and 77602, the ticks from the first key to the packet.
+        # Each comment is two packets with one timestamp, 355816 and 505702 ticks, and the data field of the packet
+        # with flag 1 is 326100 and 77602, read as the ticks from the start of the comment to the packet. For the
+        # typed comment that is the time from the first key to the press of Enter. The replayed comment was copied
+        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and typing
+        # duration here are not those of the original comment.
         expected_timestamps = np.array([355816 - 326100, 505702 - 77602]) / 30_000
         timestamps = comments["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps)
