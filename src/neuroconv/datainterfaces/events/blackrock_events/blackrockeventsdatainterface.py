@@ -240,11 +240,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
         The detection runs on the packets in their order, so each event is found at the index of the packet that
         starts it, and of the packet that ends it for an event with a duration. Those packets give the event its
-        times, and the packet that starts it gives its insertion reason.
+        times.
         """
         packets = self._events.digital_events
         words = packets["value"]
-        reasons = packets["insertion_reason"]
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
         detection = entry["detection"]
 
@@ -276,7 +275,6 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 end_indices = np.where(np.isnan(durations), -1, onsets + np.nan_to_num(durations)).astype("int64")
 
         payload = {} if event_codes is None else {"event_code": event_codes}
-        payload["insertion_reason"] = reasons[onset_indices]
         durations = None
         if end_indices is not None:
             # An event left open has no closing packet, so its duration is not known.

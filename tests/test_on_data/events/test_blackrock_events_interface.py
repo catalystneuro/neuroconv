@@ -119,8 +119,8 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_inputs",)
 
     def check_extracted_metadata(self, metadata: dict):
-        expected_task_codes_column_names = ["event_code", "insertion_reason"]
-        expected_trial_start_column_names = ["event_code", "insertion_reason"]
+        expected_task_codes_column_names = ["event_code"]
+        expected_trial_start_column_names = ["event_code"]
         # The description of the column a detection adds comes from one place in the interface, so it is checked
         # once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
         expected_event_code_column = {
@@ -145,41 +145,34 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         # 67524 and 73280 samples over the 30 kHz of the header, with the words 65280, 65296, 65280, 65344,
         # 65349, 65344, 65350 and 65382. The first packet has no earlier state to change from, so each of the
         # other seven is a change of the code. The code is the word without lines 8 to 15, the word minus 65280.
-        # The insertion reason of every packet is 1, which reads data_lines_changed.
-        expected_task_codes_colnames = ("timestamp", "event_code", "insertion_reason")
+        expected_task_codes_colnames = ("timestamp", "event_code")
         expected_task_codes_timestamps = np.array([4155, 4814, 16264, 28306, 37442, 67524, 73280]) / 30_000
         expected_task_codes_event_codes = [16, 0, 64, 69, 64, 70, 102]
-        expected_task_codes_insertion_reasons = ["data_lines_changed"] * 7
 
         task_codes = nwbfile.events["TaskCodes"]
         task_codes_colnames = task_codes.colnames
         task_codes_timestamps = task_codes["timestamp"][:]
         task_codes_event_codes = list(task_codes["event_code"][:])
-        task_codes_insertion_reasons = list(task_codes["insertion_reason"][:])
         assert task_codes_colnames == expected_task_codes_colnames
         assert np.allclose(task_codes_timestamps, expected_task_codes_timestamps)
         assert task_codes_event_codes == expected_task_codes_event_codes
-        assert task_codes_insertion_reasons == expected_task_codes_insertion_reasons
 
         # Only line 4 is high among lines 0 to 7 when the code is 16. The port enters that state at the second
         # packet and leaves it at the third, so the trial start lasts from 4155 to 4814 samples.
-        expected_trial_start_colnames = ("timestamp", "event_code", "insertion_reason", "duration")
+        expected_trial_start_colnames = ("timestamp", "event_code", "duration")
         expected_trial_start_timestamps = [4155 / 30_000]
         expected_trial_start_durations = [(4814 - 4155) / 30_000]
         expected_trial_start_event_codes = [16]
-        expected_trial_start_insertion_reasons = ["data_lines_changed"]
 
         trial_start = nwbfile.events["TrialStart"]
         trial_start_colnames = trial_start.colnames
         trial_start_timestamps = trial_start["timestamp"][:]
         trial_start_durations = trial_start["duration"][:]
         trial_start_event_codes = list(trial_start["event_code"][:])
-        trial_start_insertion_reasons = list(trial_start["insertion_reason"][:])
         assert trial_start_colnames == expected_trial_start_colnames
         assert np.allclose(trial_start_timestamps, expected_trial_start_timestamps)
         assert np.allclose(trial_start_durations, expected_trial_start_durations)
         assert trial_start_event_codes == expected_trial_start_event_codes
-        assert trial_start_insertion_reasons == expected_trial_start_insertion_reasons
 
 
 class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
@@ -209,13 +202,14 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
         # UTC from spec 2.3 on.
         expected_session_start_time = "2026-11-17T18:39:17.957000+00:00"
-        expected_column_names = ["insertion_reason"]
+        # The rises of one line carry no code, so the event type has no columns to describe.
+        expected_line_8_metadata = {"event_name": "line_8"}
 
         session_start_time = metadata["NWBFile"]["session_start_time"]
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
-        column_names = list(event_types["line_8"]["columns"])
+        line_8_metadata = event_types["line_8"]
         assert session_start_time == expected_session_start_time
-        assert column_names == expected_column_names
+        assert line_8_metadata == expected_line_8_metadata
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -223,18 +217,15 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
 
         # Each packet holding line 8 is one rise of it. Of the 95 digital input packets (identifier 0) of the
         # file, three have bit 8 of the word set, at 208224, 208281 and 209071 samples over the 30 kHz of the
-        # header. The insertion reason of each is 1, which reads data_lines_changed.
-        expected_colnames = ("timestamp", "insertion_reason")
+        # header.
+        expected_colnames = ("timestamp",)
         expected_timestamps = np.array([208224, 208281, 209071]) / 30_000
-        expected_insertion_reasons = ["data_lines_changed"] * 3
 
         line_8 = nwbfile.events["Line8"]
         colnames = line_8.colnames
         timestamps = line_8["timestamp"][:]
-        insertion_reasons = list(line_8["insertion_reason"][:])
         assert colnames == expected_colnames
         assert np.allclose(timestamps, expected_timestamps)
-        assert insertion_reasons == expected_insertion_reasons
 
 
 class TestBlackrockEventsInterfaceEdgeCases:
