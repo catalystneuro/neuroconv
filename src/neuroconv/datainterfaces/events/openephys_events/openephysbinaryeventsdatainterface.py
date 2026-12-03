@@ -307,7 +307,12 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
         widths = {source["num_channels"] for source in stream_sources}
         if len(widths) == 1:
             width = next(iter(widths))
-            if width and width <= 64 and np.all(payload["full_word"] < 1 << width):
+            if width and width <= 64:
+                if not np.all(payload["full_word"] < 1 << width):
+                    raise ValueError(
+                        f"The event stream '{stream_sources[0]['path']}' declares {width} lines in structure.oebin, "
+                        f"but its full words hold the value {int(payload['full_word'].max())}, which needs more lines."
+                    )
                 payload["full_word_pattern"] = np.asarray(
                     [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
                 )
