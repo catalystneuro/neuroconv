@@ -173,8 +173,9 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert comment_texts == expected_comments
 
         # The flag of each packet is 0, so its data field is a color and not a start.
+        expected_typing_durations = np.array([np.nan, np.nan, np.nan, np.nan])
         typing_durations = comments["typing_duration"][:]
-        assert np.isnan(typing_durations).all()
+        assert np.allclose(typing_durations, expected_typing_durations, equal_nan=True)
 
         # The data field of each packet is 16711935, which is 0x00FF00FF.
         expected_colors = ["0x00FF00FF", "0x00FF00FF", "0x00FF00FF", "0x00FF00FF"]
@@ -182,10 +183,11 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert colors == expected_colors
 
 
-class TestCommentStartStoredAsTimestamp(EventsInterfaceTestMixin):
-    """In a spec 2.3 file the start of a comment is stored as a timestamp, and the comment is written at it.
+class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
+    """A spec 2.3 comment with a recorded start is written at the start, with its typing duration and no color.
 
-    A file with one comment typed in Central and no digital input packets.
+    In spec 2.3 the start is stored as a timestamp. A file with one comment typed in Central and no digital input
+    packets.
     """
 
     data_interface_cls = BlackrockEventsInterface
@@ -199,6 +201,10 @@ class TestCommentStartStoredAsTimestamp(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
+
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
 
         # The comment packet has the flag 1 and the data field 708269, the timestamp of the start.
         expected_timestamps = np.array([708269]) / 30_000
@@ -240,6 +246,10 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
 
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
+
         expected_comments = ["late comment"]
         comment_texts = list(comments["comment"][:])
         assert comment_texts == expected_comments
@@ -261,11 +271,11 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
         assert colors == expected_colors
 
 
-class TestCommentTypedInCentral(EventsInterfaceTestMixin):
-    """In a spec 3.0 file that counts ticks, the comment stores the ticks from its start to its packet.
+class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
+    """A comment typed in Central is written at its first keystroke, with the typing duration a script measured.
 
-    A file where a script typed the comment "Latetriale" into Central and pressed Enter 2.567 s after the first key.
-    The file also holds the comment of the replayed recording, which is the first row.
+    A spec 3.0 file that counts ticks, where a script typed the comment "Latetriale" into Central and pressed Enter
+    2.567 s after the first key. The file also holds the comment of the replayed recording, which is the first row.
     """
 
     data_interface_cls = BlackrockEventsInterface
@@ -285,21 +295,34 @@ class TestCommentTypedInCentral(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
 
-        typed_comment_index = 1
-        assert comments["comment"][typed_comment_index] == "Latetriale"
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
 
-        # The two packets have the timestamp 505702, the press of Enter, and the data field of the one with
-        # flag 1 is 77602, the ticks from the first key to the packet.
-        expected_timestamp = (505702 - 77602) / 30_000
-        timestamp = comments["timestamp"][typed_comment_index]
-        assert np.isclose(timestamp, expected_timestamp)
+        # The comment of the replayed recording and the one the script typed.
+        expected_comments = ["Comment", "Latetriale"]
+        comment_texts = list(comments["comment"][:])
+        assert comment_texts == expected_comments
 
-        expected_typing_duration = 77602 / 30_000
-        typing_duration = comments["typing_duration"][typed_comment_index]
-        assert np.isclose(typing_duration, expected_typing_duration)
+        # Each comment is two packets with one timestamp, 355816 and 505702 ticks, the press of Enter. The data
+        # field of the packet with flag 1 is 326100 and 77602, the ticks from the first key to the packet.
+        expected_timestamps = np.array([355816 - 326100, 505702 - 77602]) / 30_000
+        timestamps = comments["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
 
-        # The typing duration read from the file agrees with the 2.567 s that the script measured.
-        assert np.isclose(typing_duration, 2.567, rtol=0, atol=0.05)
+        expected_typing_durations = np.array([326100, 77602]) / 30_000
+        typing_durations = comments["typing_duration"][:]
+        assert np.allclose(typing_durations, expected_typing_durations)
+
+        # The typing duration of the typed comment agrees with the 2.567 s that the script measured.
+        expected_measured_typing_duration = 2.567
+        typed_comment_typing_duration = typing_durations[1]
+        assert np.isclose(typed_comment_typing_duration, expected_measured_typing_duration, rtol=0, atol=0.05)
+
+        # The data field of the packet with flag 0 of each comment is 0.
+        expected_colors = ["0x00000000", "0x00000000"]
+        colors = list(comments["color"][:])
+        assert colors == expected_colors
 
 
 class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
