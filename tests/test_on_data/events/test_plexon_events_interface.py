@@ -25,6 +25,7 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
         "Stop",
         *(f"KBD{channel}" for channel in range(1, 9)),
     )
+    expected_tables = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
 
     def check_read_nwb(self, nwbfile_path):
         super().check_read_nwb(nwbfile_path)

@@ -30,6 +30,7 @@ class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
     # The readable digital channels that hold events, in header order. The file declares 29 more inputs with no events,
     # and keyboard, recording-control and CinePlex channels, which the interface cannot read.
     expected_event_sources = ("EVT01", "EVT02", "EVT03", "Strobed")
+    expected_tables = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.
@@ -107,6 +108,7 @@ class TestLegacyChannelNamesAndRepeatedWords(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("Event001", "Event002", "Event003", "Strobed")
     # The readable digital channels that hold events, in header order. RSTART and RSTOP are left out.
     expected_event_sources = ("Event001", "Event002", "Event003", "Strobed")
+    expected_tables = {"Event001": 1071, "Event002": 12056, "Event003": 563, "Strobed": 1071}
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.

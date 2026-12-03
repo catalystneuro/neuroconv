@@ -29,6 +29,7 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
+    expected_tables = {"EventRecords": 5}
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
@@ -106,6 +107,7 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         "stimulation",
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
+    expected_tables = {"EventRecords": 12}
 
     def check_extracted_metadata(self, metadata: dict):
         # The descriptions come from one place in the interface, so they are checked once, here, where all six
@@ -219,6 +221,7 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
     # Every record is a message with no TTL value, so the file lists no source.
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ()
+    expected_tables = {"EventRecords": 5}
 
     def check_extracted_metadata(self, metadata: dict):
         # No record states a board, port or port direction, so the table has none of those columns.
@@ -275,6 +278,7 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         "stimulation",
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
+    expected_tables = {"Stimulation": 4}
 
     def check_extracted_metadata(self, metadata: dict):
         # The text of a named input states no board, port or port direction, so the type has none of those columns.
@@ -324,6 +328,7 @@ class TestPortSource(EventsInterfaceTestMixin):
         "TTL Input on AcqSystem1_0 board 0 port 1",
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
+    expected_tables = {"Port0": 50}
 
     def check_extracted_metadata(self, metadata: dict):
         # Cheetah did not close this file properly, but the opening time is still in the header, in the line
@@ -517,6 +522,7 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
+    expected_tables = {"EventRecords": 15}
 
     def check_extracted_metadata(self, metadata: dict):
         assert "session_start_time" not in metadata["NWBFile"]

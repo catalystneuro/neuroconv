@@ -96,6 +96,7 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
+    expected_tables = {"EthoVisionManualScoringArena1": 35}
     expected_temporal_alignment_keys = (
         "start",
         "Sniff",
@@ -161,6 +162,7 @@ class TestEthoVisionManualScoringOnly(EthoVisionManualScoringTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
+    expected_tables = {"EthoVisionManualScoringArena1": 30}
     expected_temporal_alignment_keys = ("Rearing", "Sniffing", "Operant", "Free-air whisking", "Tone")
     save_directory = OUTPUT_PATH
 
