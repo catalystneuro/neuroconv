@@ -64,7 +64,8 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         assert np.allclose(camera_events["timestamp"][:], expected_timestamps)
 
         # Single-sample pulses at ~1000 Hz: each high period is one frame (~0.001 s).
-        assert np.allclose(camera_events["duration"][:], [0.001] * 6, atol=1e-6)
+        expected_durations = [0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
+        assert np.allclose(camera_events["duration"][:], expected_durations, atol=1e-6)
 
     def test_unfired_line_writes_a_zero_row_table(self, interface):
         """A constant line is still an event type: the type existed in the recording, nothing fired."""

@@ -115,9 +115,10 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     assert interface.get_event_type_source_ids() == ["0_0", "card_two"]
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=interface.get_metadata())
-    expected_timestamp = ((1 << 32) | 11) / 1_000_000
+    # Every timestamp is 2**32 + 11 ticks of the 1 MHz clock, past the 32-bit wrap.
+    expected_timestamps = [4294.967307, 4294.967307, 4294.967307]
     words = nwbfile.events["CardTwo"]
-    np.testing.assert_array_equal(words["timestamp"][:], [expected_timestamp] * 3)
+    np.testing.assert_array_equal(words["timestamp"][:], expected_timestamps)
     np.testing.assert_array_equal(words["strobed_word"][:], [65300, 65281, 65300])
 
     interface = PlexonEventsInterface(
@@ -135,5 +136,5 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=metadata)
     table = nwbfile.events["CapturedWords"]
-    np.testing.assert_array_equal(table["timestamp"][:], [expected_timestamp] * 3)
+    np.testing.assert_array_equal(table["timestamp"][:], expected_timestamps)
     np.testing.assert_array_equal(table["strobed_word"][:], [65300, 65300, 65281])

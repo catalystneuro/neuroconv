@@ -93,7 +93,39 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
         assert len(pab_events) == 30
         # The 30 events cycle through the three codes, written raw: no labels were declared, so nothing
         # relabels them and no MeaningsTable claims to say what they mean.
-        assert list(pab_events["strobe"][:]) == [16, 2064, 0] * 10
+        expected_strobes = [
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+        ]
+        assert list(pab_events["strobe"][:]) == expected_strobes
         assert (pab_events.meanings_tables or {}) == {}
 
 
