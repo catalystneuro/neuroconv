@@ -1041,7 +1041,9 @@ class TestEventSeparation:
             num_events=num_events, event_payload="multi value", event_extent="event with duration"
         )
         recorded = unseparated._get_events_data_dict()["events"]
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}}
+        }
         interface = MockEventsInterface(
             num_events=num_events,
             event_payload="multi value",
@@ -1063,7 +1065,9 @@ class TestEventSeparation:
                 np.testing.assert_array_equal(events.payload[field], values[rows])
 
     def test_text_field_gives_text_identifiers(self):
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
+        }
         interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
 
         expected_times = {"choices_left": [0.1, 0.2], "choices_right": [0.3, 0.4]}
@@ -1073,7 +1077,10 @@ class TestEventSeparation:
 
     def test_two_fields_give_one_event_type_per_recorded_pair(self):
         configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome", "side"]}}
+            "choices": {
+                "event_source": "events",
+                "separation": {"by_payload_fields": ["outcome", "side"], "select": "all"},
+            }
         }
         interface = MockEventsInterface(
             num_events=8, event_payload="multi value", event_extraction_configuration=configuration
@@ -1126,7 +1133,9 @@ class TestEventSeparation:
 
     def test_missing_value_gets_an_event_type_of_its_own(self):
         # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"], "select": "all"}}
+        }
         interface = MockEventsInterface(
             num_events=6, event_payload="multi value", event_extraction_configuration=configuration
         )
@@ -1176,11 +1185,19 @@ class TestEventSeparation:
     def test_entry_named_like_a_separated_type_raises(self):
         configuration = {
             "choices_1": {"event_source": "events"},
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}},
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}},
         }
         expected_error = (
             "Two event types get the identifier 'choices_1': entry 'choices_1' and entry 'choices' with "
             "{'outcome': 1}."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_separation_without_select_raises(self):
+        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+        expected_error = (
+            "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)

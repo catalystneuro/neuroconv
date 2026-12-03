@@ -91,10 +91,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier, each on the source ``"digital_inputs"``. ``separation``
             makes one event type per value of a payload field, for example
-            ``{"by_payload_fields": ["unparsed_data"]}`` for words captured at a strobe. ``detection`` reads events
-            on the lines of the port, bit ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With
-            ``"16-bit on bit changes"`` every packet holds
-            the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
+            ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a strobe.
+            ``detection`` reads events on the lines of the port, bit ``k`` being line ``k``, and needs
+            ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"`` every packet holds the state of the
+            port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
             apply. The first packet has no earlier state to change from, so it is never an event. With
             ``"16-bit on rising edge"`` or ``"16-bit on falling edge"`` a packet holds only the lines that changed,
             and ``on_change`` reads one line in the recorded direction.
@@ -317,7 +317,7 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
         raise ValueError(
             f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, where each "
             "packet is already a word captured at a strobe. Use 'separation' with "
-            "{'by_payload_fields': ['unparsed_data']} to make one event type per word."
+            "{'by_payload_fields': ['unparsed_data'], 'select': 'all'} to make one event type per word."
         )
     raise ValueError(
         f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, which the "
