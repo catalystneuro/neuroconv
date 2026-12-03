@@ -1,3 +1,5 @@
+import json
+import shutil
 from datetime import datetime, timezone
 
 import numpy as np
@@ -398,6 +400,24 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
             OpenEphysBinaryEventsInterface(folder_path=self.multiexp_folder_path)
         message = str(error.value)
         assert expected_listed_experiment in message
+
+    def test_full_words_wider_than_the_declared_lines_raise(self, tmp_path):
+        # The board fired only line 7, so its full words are 128 and do not fit in the four lines declared here.
+        folder_path = tmp_path / "v0.4.4.1_with_video_tracking"
+        shutil.copytree(ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking", folder_path)
+        structure_path = folder_path / "experiment1" / "recording1" / "structure.oebin"
+        structure = json.loads(structure_path.read_text(encoding="utf-8"))
+        for entry in structure["events"]:
+            if entry["folder_name"] == "Rhythm_FPGA-100.0/TTL_1/":
+                entry["num_channels"] = 4
+        structure_path.write_text(json.dumps(structure), encoding="utf-8")
+
+        expected_message = "declares 4 lines in structure.oebin, but its full words hold the value 128"
+        with pytest.raises(ValueError, match=expected_message):
+            OpenEphysBinaryEventsInterface(
+                folder_path=folder_path,
+                event_extraction_configuration={"rhythm_fpga": {"source": "Rhythm_FPGA-100.0/TTL_1"}},
+            )
 
     def test_session_start_time_absent(self):
         # This Record Node wrote a sync_messages.txt older than v0.6, which has no computer clock, and no
