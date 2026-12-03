@@ -565,8 +565,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     entry : dict
         The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
     edges : _EventsData
-        The line changes in time order, whose payload holds the ``line`` of each edge, counted from 0, and
-        its ``onset``, ``"rising"`` or ``"falling"``.
+        The line changes in time order, whose payload holds the ``line_index`` of each edge, counted from 0,
+        and its ``line_change``, ``"rising"`` or ``"falling"``.
 
     Returns
     -------
@@ -576,8 +576,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
         ``None`` without an ``end``. Otherwise the index of the edge that closes each occurrence, or ``-1``
         for an occurrence that stays open.
     """
-    lines = edges.payload["line"]
-    onsets = edges.payload["onset"]
+    lines = edges.payload["line_index"]
+    changes = edges.payload["line_change"]
     detection = entry["detection"]
     line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
@@ -587,12 +587,12 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     if end is None:
         if onset == "either":
             return line_indices, None
-        return line_indices[onsets[line_indices] == onset], None
+        return line_indices[changes[line_indices] == onset], None
 
     onset_indices, end_indices = [], []
     open_index = None
     for index in line_indices:
-        if onsets[index] == onset:
+        if changes[index] == onset:
             if open_index is not None:
                 onset_indices.append(open_index)
                 end_indices.append(-1)
