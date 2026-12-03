@@ -1,0 +1,325 @@
+import re
+
+import numpy as np
+import pytest
+from pynwb import read_nwb
+
+from neuroconv.datainterfaces import BlackrockEventsInterface
+from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
+
+try:
+    from ..setup_paths import ECEPHY_DATA_PATH
+except ImportError:
+    from setup_paths import ECEPHY_DATA_PATH
+
+
+class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
+    """With no configuration, the packets of the digital input port become one table, one row per packet.
+
+    A spec 2.2 file whose words use the high lines of the port, so they are only right when written unsigned.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_2_2"
+        / "events"
+        / "digital_input_16_bit_words"
+        / "digital_input_16_bit_words.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs",)
+    expected_event_sources = ("digital_inputs",)
+
+    def check_extracted_metadata(self, metadata: dict):
+        # The descriptions of the two fields of a packet come from one place in the interface, so they are
+        # checked once, here.
+        expected_columns = {
+            "unparsed_data": {
+                "column_name": "unparsed_data",
+                "description": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
+            },
+            "insertion_reason": {
+                "column_name": "insertion_reason",
+                "description": (
+                    "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
+                ),
+                "column_categories": {
+                    "labels": {"data_lines_changed": "data_lines_changed", "strobe_pin_rose": "strobe_pin_rose"},
+                    "meanings": {
+                        "data_lines_changed": "One or more data lines of the digital input changed.",
+                        "strobe_pin_rose": (
+                            "The strobe pin of the digital input rose and the data lines were read at that moment."
+                        ),
+                    },
+                },
+            },
+        }
+        expected_metadata = {
+            "blackrock_events": {
+                "event_types": {"digital_inputs": {"event_name": "digital_inputs", "columns": expected_columns}},
+            },
+        }
+        events_metadata = metadata["Events"]
+        assert events_metadata == expected_metadata
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        packets = nwbfile.events["DigitalInputs"]
+
+        expected_colnames = ("timestamp", "unparsed_data", "insertion_reason")
+        colnames = packets.colnames
+        assert colnames == expected_colnames
+
+        # The timestamps of the six digital input packets (identifier 0) of the file, in samples over the 30 kHz
+        # that the file header gives.
+        expected_timestamps = np.array([4000, 13155, 22297, 31439, 40585, 49741]) / 30_000
+        timestamps = packets["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The 16-bit word of the port in each of the six packets.
+        expected_unparsed_data = [59136, 35328, 48896, 33280, 48896, 55808]
+        unparsed_data = list(packets["unparsed_data"][:])
+        assert unparsed_data == expected_unparsed_data
+
+        # The words are above 32767, so they are only right when written unsigned.
+        expected_unparsed_data_dtype = np.uint16
+        unparsed_data_dtype = packets["unparsed_data"][:].dtype
+        assert unparsed_data_dtype == expected_unparsed_data_dtype
+
+        # The insertion reason is the first byte of the packet body, 1 in each of the six packets, which reads
+        # data_lines_changed.
+        expected_insertion_reasons = [
+            "data_lines_changed",
+            "data_lines_changed",
+            "data_lines_changed",
+            "data_lines_changed",
+            "data_lines_changed",
+            "data_lines_changed",
+        ]
+        insertion_reasons = list(packets["insertion_reason"][:])
+        assert insertion_reasons == expected_insertion_reasons
+
+
+class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
+    """With the port captured in a split mode, the packets of the strobe and of the data lines share one table.
+
+    A spec 3.0 file that Central recorded with the port in "8-bit strobe / 8-bit bit changes", where lines 0 to 7
+    are captured when the strobe pin rises and lines 8 to 15 when one of them changes.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "digital_input_8_bit_strobe_8_bit_bit_changes"
+        / "digital_input_8_bit_strobe_8_bit_bit_changes.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs",)
+    expected_event_sources = ("digital_inputs",)
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        packets = nwbfile.events["DigitalInputs"]
+
+        # The digital input packets (identifier 0) of the file: 190 with insertion reason 3 and 94 with 1.
+        expected_number_of_packets = 284
+        number_of_packets = len(packets)
+        assert number_of_packets == expected_number_of_packets
+
+        # The timestamps of the last four packets, in samples over the 30 kHz of the header. A change on lines 8
+        # to 15 and the strobe arrive at the same sample, as two packets.
+        expected_last_timestamps = np.array([629495, 629495, 630728, 630728]) / 30_000
+        last_timestamps = packets["timestamp"][:][-4:]
+        assert np.allclose(last_timestamps, expected_last_timestamps)
+
+        # The values of the last four packets. A packet of the data lines holds lines 8 to 15 and a packet of the
+        # strobe holds lines 0 to 7.
+        expected_last_unparsed_data = [48896, 255, 65280, 255]
+        last_unparsed_data = list(packets["unparsed_data"][:][-4:])
+        assert last_unparsed_data == expected_last_unparsed_data
+
+        # The insertion reasons of the last four packets are 1, 3, 1 and 3 in the file, which read
+        # data_lines_changed and strobe_pin_rose.
+        expected_last_insertion_reasons = [
+            "data_lines_changed",
+            "strobe_pin_rose",
+            "data_lines_changed",
+            "strobe_pin_rose",
+        ]
+        last_insertion_reasons = list(packets["insertion_reason"][:][-4:])
+        assert last_insertion_reasons == expected_last_insertion_reasons
+
+
+class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
+    """With the port captured on bit changes, the codes of a task and one of its states become event types.
+
+    A spec 2.1 file of the reach-to-grasp task. Lines 8 to 15 stay high and lines 0 to 7 carry the code of the
+    task, which marks a trial start by raising only line 4.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
+        digital_inputs_capture_mode="16-bit on bit changes",
+        event_extraction_configuration={
+            "task_codes": {
+                "source": "digital_inputs",
+                "detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
+            },
+            "trial_start": {
+                "source": "digital_inputs",
+                "detection": {
+                    "lines": [0, 1, 2, 3, 4, 5, 6, 7],
+                    "on_pattern": {"patterns": [[4]], "onset": "entering", "end": "leaving"},
+                },
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("task_codes", "trial_start")
+    expected_event_sources = ("digital_inputs",)
+
+    def check_extracted_metadata(self, metadata: dict):
+        event_types = metadata["Events"]["blackrock_events"]["event_types"]
+
+        expected_task_codes_column_names = ["event_code"]
+        task_codes_column_names = list(event_types["task_codes"]["columns"])
+        assert task_codes_column_names == expected_task_codes_column_names
+
+        expected_trial_start_column_names = ["event_code"]
+        trial_start_column_names = list(event_types["trial_start"]["columns"])
+        assert trial_start_column_names == expected_trial_start_column_names
+
+        # The description of the column a detection adds comes from one place in the interface, so it is checked
+        # once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
+        expected_event_code_column = {
+            "column_name": "event_code",
+            "description": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
+        }
+        event_code_column = event_types["trial_start"]["columns"]["event_code"]
+        assert event_code_column == expected_event_code_column
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        task_codes = nwbfile.events["TaskCodes"]
+        trial_start = nwbfile.events["TrialStart"]
+
+        expected_task_codes_colnames = ("timestamp", "event_code")
+        task_codes_colnames = task_codes.colnames
+        assert task_codes_colnames == expected_task_codes_colnames
+
+        # The file holds eight digital input packets (identifier 0), at 4047, 4155, 4814, 16264, 28306, 37442,
+        # 67524 and 73280 samples over the 30 kHz of the header. The first packet has no earlier state to change
+        # from, so each of the other seven is a change of the code.
+        expected_task_codes_timestamps = np.array([4155, 4814, 16264, 28306, 37442, 67524, 73280]) / 30_000
+        task_codes_timestamps = task_codes["timestamp"][:]
+        assert np.allclose(task_codes_timestamps, expected_task_codes_timestamps)
+
+        # The words of the eight packets are 65280, 65296, 65280, 65344, 65349, 65344, 65350 and 65382. The code
+        # is the word without lines 8 to 15, the word minus 65280, for each packet after the first.
+        expected_task_codes_event_codes = [16, 0, 64, 69, 64, 70, 102]
+        task_codes_event_codes = list(task_codes["event_code"][:])
+        assert task_codes_event_codes == expected_task_codes_event_codes
+
+        expected_trial_start_colnames = ("timestamp", "event_code", "duration")
+        trial_start_colnames = trial_start.colnames
+        assert trial_start_colnames == expected_trial_start_colnames
+
+        # Only line 4 is high among lines 0 to 7 when the code is 16. The port enters that state at the second
+        # packet, at 4155 samples.
+        expected_trial_start_timestamps = [4155 / 30_000]
+        trial_start_timestamps = trial_start["timestamp"][:]
+        assert np.allclose(trial_start_timestamps, expected_trial_start_timestamps)
+
+        # The port leaves that state at the third packet, at 4814 samples.
+        expected_trial_start_durations = [(4814 - 4155) / 30_000]
+        trial_start_durations = trial_start["duration"][:]
+        assert np.allclose(trial_start_durations, expected_trial_start_durations)
+
+        expected_trial_start_event_codes = [16]
+        trial_start_event_codes = list(trial_start["event_code"][:])
+        assert trial_start_event_codes == expected_trial_start_event_codes
+
+
+class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
+    """With the port captured on rising edges, the rises of one line become an event type.
+
+    A spec 3.0 file that Central recorded with the port in "16-bit on rising edge", where a packet holds the
+    lines that rose and not the state of the port.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "digital_input_16_bit_on_rising_edge"
+        / "digital_input_16_bit_on_rising_edge.nev",
+        digital_inputs_capture_mode="16-bit on rising edge",
+        event_extraction_configuration={
+            "line_8": {"source": "digital_inputs", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
+        },
+    )
+    expected_temporal_alignment_keys = ("line_8",)
+    expected_event_sources = ("digital_inputs",)
+
+    def check_extracted_metadata(self, metadata: dict):
+        # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
+        # UTC from spec 2.3 on.
+        expected_session_start_time = "2026-11-17T18:39:17.957000+00:00"
+        session_start_time = metadata["NWBFile"]["session_start_time"]
+        assert session_start_time == expected_session_start_time
+
+        # The rises of one line carry no code, so the event type has no columns to describe.
+        expected_line_8_metadata = {"event_name": "line_8"}
+        line_8_metadata = metadata["Events"]["blackrock_events"]["event_types"]["line_8"]
+        assert line_8_metadata == expected_line_8_metadata
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        line_8 = nwbfile.events["Line8"]
+
+        expected_colnames = ("timestamp",)
+        colnames = line_8.colnames
+        assert colnames == expected_colnames
+
+        # Each packet holding line 8 is one rise of it. Of the 95 digital input packets (identifier 0) of the
+        # file, three have bit 8 of the word set, at 208224, 208281 and 209071 samples over the 30 kHz of the
+        # header.
+        expected_timestamps = np.array([208224, 208281, 209071]) / 30_000
+        timestamps = line_8["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+
+class TestBlackrockEventsInterfaceEdgeCases:
+    """The files and configurations the interface refuses."""
+
+    def test_detection_without_capture_mode_raises(self):
+        file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
+        configuration = {
+            "line_0": {"source": "digital_inputs", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+        }
+
+        expected_message = (
+            "Event extraction entry 'line_0' detects events on the lines of the digital input port, which needs "
+            "'digital_inputs_capture_mode'. The event file does not record how Central captured the port."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
+
+    def test_file_without_digital_input_packets_raises(self):
+        # This file holds spike packets only.
+        file_path = (
+            ECEPHY_DATA_PATH / "blackrock" / "version_2_0" / "spikes" / "packet_bytes_110" / "packet_bytes_110.nev"
+        )
+
+        expected_message = "'packet_bytes_110.nev' holds no digital input packets."
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            BlackrockEventsInterface(file_path=file_path)
