@@ -28,8 +28,8 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         / "digital_input_16_bit_words"
         / "digital_input_16_bit_words.nev"
     )
-    expected_temporal_alignment_keys = ("digital_input",)
-    expected_event_sources = ("digital_input",)
+    expected_temporal_alignment_keys = ("digital_inputs",)
+    expected_event_sources = ("digital_inputs",)
 
     def check_extracted_metadata(self, metadata: dict):
         # The descriptions of the two fields of a packet come from one place in the interface, so they are
@@ -57,7 +57,7 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         }
         expected_metadata = {
             "blackrock_events": {
-                "event_types": {"digital_input": {"event_name": "digital_input", "columns": expected_columns}},
+                "event_types": {"digital_inputs": {"event_name": "digital_inputs", "columns": expected_columns}},
             },
         }
 
@@ -77,7 +77,7 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         expected_unparsed_data_dtype = np.uint16
         expected_insertion_reasons = ["data_lines_changed"] * 6
 
-        packets = nwbfile.events["DigitalInput"]
+        packets = nwbfile.events["DigitalInputs"]
         colnames = packets.colnames
         timestamps = packets["timestamp"][:]
         unparsed_data = list(packets["unparsed_data"][:])
@@ -100,14 +100,14 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     data_interface_cls = BlackrockEventsInterface
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
-        digital_input_capture_mode="16-bit on bit changes",
+        digital_inputs_capture_mode="16-bit on bit changes",
         event_extraction_configuration={
             "task_codes": {
-                "source": "digital_input",
+                "source": "digital_inputs",
                 "detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
             },
             "trial_start": {
-                "source": "digital_input",
+                "source": "digital_inputs",
                 "detection": {
                     "lines": [0, 1, 2, 3, 4, 5, 6, 7],
                     "on_pattern": {"patterns": [[4]], "onset": "entering", "end": "leaving"},
@@ -116,7 +116,7 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         },
     )
     expected_temporal_alignment_keys = ("task_codes", "trial_start")
-    expected_event_sources = ("digital_input",)
+    expected_event_sources = ("digital_inputs",)
 
     def check_extracted_metadata(self, metadata: dict):
         expected_task_codes_column_names = ["event_code", "insertion_reason"]
@@ -197,13 +197,13 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         / "events"
         / "digital_input_16_bit_on_rising_edge"
         / "digital_input_16_bit_on_rising_edge.nev",
-        digital_input_capture_mode="16-bit on rising edge",
+        digital_inputs_capture_mode="16-bit on rising edge",
         event_extraction_configuration={
-            "line_8": {"source": "digital_input", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
+            "line_8": {"source": "digital_inputs", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
         },
     )
     expected_temporal_alignment_keys = ("line_8",)
-    expected_event_sources = ("digital_input",)
+    expected_event_sources = ("digital_inputs",)
 
     def check_extracted_metadata(self, metadata: dict):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
@@ -243,12 +243,12 @@ class TestBlackrockEventsInterfaceEdgeCases:
     def test_detection_without_capture_mode_raises(self):
         file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
         configuration = {
-            "line_0": {"source": "digital_input", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "line_0": {"source": "digital_inputs", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
         }
 
         expected_message = (
             "Event extraction entry 'line_0' detects events on the lines of the digital input port, which needs "
-            "'digital_input_capture_mode'. The event file does not record how Central captured the port."
+            "'digital_inputs_capture_mode'. The event file does not record how Central captured the port."
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)

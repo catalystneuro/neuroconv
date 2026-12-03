@@ -54,7 +54,7 @@ _EDGE_CAPTURE_MODES = {"16-bit on rising edge": "rising", "16-bit on falling edg
 class BlackrockEventsInterface(BaseEventsInterface):
     """Data interface for the digital input events of a Blackrock event file (``.nev``).
 
-    The packets of the 16-bit digital input port are the source ``digital_input``. By default they are written as
+    The packets of the 16-bit digital input port are the source ``digital_inputs``. By default they are written as
     one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
     (``unparsed_data``) and the ``insertion_reason`` of the packet as columns. The other kinds of event
     packet in the file, such as comments and recording events, are not read.
@@ -78,7 +78,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         file_path: FilePath,
         *,
         event_extraction_configuration: dict[StrictStr, dict] | None = None,
-        digital_input_capture_mode: _CaptureMode | None = None,
+        digital_inputs_capture_mode: _CaptureMode | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
     ):
@@ -89,17 +89,17 @@ class BlackrockEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to the Blackrock event file (``.nev``).
         event_extraction_configuration : dict, optional
-            Entries keyed by the event type identifier, each on the source ``"digital_input"``. ``separation``
+            Entries keyed by the event type identifier, each on the source ``"digital_inputs"``. ``separation``
             makes one event type per value of a payload field, for example
             ``{"by_payload_fields": ["unparsed_data"]}`` for words captured at a strobe. ``detection`` reads events
-            on the lines of the port, bit ``k`` being line ``k``, and needs ``digital_input_capture_mode``. With
+            on the lines of the port, bit ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With
             ``"16-bit on bit changes"`` every packet holds
             the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
             apply. The first packet has no earlier state to change from, so it is never an event. With
             ``"16-bit on rising edge"`` or ``"16-bit on falling edge"`` a packet holds only the lines that changed,
             and ``on_change`` reads one line in the recorded direction.
             If None (default), the packets of the port are written as one table.
-        digital_input_capture_mode : str, optional
+        digital_inputs_capture_mode : str, optional
             How Central captured the digital input port, as its Function list words it: ``"16-bit on word
             strobe"``, ``"16-bit on bit changes"``, ``"16-bit on rising edge"``, ``"16-bit on falling edge"``,
             ``"8-bit strobe / 8-bit bit changes"``, ``"8-bit strobe / 8-bit bit rising edge"`` or ``"8-bit
@@ -121,23 +121,23 @@ class BlackrockEventsInterface(BaseEventsInterface):
             warnings.warn(
                 f"'{self._events.file_path.name}' has {int(is_reserved.sum())} digital input packets with an "
                 "insertion reason that the Blackrock file specification marks as reserved. They are kept in the "
-                "source 'digital_input' with 'insertion_reason' set to "
+                "source 'digital_inputs' with 'insertion_reason' set to "
                 f"{', '.join(sorted(set(insertion_reasons[is_reserved].tolist())))}, and what their 'unparsed_data' "
                 "holds is not known. If you know what produced these packets, or can share the file, please open "
                 "an issue at https://github.com/catalystneuro/neuroconv/issues",
                 stacklevel=2,
             )
-        available_sources = {"digital_input": {"supported_operations": ["detection", "separation"]}}
+        available_sources = {"digital_inputs": {"supported_operations": ["detection", "separation"]}}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in (configuration or {}).items():
             if "detection" in entry:
-                _check_detection(entry_name, entry["detection"], digital_input_capture_mode)
+                _check_detection(entry_name, entry["detection"], digital_inputs_capture_mode)
         self._event_extraction_configuration = configuration
-        self._digital_input_capture_mode = digital_input_capture_mode
+        self._digital_inputs_capture_mode = digital_inputs_capture_mode
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
-            digital_input_capture_mode=digital_input_capture_mode,
+            digital_inputs_capture_mode=digital_inputs_capture_mode,
             metadata_key=metadata_key,
             verbose=verbose,
         )
@@ -155,11 +155,11 @@ class BlackrockEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            ``["digital_input"]`` when the file holds at least one digital input packet, and an empty list
+            ``["digital_inputs"]`` when the file holds at least one digital input packet, and an empty list
             otherwise.
         """
         events = read_event_file(file_path)
-        return ["digital_input"] if len(events.digital_events) > 0 else []
+        return ["digital_inputs"] if len(events.digital_events) > 0 else []
 
     def get_metadata(self) -> DeepDict:
         """Get the metadata, with the session start time from the file's time origin.
@@ -206,14 +206,14 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
         configuration = self._event_extraction_configuration
         if configuration is None:
-            self._events_data_dict = {"digital_input": self._read_packets()}
+            self._events_data_dict = {"digital_inputs": self._read_packets()}
             return self._events_data_dict
 
         events_data_dict = {}
         entry_by_event_type = {}
         for entry_name, entry in configuration.items():
             if "detection" in entry:
-                events = self._detect_on_digital_input(entry)
+                events = self._detect_on_digital_inputs(entry)
             else:
                 events = self._read_packets()
             separated = _separate_events({entry_name: entry}, {entry_name: events})
@@ -233,9 +233,9 @@ class BlackrockEventsInterface(BaseEventsInterface):
         packets = self._events.digital_events
         payload = dict(unparsed_data=packets["value"], insertion_reason=packets["insertion_reason"])
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
-        return _EventsData(event_type_source_id="digital_input", timestamps=timestamps, payload=payload)
+        return _EventsData(event_type_source_id="digital_inputs", timestamps=timestamps, payload=payload)
 
-    def _detect_on_digital_input(self, entry: dict) -> _EventsData:
+    def _detect_on_digital_inputs(self, entry: dict) -> _EventsData:
         """Read the events of a ``detection`` entry on the lines of the digital input port.
 
         The detection runs on the packets in their order, so each event is found at the index of the packet that
@@ -250,7 +250,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
         event_codes = None
         end_indices = None
-        recorded_direction = _EDGE_CAPTURE_MODES.get(self._digital_input_capture_mode)
+        recorded_direction = _EDGE_CAPTURE_MODES.get(self._digital_inputs_capture_mode)
         if recorded_direction is not None:
             # A packet holds only the lines that changed in the recorded direction, so every packet holding the
             # line is one change of it.
@@ -284,7 +284,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             durations = np.full(len(onset_indices), np.nan)
             durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
         return _EventsData(
-            event_type_source_id="digital_input",
+            event_type_source_id="digital_inputs",
             timestamps=timestamps[onset_indices],
             durations=durations,
             payload=payload,
@@ -296,7 +296,7 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
     if capture_mode is None:
         raise ValueError(
             f"Event extraction entry {entry_name!r} detects events on the lines of the digital input port, which "
-            "needs 'digital_input_capture_mode'. The event file does not record how Central captured the port."
+            "needs 'digital_inputs_capture_mode'. The event file does not record how Central captured the port."
         )
     if detection.get("timestamp_estimate", "first_sample_after_change") != "first_sample_after_change":
         raise ValueError(
