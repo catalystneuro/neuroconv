@@ -312,7 +312,7 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
             "line",
             "onset",
             "full_word",
-            "full_word_pattern",
+            "lines_pattern",
         )
         columns = line7.colnames
         assert columns == expected_columns
@@ -337,9 +337,9 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         first_full_words = list(line7["full_word"][:4])
         assert first_full_words == expected_first_full_words
 
-        expected_first_full_word_patterns = ["10000000", "00000000", "10000000", "00000000"]
-        first_full_word_patterns = list(line7["full_word_pattern"][:4])
-        assert first_full_word_patterns == expected_first_full_word_patterns
+        expected_first_lines_patterns = ["10000000", "00000000", "10000000", "00000000"]
+        first_lines_patterns = list(line7["lines_pattern"][:4])
+        assert first_lines_patterns == expected_first_lines_patterns
 
 
 class TestUnsynchronizedStream(EventsInterfaceTestMixin):

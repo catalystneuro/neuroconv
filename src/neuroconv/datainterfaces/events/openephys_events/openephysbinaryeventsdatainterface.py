@@ -210,9 +210,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                         "not recorded."
                     ),
                 }
-            if "full_word_pattern" in event.payload:
-                columns["full_word_pattern"] = {
-                    "column_name": "full_word_pattern",
+            if "lines_pattern" in event.payload:
+                columns["lines_pattern"] = {
+                    "column_name": "lines_pattern",
                     "description": "The recorded port states in binary, highest line first.",
                 }
             if "text" in event.payload:
@@ -313,7 +313,7 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
                         f"The event stream '{stream_sources[0]['path']}' declares {width} lines in structure.oebin, "
                         f"but its full words hold the value {int(payload['full_word'].max())}, which needs more lines."
                     )
-                payload["full_word_pattern"] = np.asarray(
+                payload["lines_pattern"] = np.asarray(
                     [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
                 )
     return timestamps, payload

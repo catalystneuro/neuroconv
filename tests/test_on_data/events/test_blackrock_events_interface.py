@@ -186,22 +186,22 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
 
-        expected_task_codes_column_names = ["event_code"]
+        expected_task_codes_column_names = ["lines_code"]
         task_codes_column_names = list(event_types["task_codes"]["columns"])
         assert task_codes_column_names == expected_task_codes_column_names
 
-        expected_trial_start_column_names = ["event_code"]
+        expected_trial_start_column_names = ["lines_code"]
         trial_start_column_names = list(event_types["trial_start"]["columns"])
         assert trial_start_column_names == expected_trial_start_column_names
 
         # The description of the column a detection adds comes from one place in the interface, so it is checked
         # once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
-        expected_event_code_column = {
-            "column_name": "event_code",
+        expected_lines_code_column = {
+            "column_name": "lines_code",
             "description": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
         }
-        event_code_column = event_types["trial_start"]["columns"]["event_code"]
-        assert event_code_column == expected_event_code_column
+        lines_code_column = event_types["trial_start"]["columns"]["lines_code"]
+        assert lines_code_column == expected_lines_code_column
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -209,7 +209,7 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         task_codes = nwbfile.events["TaskCodes"]
         trial_start = nwbfile.events["TrialStart"]
 
-        expected_task_codes_colnames = ("timestamp", "event_code")
+        expected_task_codes_colnames = ("timestamp", "lines_code")
         task_codes_colnames = task_codes.colnames
         assert task_codes_colnames == expected_task_codes_colnames
 
@@ -222,11 +222,11 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
 
         # The words of the eight packets are 65280, 65296, 65280, 65344, 65349, 65344, 65350 and 65382. The code
         # is the word without lines 8 to 15, the word minus 65280, for each packet after the first.
-        expected_task_codes_event_codes = [16, 0, 64, 69, 64, 70, 102]
-        task_codes_event_codes = list(task_codes["event_code"][:])
-        assert task_codes_event_codes == expected_task_codes_event_codes
+        expected_task_codes_lines_codes = [16, 0, 64, 69, 64, 70, 102]
+        task_codes_lines_codes = list(task_codes["lines_code"][:])
+        assert task_codes_lines_codes == expected_task_codes_lines_codes
 
-        expected_trial_start_colnames = ("timestamp", "event_code", "duration")
+        expected_trial_start_colnames = ("timestamp", "lines_code", "duration")
         trial_start_colnames = trial_start.colnames
         assert trial_start_colnames == expected_trial_start_colnames
 
@@ -241,9 +241,9 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         trial_start_durations = trial_start["duration"][:]
         assert np.allclose(trial_start_durations, expected_trial_start_durations)
 
-        expected_trial_start_event_codes = [16]
-        trial_start_event_codes = list(trial_start["event_code"][:])
-        assert trial_start_event_codes == expected_trial_start_event_codes
+        expected_trial_start_lines_codes = [16]
+        trial_start_lines_codes = list(trial_start["lines_code"][:])
+        assert trial_start_lines_codes == expected_trial_start_lines_codes
 
 
 class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):

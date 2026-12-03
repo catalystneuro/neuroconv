@@ -398,11 +398,11 @@ class MockEventsInterface(BaseEventsInterface):
             # between them the modes cover the three ways the writer treats a value column, and stating
             # each mode's columns outright is what makes which-mode-covers-which readable.
             payload = self._get_events_data_dict()[event_type_source_id].payload
-            if "event_code" in payload:
+            if "lines_code" in payload:
                 # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
                 columns = {
-                    "event_code": {
-                        "column_name": "event_code",
+                    "lines_code": {
+                        "column_name": "lines_code",
                         "description": "The code formed by the selected lines of digital_port.",
                     },
                 }
@@ -533,32 +533,32 @@ class MockEventsInterface(BaseEventsInterface):
                 trace = np.array([0.0, 0.1, 4.9, 5.0, 0.2, 0.0, 5.1, 4.8, 0.1, 0.0])
             entry = self._event_extraction_configuration[event_type_source_id]
             if "on_code_change" in entry["detection"]:
-                timestamps, event_codes = _detect_code_changes(
+                timestamps, lines_codes = _detect_code_changes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
                     event_type_source_id=event_type_source_id,
                     timestamps=timestamps,
-                    payload={"event_code": event_codes},
+                    payload={"lines_code": lines_codes},
                 )
             if "on_strobe" in entry["detection"]:
-                timestamps, event_codes = _detect_strobed_codes(
+                timestamps, lines_codes = _detect_strobed_codes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
                     event_type_source_id=event_type_source_id,
                     timestamps=timestamps,
-                    payload={"event_code": event_codes},
+                    payload={"lines_code": lines_codes},
                 )
             if "on_pattern" in entry["detection"]:
-                timestamps, durations, event_codes = _detect_pattern_changes(
+                timestamps, durations, lines_codes = _detect_pattern_changes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
                     event_type_source_id=event_type_source_id,
                     timestamps=timestamps,
                     durations=durations,
-                    payload={"event_code": event_codes},
+                    payload={"lines_code": lines_codes},
                 )
             timestamps, durations = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
