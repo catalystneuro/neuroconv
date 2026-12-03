@@ -32,8 +32,9 @@ class Plexon2EventsInterface(BaseEventsInterface):
             Map an event type name to an entry with a native channel name under ``event_source``.
             The source can be omitted if the file declares just one event channel.
             For a strobed-word channel, separation can split by ["strobed_word"] in
-            by_payload_fields. An optional integer list under select limits the resulting
-            types to those words, including zero-row types for requested words with no matches.
+            by_payload_fields, with "all" under select for one type per distinct word. An integer list
+            under select limits the resulting types to those words, including zero-row types for
+            requested words with no matches.
             With no configuration, each supported channel containing occurrences is converted.
         metadata_key : str, optional
             Key for this interface's Events metadata. Defaults to the file stem in snake case.
