@@ -406,11 +406,17 @@ class MockEventsInterface(BaseEventsInterface):
                         "description": "The code formed by the selected lines of digital_port.",
                     },
                 }
-            elif "line" in payload and "onset" in payload:
+            elif "line_index" in payload and "line_change" in payload:
                 # The line changes as the source holds them, before any detection.
                 columns = {
-                    "line": {"column_name": "line", "description": "The line of each edge, counted from 0."},
-                    "onset": {"column_name": "onset", "description": "Whether each edge is rising or falling."},
+                    "line_index": {
+                        "column_name": "line_index",
+                        "description": "The position of the line of each edge, counted from 0.",
+                    },
+                    "line_change": {
+                        "column_name": "line_change",
+                        "description": "Whether each edge is rising or falling.",
+                    },
                 }
             elif self._event_payload == "timestamps only" or not payload:
                 # No value column at all. Occurrences detected on_change on a sampled source carry no payload.
@@ -502,8 +508,8 @@ class MockEventsInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=np.array([0.05, 0.10, 0.15, 0.30, 0.40, 0.42, 0.45, 0.70]),
                 payload={
-                    "line": np.array([1, 0, 0, 1, 0, 1, 0, 1]),
-                    "onset": np.array(
+                    "line_index": np.array([1, 0, 0, 1, 0, 1, 0, 1]),
+                    "line_change": np.array(
                         ["falling", "rising", "falling", "rising", "rising", "falling", "falling", "rising"]
                     ),
                 },

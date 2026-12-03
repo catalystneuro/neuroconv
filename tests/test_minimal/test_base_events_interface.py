@@ -987,10 +987,10 @@ class TestEventDetection:
     def test_end_pairs_line_changes_into_events_with_duration(self):
         """Each rise of line 1 is paired with its next fall (|) into one event (*).
 
-        time    0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
-        line      1    0    0    1    0    1    0    1
-        onset     F    R    F    R    R    F    F    R
-        events                   *---------|         *
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events                        *---------|         *
 
         The fall at 0.05 s closes a pulse whose rise was not recorded, so it is dropped. The rise at 0.70 s
         is never closed, so its duration is missing.
@@ -1015,10 +1015,10 @@ class TestEventDetection:
     def test_onset_keeps_the_line_changes_of_one_direction(self):
         """With only an onset, the rises of line 0 are the events (*).
 
-        time    0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
-        line      1    0    0    1    0    1    0    1
-        onset     F    R    F    R    R    F    F    R
-        events         *              *
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events              *              *
         """
         configuration = {
             "rises": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
