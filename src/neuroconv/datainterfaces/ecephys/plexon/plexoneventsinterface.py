@@ -36,9 +36,9 @@ class PlexonEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
             with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
-            add ``separation={"by_payload_fields": ["strobed_word"]}`` to create one type per distinct word.
-            Add ``select`` to that block to request particular integer words, including words with
-            no matches. A supported source explicitly requested with no occurrences yields an empty
+            add ``separation={"by_payload_fields": ["strobed_word"], "select": "all"}`` to create one type per
+            distinct word. A list of integer words in ``select`` requests particular words instead, including
+            words with no matches. A supported source explicitly requested with no occurrences yields an empty
             table. By default, convert all populated experimental event channels.
         metadata_key : str, optional
             Namespace under ``metadata["Events"]``. Defaults to the file stem in snake_case.

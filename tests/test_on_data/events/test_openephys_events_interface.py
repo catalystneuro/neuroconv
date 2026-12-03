@@ -39,12 +39,12 @@ class TestDigitalLines(EventsInterfaceTestMixin):
 
         columns = event_types["ni_daq"]["columns"]
 
-        expected_columns = {"sample_number", "open_ephys_state", "line", "onset", "full_word"}
+        expected_columns = {"sample_number", "open_ephys_state", "line_index", "line_change", "full_word"}
         assert set(columns) == expected_columns
 
-        expected_onset_labels = {"rising": "rising", "falling": "falling"}
-        onset_labels = columns["onset"]["column_categories"]["labels"]
-        assert onset_labels == expected_onset_labels
+        expected_line_change_labels = {"rising": "rising", "falling": "falling"}
+        line_change_labels = columns["line_change"]["column_categories"]["labels"]
+        assert line_change_labels == expected_line_change_labels
 
         # The computer clock of sync_messages.txt at the recording's start (06:41:36.435 UTC) minus the
         # 727.8492 s the probe's count had reached, so the start is time zero of the event times.
@@ -62,7 +62,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
 
         table = nwbfile.events["NiDaq"]
 
-        expected_columns = ("timestamp", "sample_number", "open_ephys_state", "line", "onset", "full_word")
+        expected_columns = ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word")
         columns = table.colnames
         assert columns == expected_columns
 
@@ -73,7 +73,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         assert number_of_edges == expected_number_of_edges
 
         # The first four rows of line 0 (state 1 or -1) in sample_numbers.npy, states.npy and full_words.npy.
-        first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line"][:]) == 0)[:4]
+        first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line_index"][:]) == 0)[:4]
 
         expected_first_sample_numbers_on_line_zero = [21846226, 21861227, 21876229, 21891230]
         first_sample_numbers_on_line_zero = list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero])
@@ -88,9 +88,9 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         first_states_on_line_zero = list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero])
         assert first_states_on_line_zero == expected_first_states_on_line_zero
 
-        expected_first_onsets_on_line_zero = ["falling", "rising", "falling", "rising"]
-        first_onsets_on_line_zero = list(np.asarray(table["onset"][:])[first_edges_on_line_zero])
-        assert first_onsets_on_line_zero == expected_first_onsets_on_line_zero
+        expected_first_line_changes_on_line_zero = ["falling", "rising", "falling", "rising"]
+        first_line_changes_on_line_zero = list(np.asarray(table["line_change"][:])[first_edges_on_line_zero])
+        assert first_line_changes_on_line_zero == expected_first_line_changes_on_line_zero
 
         expected_first_full_words_on_line_zero = [66, 67, 66, 67]
         first_full_words_on_line_zero = list(np.asarray(table["full_word"][:])[first_edges_on_line_zero])
@@ -100,7 +100,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         # The latched word is what a coded port is read from: line 5 fires while lines 6, 1 and 0 are
         # also high (99 = 64 + 32 + 2 + 1), which is the payload the neo path drops.
         expected_first_full_words_on_line_five = [35, 67, 99, 3]
-        line_five = np.asarray(table["line"][:]) == 5
+        line_five = np.asarray(table["line_index"][:]) == 5
         first_full_words_on_line_five = list(np.asarray(table["full_word"][:])[line_five][:4])
         assert first_full_words_on_line_five == expected_first_full_words_on_line_five
 
@@ -184,8 +184,8 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         # Counted in the board's states.npy: line 0 (state 1 or -1) has 727 rises and 726 falls, and its last
         # edge is a rise.
         table = nwbfile.events["NiDaq"]
-        line_zero = np.asarray(table["line"][:]) == 0
-        edges = list(np.asarray(table["onset"][:])[line_zero])
+        line_zero = np.asarray(table["line_index"][:]) == 0
+        edges = list(np.asarray(table["line_change"][:])[line_zero])
 
         expected_number_of_edges_on_line_zero = 1453
         number_of_edges_on_line_zero = len(edges)
@@ -309,8 +309,8 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
             "timestamp",
             "sample_number",
             "open_ephys_state",
-            "line",
-            "onset",
+            "line_index",
+            "line_change",
             "full_word",
             "lines_pattern",
         )
@@ -328,9 +328,9 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         first_timestamps = line7["timestamp"][:4]
         assert np.allclose(first_timestamps, expected_first_timestamps)
 
-        expected_first_onsets = ["rising", "falling", "rising", "falling"]
-        first_onsets = list(line7["onset"][:4])
-        assert first_onsets == expected_first_onsets
+        expected_first_line_changes = ["rising", "falling", "rising", "falling"]
+        first_line_changes = list(line7["line_change"][:4])
+        assert first_line_changes == expected_first_line_changes
 
         # The first rows of full_words.npy, and each word again as the eight lines the stream declares.
         expected_first_full_words = [128, 0, 128, 0]

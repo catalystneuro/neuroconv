@@ -124,7 +124,10 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {"event_source": "card_two", "separation": {"by_payload_fields": ["strobed_word"]}},
+            "strobes": {
+                "event_source": "card_two",
+                "separation": {"by_payload_fields": ["strobed_word"], "select": "all"},
+            },
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]
