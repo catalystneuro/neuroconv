@@ -21,7 +21,7 @@ class IntanConverter(ConverterPipe):
     DC amplifier), IntanStimInterface for the RHS stim channel, and
     IntanDigitalInterface for the digital input/output words (by default every enabled line is stored
     as a high pulse: the event timestamp is the 0->1 rise and the duration is the span to the 1->0 fall,
-    assuming active-high lines; a line that never toggles is written as an empty table).
+    assuming active-high lines; a line that never toggles gets no table).
     """
 
     display_name = "Intan Converter"
@@ -138,7 +138,7 @@ class IntanConverter(ConverterPipe):
         routed to ``IntanDigitalInterface`` with its default config unless
         ``event_extraction_configuration`` explicitly selects event sources, storing every
         enabled line as a high pulse (onset at the 0->1 rise, duration to the 1->0
-        fall, assuming active-high lines; a line that never toggles becomes an empty table); pass
+        fall, assuming active-high lines; a line that never toggles gets no table); pass
         their names to ``exclude_streams`` to skip them.
 
         Parameters
