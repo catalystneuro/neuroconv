@@ -25,7 +25,7 @@ _COLUMN_DESCRIPTIONS = {
     "insertion_reason": (
         "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
     ),
-    "event_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
+    "lines_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
     "comment": "The text of the comment.",
     "typing_duration": (
         "The time from the start of the comment until it was completed, in seconds. For a comment typed in Central "
@@ -287,7 +287,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
         detection = entry["detection"]
 
-        event_codes = None
+        lines_codes = None
         end_indices = None
         recorded_direction = _EDGE_CAPTURE_MODES.get(self._digital_inputs_capture_mode)
         if recorded_direction is not None:
@@ -301,11 +301,11 @@ class BlackrockEventsInterface(BaseEventsInterface):
             packet_indices = np.arange(len(words), dtype="float64")
             durations = None
             if "on_code_change" in detection:
-                onsets, event_codes = _detect_code_changes(entry=entry, trace=words, timestamps=packet_indices)
+                onsets, lines_codes = _detect_code_changes(entry=entry, trace=words, timestamps=packet_indices)
             elif "on_strobe" in detection:
-                onsets, event_codes = _detect_strobed_codes(entry=entry, trace=words, timestamps=packet_indices)
+                onsets, lines_codes = _detect_strobed_codes(entry=entry, trace=words, timestamps=packet_indices)
             elif "on_pattern" in detection:
-                onsets, durations, event_codes = _detect_pattern_changes(
+                onsets, durations, lines_codes = _detect_pattern_changes(
                     entry=entry, trace=words, timestamps=packet_indices
                 )
             else:
@@ -314,7 +314,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             if durations is not None:
                 end_indices = np.where(np.isnan(durations), -1, onsets + np.nan_to_num(durations)).astype("int64")
 
-        payload = {} if event_codes is None else {"event_code": event_codes}
+        payload = {} if lines_codes is None else {"lines_code": lines_codes}
         durations = None
         if end_indices is not None:
             # An event left open has no closing packet, so its duration is not known.
