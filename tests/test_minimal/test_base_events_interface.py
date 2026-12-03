@@ -764,10 +764,10 @@ class TestEventDetection:
             MockEventsInterface(event_extraction_configuration=configuration)
 
     @pytest.mark.parametrize(
-        "lines, expected_event_codes",
+        "lines, expected_lines_codes",
         [([0, 1], [1, 2, 3, 2, 0, 1, 0]), ([1, 0], [2, 1, 3, 1, 0, 2, 0])],
     )
-    def test_code_change_gives_one_event_per_change_of_the_code(self, lines, expected_event_codes, tmp_path):
+    def test_code_change_gives_one_event_per_change_of_the_code(self, lines, expected_lines_codes, tmp_path):
         """Each change of the code is an event (*), carrying the code it changed to.
 
         time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
@@ -786,12 +786,12 @@ class TestEventDetection:
 
         with NWBHDF5IO(nwbfile_path, "r") as io:
             table = io.read().get_events_table("Codes")
-            assert table.colnames == ("timestamp", "event_code")
+            assert table.colnames == ("timestamp", "lines_code")
             np.testing.assert_allclose(table["timestamp"][:], [0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 1.1])
-            np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
-            assert table["event_code"].data.dtype == np.dtype("uint8")
+            np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
+            assert table["lines_code"].data.dtype == np.dtype("uint8")
 
-    def test_code_change_separated_by_event_code(self):
+    def test_code_change_separated_by_lines_code(self):
         """Selecting codes 1 and 3 keeps the events marked x, as two event types.
 
         time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
@@ -805,7 +805,7 @@ class TestEventDetection:
             "codes": {
                 "event_source": "digital_port",
                 "detection": {"lines": [0, 1], "on_code_change": {}},
-                "separation": {"by_payload_fields": ["event_code"], "select": [1, 3]},
+                "separation": {"by_payload_fields": ["lines_code"], "select": [1, 3]},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -816,12 +816,12 @@ class TestEventDetection:
         codes_1_table = nwbfile.get_events_table("Codes1")
         expected_codes_1_timestamps = [0.1, 0.9]
         np.testing.assert_allclose(codes_1_table["timestamp"][:], expected_codes_1_timestamps)
-        np.testing.assert_array_equal(codes_1_table["event_code"][:], [1, 1])
+        np.testing.assert_array_equal(codes_1_table["lines_code"][:], [1, 1])
 
         codes_3_table = nwbfile.get_events_table("Codes3")
         expected_codes_3_timestamps = [0.5]
         np.testing.assert_allclose(codes_3_table["timestamp"][:], expected_codes_3_timestamps)
-        np.testing.assert_array_equal(codes_3_table["event_code"][:], [3])
+        np.testing.assert_array_equal(codes_3_table["lines_code"][:], [3])
 
     def test_strobe_reads_the_code_at_each_strobe(self):
         """Each rise of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
@@ -845,13 +845,13 @@ class TestEventDetection:
 
         nwbfile = interface.create_nwbfile()
         table = nwbfile.get_events_table("Codes")
-        assert table.colnames == ("timestamp", "event_code")
+        assert table.colnames == ("timestamp", "lines_code")
 
         expected_timestamps = [0.2, 0.4, 0.7, 1.0]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
 
-        expected_event_codes = [1, 2, 2, 1]
-        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+        expected_lines_codes = [1, 2, 2, 1]
+        np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
 
     def test_strobe_reads_the_code_at_each_falling_strobe(self):
         """Each fall of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
@@ -873,13 +873,13 @@ class TestEventDetection:
 
         nwbfile = interface.create_nwbfile()
         table = nwbfile.get_events_table("Codes")
-        assert table.colnames == ("timestamp", "event_code")
+        assert table.colnames == ("timestamp", "lines_code")
 
         expected_timestamps = [0.3, 0.5, 0.8, 1.1]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
 
-        expected_event_codes = [2, 3, 0, 0]
-        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+        expected_lines_codes = [2, 3, 0, 0]
+        np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
 
     def test_two_patterns_give_events_with_their_codes(self):
         """The patterns [0, 2] and [1, 2] hold where marked (x). Each stretch is an event (*) that ends when the
@@ -913,8 +913,8 @@ class TestEventDetection:
         expected_durations = [0.1, 0.1, 0.1, 0.1]
         np.testing.assert_allclose(table["duration"][:], expected_durations)
 
-        expected_event_codes = [5, 6, 6, 5]
-        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+        expected_lines_codes = [5, 6, 6, 5]
+        np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
 
     def test_moving_between_listed_patterns_is_not_an_event(self):
         """The patterns [1] and [1, 2] hold where marked (x). Entering them is an event (*) that ends when the
@@ -951,8 +951,8 @@ class TestEventDetection:
         expected_durations = [0.2, 0.1]
         np.testing.assert_allclose(table["duration"][:], expected_durations)
 
-        expected_event_codes = [2, 6]
-        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+        expected_lines_codes = [2, 6]
+        np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
 
     def test_pattern_leaving_gives_one_event_per_exit(self):
         """Each time the lines leave the pattern [0] (x) is an event (*), carrying the code they changed to.
@@ -981,8 +981,8 @@ class TestEventDetection:
         expected_timestamps = [0.2, 1.0]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
 
-        expected_event_codes = [5, 5]
-        np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
+        expected_lines_codes = [5, 5]
+        np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
 
     def test_end_pairs_line_changes_into_events_with_duration(self):
         """Each rise of line 1 is paired with its next fall (|) into one event (*).
