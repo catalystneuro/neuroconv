@@ -67,7 +67,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         interface = DoricCSVEventsInterface(
             file_path=FILE_PATH,
             event_extraction_configuration={
-                "DI/O-1": {"source": "DigitalIO", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+                "DI/O-1": {"event_source": "DigitalIO", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
             },
         )
         nwbfile = mock_NWBFile()

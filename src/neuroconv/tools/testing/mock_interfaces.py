@@ -367,7 +367,7 @@ class MockEventsInterface(BaseEventsInterface):
             excluded_sources = ("silent", "digital_port", "analog", "line_changes")
             self._event_sources = {name: name for name in available_sources if name not in excluded_sources}
         else:
-            self._event_sources = {name: entry["source"] for name, entry in configuration.items()}
+            self._event_sources = {name: entry["event_source"] for name, entry in configuration.items()}
         self._source_indices = {name: index for index, name in enumerate(available_sources)}
         super().__init__(verbose=verbose, event_extraction_configuration=event_extraction_configuration)
         self.metadata_key = metadata_key or "mock_events"

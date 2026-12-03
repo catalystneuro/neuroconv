@@ -73,7 +73,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
             Path to the Neuralynx event file (``.nev``).
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier. Each entry names the source of its records with
-            ``source``, as :meth:`get_available_event_sources` lists them, and can split them into one event type
+            ``event_source``, as :meth:`get_available_event_sources` lists them, and can split them into one event type
             per value with ``separation``, for example ``{"by_payload_fields": ["ttl_value"], "select": [8, 16]}``
             for two words of a port. If None (default), every record is written to one table.
         metadata_key : str, optional
@@ -156,7 +156,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
             self._events_data_dict = {_EVENT_TYPE_SOURCE_ID: _read_records(_EVENT_TYPE_SOURCE_ID, records)}
         else:
             events_by_entry = {
-                entry_name: _read_records(entry_name, records[records["source"] == entry["source"]])
+                entry_name: _read_records(entry_name, records[records["source"] == entry["event_source"]])
                 for entry_name, entry in configuration.items()
             }
             self._events_data_dict = _separate_events(configuration, events_by_entry)

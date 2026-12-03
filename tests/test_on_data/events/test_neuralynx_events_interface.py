@@ -255,7 +255,7 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         / "events"
         / "named_ttl_values"
         / "Events.nev",
-        event_extraction_configuration={"stimulation": {"source": "stimulation"}},
+        event_extraction_configuration={"stimulation": {"event_source": "stimulation"}},
     )
     expected_temporal_alignment_keys = ("stimulation",)
     expected_event_sources = (
@@ -304,7 +304,7 @@ class TestPortSource(EventsInterfaceTestMixin):
         / "version_5_5_1"
         / "file_not_closed_properly"
         / "Events.nev",
-        event_extraction_configuration={"port_0": {"source": "TTL Input on AcqSystem1_0 board 0 port 0"}},
+        event_extraction_configuration={"port_0": {"event_source": "TTL Input on AcqSystem1_0 board 0 port 0"}},
     )
     expected_temporal_alignment_keys = ("port_0",)
     expected_event_sources = (

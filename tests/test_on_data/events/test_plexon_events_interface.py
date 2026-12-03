@@ -46,9 +46,9 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
     interface = PlexonEventsInterface(
         TETRODE_PATH,
         event_extraction_configuration={
-            "silent_input": {"source": "EVT32"},
+            "silent_input": {"event_source": "EVT32"},
             "strobes": {
-                "source": "Strobed",
+                "event_source": "Strobed",
                 "separation": {"by_payload_fields": ["strobed_word"], "select": [65282, 65535]},
             },
         },
@@ -71,7 +71,7 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
 
 def test_plexon_deferred_recording_control_source():
     with pytest.raises(ValueError, match="cannot read 'Start'"):
-        PlexonEventsInterface(TETRODE_PATH, event_extraction_configuration={"control": {"source": "Start"}})
+        PlexonEventsInterface(TETRODE_PATH, event_extraction_configuration={"control": {"event_source": "Start"}})
 
 
 def test_plexon_custom_header_name_and_timestamp_clock():
@@ -123,7 +123,7 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {"source": "card_two", "separation": {"by_payload_fields": ["strobed_word"]}},
+            "strobes": {"event_source": "card_two", "separation": {"by_payload_fields": ["strobed_word"]}},
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]

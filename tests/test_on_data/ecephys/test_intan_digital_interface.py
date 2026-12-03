@@ -208,7 +208,7 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
 
     def test_unrecorded_line_raises(self):
         configuration = {
-            "camera": {"source": "digital_inputs", "detection": {"lines": [7], "on_change": {"onset": "rising"}}}
+            "camera": {"event_source": "digital_inputs", "detection": {"lines": [7], "on_change": {"onset": "rising"}}}
         }
         expected_error = (
             "Event extraction entry 'camera' reads line 7 of 'digital_inputs', which the file did not record. "

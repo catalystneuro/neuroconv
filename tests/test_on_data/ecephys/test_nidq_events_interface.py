@@ -73,7 +73,7 @@ class TestAnalogDerivation:
             folder_path=BOTH_KINDS_FOLDER,
             event_extraction_configuration={
                 "XA3": {
-                    "source": "XA3",
+                    "event_source": "XA3",
                     "signal_conditioning": {"binarize": counts_threshold},
                     "detection": {"on_change": {"onset": "rising", "end": "falling"}},
                 }
@@ -104,12 +104,12 @@ class TestAnalogDerivation:
             folder_path=BOTH_KINDS_FOLDER,
             event_extraction_configuration={
                 "XA3": {
-                    "source": "XA3",
+                    "event_source": "XA3",
                     "signal_conditioning": {"binarize": 550.0},
                     "detection": {"on_change": {"onset": "rising"}},
                 },
                 "XD0": {
-                    "source": "XD0",
+                    "event_source": "XD0",
                     "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 },
             },

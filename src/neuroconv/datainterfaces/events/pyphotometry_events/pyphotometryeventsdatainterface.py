@@ -60,7 +60,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier. Each entry picks one line of the ``"digital"`` source
             in ``detection={"lines": [line], ...}`` and says which changes are events with ``on_change``, for
-            example ``{"camera": {"source": "digital", "detection": {"lines": [0], "on_change": {"onset":
+            example ``{"camera": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset":
             "rising"}}}}``. A line is counted from 0, so ``digital_1`` is line 0.
 
             If None (default), every line the file carries becomes an event type named after the line
@@ -104,7 +104,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         if event_extraction_configuration is None:
             event_extraction_configuration = {
                 self._signal_source_id(digital_signal): {
-                    "source": "digital",
+                    "event_source": "digital",
                     "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
                 }
                 for line, digital_signal in self._digital_signals.items()

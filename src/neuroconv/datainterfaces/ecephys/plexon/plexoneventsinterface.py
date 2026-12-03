@@ -35,8 +35,8 @@ class PlexonEventsInterface(BaseEventsInterface):
             Path to the Plexon PLX file.
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
-            with ``source``, which can be omitted if the file declares just one channel. For a strobed channel, add
-            ``separation={"by_payload_fields": ["strobed_word"]}`` to create one type per distinct word.
+            with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
+            add ``separation={"by_payload_fields": ["strobed_word"]}`` to create one type per distinct word.
             Add ``select`` to that block to request particular integer words, including words with
             no matches. A supported source explicitly requested with no occurrences yields an empty
             table. By default, convert all populated experimental event channels.

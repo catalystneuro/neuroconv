@@ -73,7 +73,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             Path to the folder containing the ``.nidq.bin`` file.
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier. Each entry names a signal of the board in
-            ``source``, by the board's own name: the digital word ``"XD0"``, or an analog channel such as
+            ``event_source``, by the board's own name: the digital word ``"XD0"``, or an analog channel such as
             ``"XA1"``. An entry on the word picks one of its lines in ``detection={"lines": [n], ...}``,
             where a line is its bit position. An entry on an analog channel cuts it into a line with
             ``signal_conditioning={"binarize": c}``. ``on_change`` says which changes are events. If None
@@ -158,13 +158,13 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         }
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
-            descriptor = self._available_signals[entry["source"]]
+            descriptor = self._available_signals[entry["event_source"]]
             if descriptor["kind"] != "word":
                 continue
             line = entry["detection"]["lines"][0]
             if line not in descriptor["bits"]:
                 raise ValueError(
-                    f"Event extraction entry {entry_name!r} reads line {line} of {entry['source']!r}, which the "
+                    f"Event extraction entry {entry_name!r} reads line {line} of {entry['event_source']!r}, which the "
                     f"file did not record. Recorded lines: {descriptor['bits']}."
                 )
         self._event_extraction_configuration = configuration
@@ -259,7 +259,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                     signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}_high_period"
                 )
                 event_extraction_configuration[event_type_source_id] = {
-                    "source": signal_source_id,
+                    "event_source": signal_source_id,
                     "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
                 }
         return event_extraction_configuration
@@ -279,7 +279,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         for event_type_source_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
             onset, end = on_change_by_reading[spec["detection"]]
             detection = {"on_change": {"onset": onset} if end is None else {"onset": onset, "end": end}}
-            entry = {"source": signal_source_id}
+            entry = {"event_source": signal_source_id}
             conditioning = spec["signal_conditioning"]
             if "bits" in conditioning:
                 detection["lines"] = list(conditioning["bits"])
@@ -325,7 +325,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         traces = {}  # read once per signal, however many entries take it as their source
         for event_type_source_id, entry in self._event_extraction_configuration.items():
-            signal_source_id = entry["source"]
+            signal_source_id = entry["event_source"]
             if signal_source_id not in traces:
                 channel_id = self._available_signals[signal_source_id]["channel_id"]
                 # Unscaled (the extractor's default). Required for a word, whose value *is* the bit pattern:
