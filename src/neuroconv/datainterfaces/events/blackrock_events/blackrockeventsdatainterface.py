@@ -19,13 +19,13 @@ from ....utils import DeepDict
 # The payload fields of an event on the digital input port, each with its description. The column is named after
 # the field. The first two are the fields of a packet, and the others are added when events are detected.
 _COLUMN_DESCRIPTIONS = {
-    "digital_input": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
+    "unparsed_data": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
     "packet_insertion_reason": (
         "Why the packet was written, as the bit flags of the Blackrock file specification. Bit 0 is a change "
         "on the digital input port; the other bits changed meaning between spec 2.x and spec 3.0."
     ),
     "event_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
-    "digital_input_at_end": "The native digital input value of the packet that ends the event, -1 if none does.",
+    "unparsed_data_at_end": "The native digital input value of the packet that ends the event, -1 if none does.",
     "packet_insertion_reason_at_end": "The insertion reason of the packet that ends the event, -1 if none does.",
 }
 
@@ -46,9 +46,9 @@ class BlackrockEventsInterface(BaseEventsInterface):
     """Data interface for the digital input events of a Blackrock event file (``.nev``).
 
     The packets of the 16-bit digital input port are the source ``digital_input``. By default they are written as
-    one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the ``digital_input`` value and
-    the ``packet_insertion_reason`` of the packet as columns. The other kinds of event packet in the file, such as
-    comments and recording events, are not read.
+    one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
+    (``unparsed_data``) and the ``packet_insertion_reason`` of the packet as columns. The other kinds of event
+    packet in the file, such as comments and recording events, are not read.
 
     The stored digital input value depends on the capture mode. It can contain the states of the port lines
     or identify the lines that changed in one direction. The interface preserves the value as stored, and reads
@@ -82,7 +82,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier, each on the source ``"digital_input"``. ``separation``
             makes one event type per value of a payload field, for example
-            ``{"by_payload_fields": ["digital_input"]}`` for words captured at a strobe. ``detection`` reads events
+            ``{"by_payload_fields": ["unparsed_data"]}`` for words captured at a strobe. ``detection`` reads events
             on the lines of the port, bit ``k`` being line ``k``, and needs ``digital_input_capture_mode``. With
             ``"16-bit on bit changes"`` every packet holds
             the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
@@ -199,7 +199,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
     def _read_packets(self) -> _EventsData:
         """The packets of the digital input port, one occurrence each, with the fields of the packet as payload."""
         packets = self._events.digital_events
-        payload = dict(digital_input=packets["value"], packet_insertion_reason=packets["insertion_reason"])
+        payload = dict(unparsed_data=packets["value"], packet_insertion_reason=packets["insertion_reason"])
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
         return _EventsData(event_type_source_id="digital_input", timestamps=timestamps, payload=payload)
 
@@ -245,7 +245,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
         payload = {} if event_codes is None else {"event_code": event_codes}
         if end_indices is None:
-            payload["digital_input"] = words[onset_indices]
+            payload["unparsed_data"] = words[onset_indices]
             payload["packet_insertion_reason"] = reasons[onset_indices]
             return _EventsData(
                 event_type_source_id="digital_input", timestamps=timestamps[onset_indices], payload=payload
@@ -256,7 +256,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
         # An event left open has no closing packet. The fields at the onset and at the end are int64 so that -1,
         # which no packet can hold, marks it.
-        for field_source_id, values in (("digital_input", words), ("packet_insertion_reason", reasons)):
+        for field_source_id, values in (("unparsed_data", words), ("packet_insertion_reason", reasons)):
             payload[field_source_id] = values[onset_indices].astype("int64")
             values_at_end = np.full(len(onset_indices), -1, dtype="int64")
             values_at_end[closed] = values[end_indices[closed]]
@@ -297,7 +297,7 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
         raise ValueError(
             f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, where each "
             "packet is already a word captured at a strobe. Use 'separation' with "
-            "{'by_payload_fields': ['digital_input']} to make one event type per word."
+            "{'by_payload_fields': ['unparsed_data']} to make one event type per word."
         )
     raise ValueError(
         f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, which the "
