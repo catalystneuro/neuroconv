@@ -192,7 +192,17 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 
         events = nwbfile.get_events_table("Pooled")
         assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
-        assert list(events["event_type"][:]) == ["events_0", "events_1"] * 4
+        expected_event_types = [
+            "events_0",
+            "events_1",
+            "events_0",
+            "events_1",
+            "events_0",
+            "events_1",
+            "events_0",
+            "events_1",
+        ]
+        assert list(events["event_type"][:]) == expected_event_types
         # Each type owns its own ragged column, so every row holds one type's values and the empty fill
         # for the other, and both have to land on the row the sort moved them to.
         assert [list(cell) for cell in events["conditions_0"][:]] == [
@@ -801,15 +811,15 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_codes_1_timestamps = [0.1, 0.9]
-        expected_codes_3_timestamps = [0.5]
         assert set(nwbfile.events) == {"Codes1", "Codes3"}
 
         codes_1_table = nwbfile.get_events_table("Codes1")
+        expected_codes_1_timestamps = [0.1, 0.9]
         np.testing.assert_allclose(codes_1_table["timestamp"][:], expected_codes_1_timestamps)
         np.testing.assert_array_equal(codes_1_table["event_code"][:], [1, 1])
 
         codes_3_table = nwbfile.get_events_table("Codes3")
+        expected_codes_3_timestamps = [0.5]
         np.testing.assert_allclose(codes_3_table["timestamp"][:], expected_codes_3_timestamps)
         np.testing.assert_array_equal(codes_3_table["event_code"][:], [3])
 
@@ -834,11 +844,13 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.2, 0.4, 0.7, 1.0]
-        expected_event_codes = [1, 2, 2, 1]
         table = nwbfile.get_events_table("Codes")
         assert table.colnames == ("timestamp", "event_code")
+
+        expected_timestamps = [0.2, 0.4, 0.7, 1.0]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_event_codes = [1, 2, 2, 1]
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
     def test_strobe_reads_the_code_at_each_falling_strobe(self):
@@ -860,11 +872,13 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.3, 0.5, 0.8, 1.1]
-        expected_event_codes = [2, 3, 0, 0]
         table = nwbfile.get_events_table("Codes")
         assert table.colnames == ("timestamp", "event_code")
+
+        expected_timestamps = [0.3, 0.5, 0.8, 1.1]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_event_codes = [2, 3, 0, 0]
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
     def test_two_patterns_give_events_with_their_codes(self):
@@ -891,12 +905,15 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.2, 0.4, 0.7, 1.0]
-        expected_durations = [0.1, 0.1, 0.1, 0.1]
-        expected_event_codes = [5, 6, 6, 5]
         table = nwbfile.get_events_table("Trials")
+
+        expected_timestamps = [0.2, 0.4, 0.7, 1.0]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_durations = [0.1, 0.1, 0.1, 0.1]
         np.testing.assert_allclose(table["duration"][:], expected_durations)
+
+        expected_event_codes = [5, 6, 6, 5]
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
     def test_moving_between_listed_patterns_is_not_an_event(self):
@@ -926,12 +943,15 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.3, 0.7]
-        expected_durations = [0.2, 0.1]
-        expected_event_codes = [2, 6]
         table = nwbfile.get_events_table("Trials")
+
+        expected_timestamps = [0.3, 0.7]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_durations = [0.2, 0.1]
         np.testing.assert_allclose(table["duration"][:], expected_durations)
+
+        expected_event_codes = [2, 6]
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
     def test_pattern_leaving_gives_one_event_per_exit(self):
@@ -956,10 +976,12 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.2, 1.0]
-        expected_event_codes = [5, 5]
         table = nwbfile.get_events_table("Exits")
+
+        expected_timestamps = [0.2, 1.0]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_event_codes = [5, 5]
         np.testing.assert_array_equal(table["event_code"][:], expected_event_codes)
 
     def test_end_pairs_line_changes_into_events_with_duration(self):
@@ -982,10 +1004,12 @@ class TestEventDetection:
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        expected_timestamps = [0.30, 0.70]
-        expected_durations = [0.12, np.nan]
         table = nwbfile.get_events_table("Pulses")
+
+        expected_timestamps = [0.30, 0.70]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_durations = [0.12, np.nan]
         np.testing.assert_allclose(table["duration"][:], expected_durations)
 
     def test_onset_keeps_the_line_changes_of_one_direction(self):
@@ -1026,9 +1050,10 @@ class TestEventSeparation:
         )
 
         expected_identifiers = ["choices_0", "choices_1"]
-        expected_rows = {"choices_0": [0, 2, 4, 6], "choices_1": [1, 3, 5, 7]}
         assert interface.get_event_type_source_ids() == expected_identifiers
         assert list(interface.temporal_alignment.keys()) == expected_identifiers
+
+        expected_rows = {"choices_0": [0, 2, 4, 6], "choices_1": [1, 3, 5, 7]}
         events_data_dict = interface._get_events_data_dict()
         for identifier, rows in expected_rows.items():
             events = events_data_dict[identifier]

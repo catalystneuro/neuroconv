@@ -31,29 +31,49 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
 
     def check_extracted_metadata(self, metadata: dict):
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
+
         # The text states a board and a direction but no port. The descriptions are checked in TestNamedTTLValues.
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port_direction"]
+        column_names = list(event_types["event_records"]["columns"])
+        assert column_names == expected_column_names
+
         # The header line "## Time Opened: (m/d/y): 5/29/2012  At Time: 14:23:19.38".
         expected_session_start_time = "2012-05-29T14:23:19.380000"
-
-        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
-        column_names = list(event_types["event_records"]["columns"])
         session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert column_names == expected_column_names
         assert session_start_time == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        event_records = nwbfile.events["EventRecords"]
+
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "port_direction")
+        colnames = event_records.colnames
+        assert colnames == expected_colnames
 
         # The timestamps of the records, which count microseconds, in seconds.
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
+        timestamps = event_records["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
         # The words are unsigned: each has the highest line of the port set, so it is 0x8000 or more.
         expected_ttl_values = [0xFFE1, 0xFFE0, 0xFFE4, 0xFFE2, 0xFFE0]
+        ttl_values = list(event_records["ttl_value"][:])
+        assert ttl_values == expected_ttl_values
+
         expected_ttl_value_dtype = np.uint16
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "port_direction")
+        ttl_value_dtype = event_records["ttl_value"][:].dtype
+        assert ttl_value_dtype == expected_ttl_value_dtype
+
         expected_boards = [0, 0, 0, 0, 0]
+        boards = list(event_records["board"][:])
+        assert boards == expected_boards
+
         expected_port_directions = ["input", "input", "input", "input", "input"]
+        port_directions = list(event_records["port_direction"][:])
+        assert port_directions == expected_port_directions
+
         expected_event_strings = [
             "Cheetah 32 DIO board 0 input TTL (0xFFE1)",
             "Cheetah 32 DIO board 0 input TTL (0xFFE0)",
@@ -61,21 +81,7 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
             "Cheetah 32 DIO board 0 input TTL (0xFFE2)",
             "Cheetah 32 DIO board 0 input TTL (0xFFE0)",
         ]
-
-        event_records = nwbfile.events["EventRecords"]
-        colnames = event_records.colnames
-        timestamps = event_records["timestamp"][:]
-        ttl_values = list(event_records["ttl_value"][:])
-        ttl_value_dtype = event_records["ttl_value"][:].dtype
-        boards = list(event_records["board"][:])
-        port_directions = list(event_records["port_direction"][:])
         event_strings = list(event_records["event_string"][:])
-        assert colnames == expected_colnames
-        assert np.allclose(timestamps, expected_timestamps)
-        assert ttl_values == expected_ttl_values
-        assert ttl_value_dtype == expected_ttl_value_dtype
-        assert boards == expected_boards
-        assert port_directions == expected_port_directions
         assert event_strings == expected_event_strings
 
 
@@ -129,6 +135,7 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        event_records = nwbfile.events["EventRecords"]
 
         expected_event_strings = [
             "Starting Recording",
@@ -144,6 +151,9 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
             "stimulation",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0000).",
         ]
+        event_strings = list(event_records["event_string"][:])
+        assert event_strings == expected_event_strings
+
         # The timestamps of the records, which count microseconds, in seconds.
         expected_timestamps = (
             np.array(
@@ -164,30 +174,31 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
             )
             / 1e6
         )
+        timestamps = event_records["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
         # Only the port 0 records state a board and a port; the named records and the messages leave them empty.
         expected_boards = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
+        boards = event_records["board"][:]
+        np.testing.assert_array_equal(boards, expected_boards)
+
         expected_ports = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
+        ports = event_records["port"][:]
+        np.testing.assert_array_equal(ports, expected_ports)
+
         expected_port_directions = ["", "", "", "", "input", "", "input", "", "", "input", "", "input"]
+        port_directions = list(event_records["port_direction"][:])
+        assert port_directions == expected_port_directions
+
         # The named records keep their TTL value: "detection" is 0x1 and "stimulation" is 0x2.
         expected_ttl_values = [0, 0, 1, 2, 0, 2, 0, 1, 2, 0, 2, 0]
+        ttl_values = list(event_records["ttl_value"][:])
+        assert ttl_values == expected_ttl_values
+
         # The ids in Neuralynx's EventRecID list: 19 is the acquisition software (the start of the recording),
         # 4 is text typed by the user and 11 is the Digital Lynx SX (the named inputs and the port records).
         expected_event_ids = [19, 4, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11]
-
-        event_records = nwbfile.events["EventRecords"]
-        event_strings = list(event_records["event_string"][:])
-        timestamps = event_records["timestamp"][:]
-        boards = event_records["board"][:]
-        ports = event_records["port"][:]
-        port_directions = list(event_records["port_direction"][:])
-        ttl_values = list(event_records["ttl_value"][:])
         event_ids = list(event_records["event_id"][:])
-        assert event_strings == expected_event_strings
-        np.testing.assert_allclose(timestamps, expected_timestamps)
-        np.testing.assert_array_equal(boards, expected_boards)
-        np.testing.assert_array_equal(ports, expected_ports)
-        assert port_directions == expected_port_directions
-        assert ttl_values == expected_ttl_values
         assert event_ids == expected_event_ids
 
 
@@ -220,6 +231,7 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        event_records = nwbfile.events["EventRecords"]
 
         expected_event_strings = [
             "Starting Recording",
@@ -228,17 +240,17 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
             "Stimulation delivery ends",
             "Stopping Recording",
         ]
+        event_strings = list(event_records["event_string"][:])
+        assert event_strings == expected_event_strings
+
         # 19 is the acquisition software in Neuralynx's EventRecID list. 23 is not in the list; it is the id
         # Pegasus writes with its stimulation messages.
         expected_event_ids = [19, 23, 23, 23, 19]
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
-
-        event_records = nwbfile.events["EventRecords"]
-        event_strings = list(event_records["event_string"][:])
         event_ids = list(event_records["event_id"][:])
-        colnames = event_records.colnames
-        assert event_strings == expected_event_strings
         assert event_ids == expected_event_ids
+
+        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
+        colnames = event_records.colnames
         assert colnames == expected_colnames
 
 
@@ -275,19 +287,20 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        stimulation = nwbfile.events["Stimulation"]
 
         # The text of a named input states no board, port or port direction, so the table has none of those columns.
         expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
+        colnames = stimulation.colnames
+        assert colnames == expected_colnames
+
         expected_event_strings = ["stimulation", "stimulation", "stimulation", "stimulation"]
+        event_strings = list(stimulation["event_string"][:])
+        assert event_strings == expected_event_strings
+
         # "stimulation" is line 1 of port 0, so its records carry the word 0x2.
         expected_ttl_values = [2, 2, 2, 2]
-
-        stimulation = nwbfile.events["Stimulation"]
-        colnames = stimulation.colnames
-        event_strings = list(stimulation["event_string"][:])
         ttl_values = list(stimulation["ttl_value"][:])
-        assert colnames == expected_colnames
-        assert event_strings == expected_event_strings
         assert ttl_values == expected_ttl_values
 
 
@@ -316,17 +329,18 @@ class TestPortSource(EventsInterfaceTestMixin):
         # Cheetah did not close this file properly, but the opening time is still in the header, in the line
         # "## Time Opened (m/d/y): 12/13/2019  (h:m:s.ms) 15:13:26.211".
         expected_session_start_time = "2019-12-13T15:13:26.211000"
-        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
-
-        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         session_start_time = metadata["NWBFile"]["session_start_time"]
-        column_names = list(event_types["port_0"]["columns"])
         assert session_start_time == expected_session_start_time
+
+        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
+        event_types = metadata["Events"]["neuralynx_events"]["event_types"]
+        column_names = list(event_types["port_0"]["columns"])
         assert column_names == expected_column_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        port_0 = nwbfile.events["Port0"]
 
         # The 50 records of port 0, in file order; the two records of port 1 and the data loss messages are left out.
         expected_event_strings = [
@@ -381,6 +395,9 @@ class TestPortSource(EventsInterfaceTestMixin):
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0086).",
             "TTL Input on AcqSystem1_0 board 0 port 0 value (0x0087).",
         ]
+        event_strings = list(port_0["event_string"][:])
+        assert event_strings == expected_event_strings
+
         expected_ttl_values = [
             0xC7,
             0xC6,
@@ -433,6 +450,9 @@ class TestPortSource(EventsInterfaceTestMixin):
             0x86,
             0x87,
         ]
+        ttl_values = list(port_0["ttl_value"][:])
+        assert ttl_values == expected_ttl_values
+
         expected_ports = [
             0,
             0,
@@ -485,13 +505,7 @@ class TestPortSource(EventsInterfaceTestMixin):
             0,
             0,
         ]
-
-        port_0 = nwbfile.events["Port0"]
-        event_strings = list(port_0["event_string"][:])
-        ttl_values = list(port_0["ttl_value"][:])
         ports = list(port_0["port"][:])
-        assert event_strings == expected_event_strings
-        assert ttl_values == expected_ttl_values
         assert ports == expected_ports
 
 
@@ -505,16 +519,17 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
 
     def check_extracted_metadata(self, metadata: dict):
-        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
+        assert "session_start_time" not in metadata["NWBFile"]
 
+        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         column_names = list(event_types["event_records"]["columns"])
-        assert "session_start_time" not in metadata["NWBFile"]
         assert column_names == expected_column_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        event_records = nwbfile.events["EventRecords"]
 
         # Line 0 of port 2 rises and falls six times between the start and the stop of the recording.
         expected_event_strings = [
@@ -534,16 +549,16 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
             "TTL Input on AcqSystem1_0 board 0 port 2 value (0x0000).",
             "Stopping Recording",
         ]
+        event_strings = list(event_records["event_string"][:])
+        assert event_strings == expected_event_strings
+
         expected_ttl_values = [0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0]
+        ttl_values = list(event_records["ttl_value"][:])
+        assert ttl_values == expected_ttl_values
+
         # 19 is the acquisition software and 20 is Atlas, the acquisition system, in Neuralynx's EventRecID list.
         expected_event_ids = [19, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 19]
-
-        event_records = nwbfile.events["EventRecords"]
-        event_strings = list(event_records["event_string"][:])
-        ttl_values = list(event_records["ttl_value"][:])
         event_ids = list(event_records["event_id"][:])
-        assert event_strings == expected_event_strings
-        assert ttl_values == expected_ttl_values
         assert event_ids == expected_event_ids
 
 
