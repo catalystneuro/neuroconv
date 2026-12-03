@@ -17,16 +17,14 @@ from ....tools.signal_processing import (
 from ....utils import DeepDict
 
 # The payload fields of an event on the digital input port, each with its description. The column is named after
-# the field. The first two are the fields of a packet, and the others are added when events are detected.
+# the field. The first two are the fields of a packet, and the code is added when events are detected.
 _COLUMN_DESCRIPTIONS = {
     "unparsed_data": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
-    "packet_insertion_reason": (
+    "insertion_reason": (
         "Why the packet was written, as the bit flags of the Blackrock file specification. Bit 0 is a change "
         "on the digital input port; the other bits changed meaning between spec 2.x and spec 3.0."
     ),
     "event_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
-    "unparsed_data_at_end": "The native digital input value of the packet that ends the event, -1 if none does.",
-    "packet_insertion_reason_at_end": "The insertion reason of the packet that ends the event, -1 if none does.",
 }
 
 # The capture modes of the digital input port, worded as Central's Function list words them.
@@ -47,7 +45,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
     The packets of the 16-bit digital input port are the source ``digital_input``. By default they are written as
     one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
-    (``unparsed_data``) and the ``packet_insertion_reason`` of the packet as columns. The other kinds of event
+    (``unparsed_data``) and the ``insertion_reason`` of the packet as columns. The other kinds of event
     packet in the file, such as comments and recording events, are not read.
 
     The stored digital input value depends on the capture mode. It can contain the states of the port lines
@@ -199,7 +197,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
     def _read_packets(self) -> _EventsData:
         """The packets of the digital input port, one occurrence each, with the fields of the packet as payload."""
         packets = self._events.digital_events
-        payload = dict(unparsed_data=packets["value"], packet_insertion_reason=packets["insertion_reason"])
+        payload = dict(unparsed_data=packets["value"], insertion_reason=packets["insertion_reason"])
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
         return _EventsData(event_type_source_id="digital_input", timestamps=timestamps, payload=payload)
 
@@ -208,7 +206,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
         The detection runs on the packets in their order, so each event is found at the index of the packet that
         starts it, and of the packet that ends it for an event with a duration. Those packets give the event its
-        times and its native payload.
+        times, and the packet that starts it gives its insertion reason.
         """
         packets = self._events.digital_events
         words = packets["value"]
@@ -244,23 +242,13 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 end_indices = np.where(np.isnan(durations), -1, onsets + np.nan_to_num(durations)).astype("int64")
 
         payload = {} if event_codes is None else {"event_code": event_codes}
-        if end_indices is None:
-            payload["unparsed_data"] = words[onset_indices]
-            payload["packet_insertion_reason"] = reasons[onset_indices]
-            return _EventsData(
-                event_type_source_id="digital_input", timestamps=timestamps[onset_indices], payload=payload
-            )
-
-        closed = end_indices >= 0
-        durations = np.full(len(onset_indices), np.nan)
-        durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
-        # An event left open has no closing packet. The fields at the onset and at the end are int64 so that -1,
-        # which no packet can hold, marks it.
-        for field_source_id, values in (("unparsed_data", words), ("packet_insertion_reason", reasons)):
-            payload[field_source_id] = values[onset_indices].astype("int64")
-            values_at_end = np.full(len(onset_indices), -1, dtype="int64")
-            values_at_end[closed] = values[end_indices[closed]]
-            payload[f"{field_source_id}_at_end"] = values_at_end
+        payload["insertion_reason"] = reasons[onset_indices]
+        durations = None
+        if end_indices is not None:
+            # An event left open has no closing packet, so its duration is not known.
+            closed = end_indices >= 0
+            durations = np.full(len(onset_indices), np.nan)
+            durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
         return _EventsData(
             event_type_source_id="digital_input",
             timestamps=timestamps[onset_indices],

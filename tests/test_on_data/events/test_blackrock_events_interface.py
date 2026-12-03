@@ -39,8 +39,8 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
                 "column_name": "unparsed_data",
                 "description": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
             },
-            "packet_insertion_reason": {
-                "column_name": "packet_insertion_reason",
+            "insertion_reason": {
+                "column_name": "insertion_reason",
                 "description": (
                     "Why the packet was written, as the bit flags of the Blackrock file specification. Bit 0 is a "
                     "change on the digital input port; the other bits changed meaning between spec 2.x and spec 3.0."
@@ -60,26 +60,26 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
 
-        expected_colnames = ("timestamp", "unparsed_data", "packet_insertion_reason")
+        expected_colnames = ("timestamp", "unparsed_data", "insertion_reason")
         # The six digital input packets (identifier 0) of the file. Each timestamp is the packet's timestamp in
         # samples over the 30 kHz that the file header gives. The value is the 16-bit word of the port, and the
         # insertion reason is the first byte of the packet body, 1 each time.
         expected_timestamps = np.array([4000, 13155, 22297, 31439, 40585, 49741]) / 30_000
         expected_unparsed_data = [59136, 35328, 48896, 33280, 48896, 55808]
         expected_unparsed_data_dtype = np.uint16
-        expected_packet_insertion_reasons = [1, 1, 1, 1, 1, 1]
+        expected_insertion_reasons = [1, 1, 1, 1, 1, 1]
 
         packets = nwbfile.events["DigitalInput"]
         colnames = packets.colnames
         timestamps = packets["timestamp"][:]
         unparsed_data = list(packets["unparsed_data"][:])
         unparsed_data_dtype = packets["unparsed_data"][:].dtype
-        packet_insertion_reasons = list(packets["packet_insertion_reason"][:])
+        insertion_reasons = list(packets["insertion_reason"][:])
         assert colnames == expected_colnames
         assert np.allclose(timestamps, expected_timestamps)
         assert unparsed_data == expected_unparsed_data
         assert unparsed_data_dtype == expected_unparsed_data_dtype
-        assert packet_insertion_reasons == expected_packet_insertion_reasons
+        assert insertion_reasons == expected_insertion_reasons
 
 
 class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
@@ -111,29 +111,13 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_input",)
 
     def check_extracted_metadata(self, metadata: dict):
-        # An event with a duration has the fields of the packet that ends it beside those of the packet that
-        # starts it.
-        expected_task_codes_column_names = ["event_code", "unparsed_data", "packet_insertion_reason"]
-        expected_trial_start_column_names = [
-            "event_code",
-            "unparsed_data",
-            "unparsed_data_at_end",
-            "packet_insertion_reason",
-            "packet_insertion_reason_at_end",
-        ]
-        # The descriptions of the columns a detection adds come from one place in the interface, so they are
-        # checked once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
+        expected_task_codes_column_names = ["event_code", "insertion_reason"]
+        expected_trial_start_column_names = ["event_code", "insertion_reason"]
+        # The description of the column a detection adds comes from one place in the interface, so it is checked
+        # once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
         expected_event_code_column = {
             "column_name": "event_code",
             "description": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
-        }
-        expected_unparsed_data_at_end_column = {
-            "column_name": "unparsed_data_at_end",
-            "description": "The native digital input value of the packet that ends the event, -1 if none does.",
-        }
-        expected_packet_insertion_reason_at_end_column = {
-            "column_name": "packet_insertion_reason_at_end",
-            "description": "The insertion reason of the packet that ends the event, -1 if none does.",
         }
 
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
@@ -141,13 +125,9 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         trial_start_columns = event_types["trial_start"]["columns"]
         trial_start_column_names = list(trial_start_columns)
         event_code_column = trial_start_columns["event_code"]
-        unparsed_data_at_end_column = trial_start_columns["unparsed_data_at_end"]
-        packet_insertion_reason_at_end_column = trial_start_columns["packet_insertion_reason_at_end"]
         assert task_codes_column_names == expected_task_codes_column_names
         assert trial_start_column_names == expected_trial_start_column_names
         assert event_code_column == expected_event_code_column
-        assert unparsed_data_at_end_column == expected_unparsed_data_at_end_column
-        assert packet_insertion_reason_at_end_column == expected_packet_insertion_reason_at_end_column
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -157,63 +137,41 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         # 67524 and 73280 samples over the 30 kHz of the header, with the words 65280, 65296, 65280, 65344,
         # 65349, 65344, 65350 and 65382. The first packet has no earlier state to change from, so each of the
         # other seven is a change of the code. The code is the word without lines 8 to 15, the word minus 65280.
-        expected_task_codes_colnames = ("timestamp", "event_code", "unparsed_data", "packet_insertion_reason")
+        # The insertion reason of every packet is 1.
+        expected_task_codes_colnames = ("timestamp", "event_code", "insertion_reason")
         expected_task_codes_timestamps = np.array([4155, 4814, 16264, 28306, 37442, 67524, 73280]) / 30_000
         expected_task_codes_event_codes = [16, 0, 64, 69, 64, 70, 102]
-        expected_task_codes_unparsed_data = [65296, 65280, 65344, 65349, 65344, 65350, 65382]
+        expected_task_codes_insertion_reasons = [1, 1, 1, 1, 1, 1, 1]
 
         task_codes = nwbfile.events["TaskCodes"]
         task_codes_colnames = task_codes.colnames
         task_codes_timestamps = task_codes["timestamp"][:]
         task_codes_event_codes = list(task_codes["event_code"][:])
-        task_codes_unparsed_data = list(task_codes["unparsed_data"][:])
+        task_codes_insertion_reasons = list(task_codes["insertion_reason"][:])
         assert task_codes_colnames == expected_task_codes_colnames
         assert np.allclose(task_codes_timestamps, expected_task_codes_timestamps)
         assert task_codes_event_codes == expected_task_codes_event_codes
-        assert task_codes_unparsed_data == expected_task_codes_unparsed_data
+        assert task_codes_insertion_reasons == expected_task_codes_insertion_reasons
 
         # Only line 4 is high among lines 0 to 7 when the code is 16. The port enters that state at the second
-        # packet and leaves it at the third, so the trial start lasts from 4155 to 4814 samples. The fields of
-        # those two packets are int64, so that -1 can mark an event that no packet ends.
-        expected_trial_start_colnames = (
-            "timestamp",
-            "event_code",
-            "unparsed_data",
-            "unparsed_data_at_end",
-            "packet_insertion_reason",
-            "packet_insertion_reason_at_end",
-            "duration",
-        )
+        # packet and leaves it at the third, so the trial start lasts from 4155 to 4814 samples.
+        expected_trial_start_colnames = ("timestamp", "event_code", "insertion_reason", "duration")
         expected_trial_start_timestamps = [4155 / 30_000]
         expected_trial_start_durations = [(4814 - 4155) / 30_000]
         expected_trial_start_event_codes = [16]
-        expected_trial_start_unparsed_data = [65296]
-        expected_trial_start_unparsed_data_at_end = [65280]
-        expected_trial_start_packet_insertion_reasons = [1]
-        expected_trial_start_packet_insertion_reasons_at_end = [1]
-        expected_trial_start_unparsed_data_dtype = np.int64
+        expected_trial_start_insertion_reasons = [1]
 
         trial_start = nwbfile.events["TrialStart"]
         trial_start_colnames = trial_start.colnames
         trial_start_timestamps = trial_start["timestamp"][:]
         trial_start_durations = trial_start["duration"][:]
         trial_start_event_codes = list(trial_start["event_code"][:])
-        trial_start_unparsed_data = list(trial_start["unparsed_data"][:])
-        trial_start_unparsed_data_at_end = list(trial_start["unparsed_data_at_end"][:])
-        trial_start_packet_insertion_reasons = list(trial_start["packet_insertion_reason"][:])
-        trial_start_packet_insertion_reasons_at_end = list(trial_start["packet_insertion_reason_at_end"][:])
-        trial_start_unparsed_data_dtype = trial_start["unparsed_data"][:].dtype
-        trial_start_unparsed_data_at_end_dtype = trial_start["unparsed_data_at_end"][:].dtype
+        trial_start_insertion_reasons = list(trial_start["insertion_reason"][:])
         assert trial_start_colnames == expected_trial_start_colnames
         assert np.allclose(trial_start_timestamps, expected_trial_start_timestamps)
         assert np.allclose(trial_start_durations, expected_trial_start_durations)
         assert trial_start_event_codes == expected_trial_start_event_codes
-        assert trial_start_unparsed_data == expected_trial_start_unparsed_data
-        assert trial_start_unparsed_data_at_end == expected_trial_start_unparsed_data_at_end
-        assert trial_start_packet_insertion_reasons == expected_trial_start_packet_insertion_reasons
-        assert trial_start_packet_insertion_reasons_at_end == expected_trial_start_packet_insertion_reasons_at_end
-        assert trial_start_unparsed_data_dtype == expected_trial_start_unparsed_data_dtype
-        assert trial_start_unparsed_data_at_end_dtype == expected_trial_start_unparsed_data_dtype
+        assert trial_start_insertion_reasons == expected_trial_start_insertion_reasons
 
 
 class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
@@ -243,7 +201,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
         # UTC from spec 2.3 on.
         expected_session_start_time = "2026-11-17T18:39:17.957000+00:00"
-        expected_column_names = ["unparsed_data", "packet_insertion_reason"]
+        expected_column_names = ["insertion_reason"]
 
         session_start_time = metadata["NWBFile"]["session_start_time"]
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
@@ -257,18 +215,18 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
 
         # Each packet holding line 8 is one rise of it. Of the 95 digital input packets (identifier 0) of the
         # file, three have bit 8 of the word set, at 208224, 208281 and 209071 samples over the 30 kHz of the
-        # header. Each holds the word 256, which is line 8 alone.
-        expected_colnames = ("timestamp", "unparsed_data", "packet_insertion_reason")
+        # header. The insertion reason of each is 1.
+        expected_colnames = ("timestamp", "insertion_reason")
         expected_timestamps = np.array([208224, 208281, 209071]) / 30_000
-        expected_unparsed_data = [256, 256, 256]
+        expected_insertion_reasons = [1, 1, 1]
 
         line_8 = nwbfile.events["Line8"]
         colnames = line_8.colnames
         timestamps = line_8["timestamp"][:]
-        unparsed_data = list(line_8["unparsed_data"][:])
+        insertion_reasons = list(line_8["insertion_reason"][:])
         assert colnames == expected_colnames
         assert np.allclose(timestamps, expected_timestamps)
-        assert unparsed_data == expected_unparsed_data
+        assert insertion_reasons == expected_insertion_reasons
 
 
 class TestBlackrockEventsInterfaceEdgeCases:
