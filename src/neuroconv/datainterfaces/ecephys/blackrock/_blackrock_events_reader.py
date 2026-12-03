@@ -57,10 +57,6 @@ class _NEVEvents:
     """Structured: `timestamp`, `insertion_reason` and `value`, the 16-bit word of the digital input port."""
 
 
-def _decode_bytes(value: bytes) -> str:
-    return value.split(b"\x00", 1)[0].decode("latin-1").strip()
-
-
 def _read_time_origin(header: np.void) -> datetime | None:
     """The time origin is a Windows SYSTEMTIME, in UTC since spec 2.3 (LB-0110, table 4-1)."""
     if header["year"] == 0:
@@ -109,16 +105,13 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
     # A packet whose timestamp is all ones continues the previous packet's payload (LB-0110, section 4.3).
     is_continuation = np.asarray(packets["timestamp"]) == np.iinfo(timestamp_type).max
 
-    def body_view(packet_id: int, fields: list) -> np.ndarray:
-        used_size = np.dtype(fields).itemsize
-        remainder = packet_size - timestamp_size - 2 - used_size
-        dtype = np.dtype(
-            [("timestamp", timestamp_type), ("packet_id", "<u2"), *fields]
-            + ([("unused", f"V{remainder}")] if remainder > 0 else [])
-        )
-        return np.asarray(packets[(packet_ids == packet_id) & ~is_continuation]).view(dtype)
-
-    digital_packets = body_view(_DIGITAL_PACKET_ID, [("insertion_reason", "u1"), ("reserved", "u1"), ("value", "<u2")])
+    digital_fields = [("insertion_reason", "u1"), ("reserved", "u1"), ("value", "<u2")]
+    remainder = packet_size - timestamp_size - 2 - np.dtype(digital_fields).itemsize
+    digital_dtype = np.dtype(
+        [("timestamp", timestamp_type), ("packet_id", "<u2"), *digital_fields]
+        + ([("unused", f"V{remainder}")] if remainder > 0 else [])
+    )
+    digital_packets = np.asarray(packets[(packet_ids == _DIGITAL_PACKET_ID) & ~is_continuation]).view(digital_dtype)
     digital_events = np.zeros(
         len(digital_packets), dtype=[("timestamp", "<u8"), ("insertion_reason", "u1"), ("value", "<u2")]
     )
@@ -130,7 +123,7 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         spec=spec,
         timestamp_resolution=timestamp_resolution,
         time_origin=_read_time_origin(basic_header),
-        application=_decode_bytes(basic_header["application"]),
-        comment=_decode_bytes(basic_header["comment"]),
+        application=basic_header["application"].split(b"\x00", 1)[0].decode("latin-1").strip(),
+        comment=basic_header["comment"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         digital_events=digital_events,
     )

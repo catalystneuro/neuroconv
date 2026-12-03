@@ -104,9 +104,9 @@ class BlackrockEventsInterface(BaseEventsInterface):
         """
         self.metadata_key = metadata_key or "blackrock_events"
         self._events = read_event_file(file_path)
-        available_sources = _describe_sources(self._events)
-        if not available_sources:
+        if len(self._events.digital_events) == 0:
             raise ValueError(f"'{self._events.file_path.name}' holds no digital input packets.")
+        available_sources = {"digital_input": {"supported_operations": ["detection", "separation"]}}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in (configuration or {}).items():
             if "detection" in entry:
@@ -137,7 +137,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
             ``["digital_input"]`` when the file holds at least one digital input packet, and an empty list
             otherwise.
         """
-        return list(_describe_sources(read_event_file(file_path)))
+        events = read_event_file(file_path)
+        return ["digital_input"] if len(events.digital_events) > 0 else []
 
     def get_metadata(self) -> DeepDict:
         """Get the metadata, with the session start time from the file's time origin.
@@ -195,16 +196,12 @@ class BlackrockEventsInterface(BaseEventsInterface):
         self._events_data_dict = events_data_dict
         return self._events_data_dict
 
-    def _seconds(self, timestamps) -> np.ndarray:
-        return np.asarray(timestamps, dtype="float64") / self._events.timestamp_resolution
-
     def _read_packets(self) -> _EventsData:
         """The packets of the digital input port, one occurrence each, with the fields of the packet as payload."""
         packets = self._events.digital_events
         payload = dict(digital_input=packets["value"], packet_insertion_reason=packets["insertion_reason"])
-        return _EventsData(
-            event_type_source_id="digital_input", timestamps=self._seconds(packets["timestamp"]), payload=payload
-        )
+        timestamps = packets["timestamp"] / self._events.timestamp_resolution
+        return _EventsData(event_type_source_id="digital_input", timestamps=timestamps, payload=payload)
 
     def _detect_on_digital_input(self, entry: dict) -> _EventsData:
         """Read the events of a ``detection`` entry on the lines of the digital input port.
@@ -216,7 +213,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         packets = self._events.digital_events
         words = packets["value"]
         reasons = packets["insertion_reason"]
-        timestamps = self._seconds(packets["timestamp"])
+        timestamps = packets["timestamp"] / self._events.timestamp_resolution
         detection = entry["detection"]
 
         event_codes = None
@@ -270,13 +267,6 @@ class BlackrockEventsInterface(BaseEventsInterface):
             durations=durations,
             payload=payload,
         )
-
-
-def _describe_sources(events) -> dict[str, dict]:
-    """The digital input port with the operations it supports, when the file holds packets of it."""
-    if len(events.digital_events) == 0:
-        return {}
-    return {"digital_input": {"supported_operations": ["detection", "separation"]}}
 
 
 def _check_detection(entry_name: str, detection: dict, capture_mode: str | None) -> None:
