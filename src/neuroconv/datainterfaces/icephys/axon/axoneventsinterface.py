@@ -43,7 +43,8 @@ class AxonEventsInterface(BaseEventsInterface):
             Display conversion progress.
         """
         self._abf_tags = read_abf_tags(file_path)
-        self._configuration = event_extraction_configuration
+        available_sources = {"tags": {"supported_operations": ["separation"]}}
+        self._configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self.metadata_key = metadata_key or f"{Path(file_path).stem}_axon_events"
         super().__init__(
             file_path=file_path,
@@ -75,20 +76,9 @@ class AxonEventsInterface(BaseEventsInterface):
         selection_fields = {**payload, "tag_type": tags["type_name"]}
         configuration = self._configuration
         if configuration is None:
-            configuration = {"tags": {"separation": {"by_payload_fields": ["tag_type"]}}}
-        if not isinstance(configuration, dict) or not configuration:
-            raise ValueError("event_extraction_configuration must be a non-empty dictionary.")
+            configuration = {"tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}}
         result, origins = {}, {}
         for name, entry in configuration.items():
-            if not isinstance(name, str) or not name or not isinstance(entry, dict):
-                raise ValueError("Each extraction entry must have a non-empty name and a dictionary value.")
-            if set(entry) - {"source", "separation"}:
-                raise ValueError(f"Unsupported keys in extraction entry '{name}'.")
-            if entry.get("source", "tags") != "tags":
-                raise ValueError(
-                    f"Source {entry.get('source')!r} is unavailable; available sources: ['tags']. "
-                    "Call get_available_event_sources() to list them."
-                )
             fields, groups, missing_labels = self._group_tags(entry.get("separation"), selection_fields, tags)
             for values, indices in groups:
                 identifier = "_".join(
@@ -117,16 +107,7 @@ class AxonEventsInterface(BaseEventsInterface):
     def _group_tags(separation, payload, tags):
         if separation is None:
             return [], [((), np.arange(len(tags)))], []
-        if not isinstance(separation, dict) or set(separation) - {"by_payload_fields", "select"}:
-            raise ValueError("Invalid separation in extraction entry.")
-        fields = separation.get("by_payload_fields")
-        if (
-            not isinstance(fields, list)
-            or len(fields) not in (1, 2)
-            or any(not isinstance(field, str) for field in fields)
-            or len(set(fields)) != len(fields)
-        ):
-            raise ValueError("by_payload_fields must contain one or two distinct field names.")
+        fields = separation["by_payload_fields"]
         if any(field not in payload for field in fields):
             raise ValueError(f"Unknown payload field; available fields: {list(payload)}.")
         indexed = {}
@@ -141,12 +122,10 @@ class AxonEventsInterface(BaseEventsInterface):
                 for field in fields
             )
             indexed.setdefault(values, []).append(index)
-        selection = separation.get("select")
-        if selection is None:
+        selection = separation["select"]
+        if selection == "all":
             values_list = list(indexed)
         else:
-            if not isinstance(selection, list):
-                raise ValueError("select must be a list.")
             values_list = []
             for item in selection:
                 if len(fields) == 1:

@@ -19,6 +19,8 @@ class TestAxonEventsInterface(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
     expected_temporal_alignment_keys = ("tags_time", "tags_comment")
     expected_event_sources = ("tags",)
+    # time_and_comment.abf holds one time tag and one comment tag.
+    expected_rows_per_table = {"TimeAndCommentAxonEventsTagsTime": 1, "TimeAndCommentAxonEventsTagsComment": 1}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -104,7 +106,7 @@ def test_separation_and_empty_selection():
 def test_two_field_selection():
     configuration = {
         "markers": {
-            "source": "tags",
+            "event_source": "tags",
             "separation": {
                 "by_payload_fields": ["tag_type", "comment"],
                 "select": [{"tag_type": "time", "comment": None}],
@@ -121,11 +123,11 @@ def test_two_field_selection():
 
 
 def test_missing_source_and_wrong_value_type():
-    with pytest.raises(ValueError, match="available sources"):
+    with pytest.raises(ValueError, match="requests missing source 'other'"):
         AxonEventsInterface(
-            file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration={"x": {"source": "other"}}
+            file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration={"x": {"event_source": "other"}}
         )
-    configuration = {"x": {"source": "tags", "separation": {"by_payload_fields": ["tag_type"], "select": [1]}}}
+    configuration = {"x": {"event_source": "tags", "separation": {"by_payload_fields": ["tag_type"], "select": [1]}}}
     with pytest.raises(ValueError, match="recorded values have type"):
         AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration=configuration)
 
@@ -218,7 +220,7 @@ def test_missing_identifier_fallback_is_per_field(monkeypatch):
     reader = axoneventsinterface.read_abf_tags(TAG_PATH / "annotation_and_voice_uncompressed.abf")
     reader.tags["comment"][1] = "missing"
     monkeypatch.setattr(axoneventsinterface, "read_abf_tags", lambda file_path: reader)
-    configuration = {"x": {"separation": {"by_payload_fields": ["comment", "annotation"]}}}
+    configuration = {"x": {"separation": {"by_payload_fields": ["comment", "annotation"], "select": "all"}}}
     # The test sets the comment of the second tag to the text missing, so the time tag, whose comment is empty,
     # takes the label not_recorded in the comment position. A tag that is not an annotation tag has no annotation,
     # which takes the label missing, according to the source code.
