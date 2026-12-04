@@ -6,7 +6,7 @@ from ._ethovision_reader import _open_scoring_sheets, get_available_scorings, pa
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools import get_module
 from ....tools.behavior import _add_ethogram_to_nwbfile
-from ....utils import DeepDict, to_camel_case, to_snake_case
+from ....utils import DeepDict, to_snake_case
 
 
 class EthoVisionManualScoringInterface(BaseEventsInterface):
@@ -86,7 +86,7 @@ class EthoVisionManualScoringInterface(BaseEventsInterface):
         )
         self._arena = self._scoring_sheet.arena
         self.metadata_key = metadata_key or f"ethovision_{to_snake_case(f'{self._arena}_{self._subject}')}"
-        self._manual_scoring_metadata_key = f"ethovision_{to_snake_case(self._arena)}_manual_scoring"
+        self._manual_scoring_metadata_key = "ethovision_manual_scoring"
         self._scoring_events = [event for event in self._scoring_sheet.events if event.subject == self._subject]
         super().__init__(
             file_path=file_path,
@@ -113,19 +113,18 @@ class EthoVisionManualScoringInterface(BaseEventsInterface):
         if start_time:
             metadata["NWBFile"]["session_start_time"] = parse_start_time(start_time=start_time)
 
-        arena_suffix = to_camel_case(to_snake_case(self._arena))
         metadata["Behavior"]["Ethograms"][self._manual_scoring_metadata_key] = {
             "Ethogram": {
-                "name": f"EthoVisionEthogram{arena_suffix}",
+                "name": "EthoVisionEthogram",
                 "description": "Behavior catalogue inferred from EthoVision manual-scoring rows.",
             },
             "EthogramBouts": {
-                "name": f"EthoVisionEthogramBouts{arena_suffix}",
+                "name": "EthoVisionEthogramBouts",
                 "description": "Closed state bouts from EthoVision manual scoring.",
             },
         }
         metadata["Events"]["EventTables"][self._manual_scoring_metadata_key] = {
-            "table_name": f"EthoVisionManualScoring{arena_suffix}",
+            "table_name": "EthoVisionManualScoring",
             "description": "Manual-scoring events from an EthoVision export.",
         }
         event_types = metadata["Events"][self.metadata_key]["event_types"]
@@ -230,6 +229,6 @@ class EthoVisionManualScoringInterface(BaseEventsInterface):
                     "data": [self._arena] * len(closed_bouts),
                 },
             },
-            # Every subject scored in this arena writes into one arena-level bouts table.
+            # Every subject and arena scored in the file writes into one bouts table.
             extend_bouts=True,
         )

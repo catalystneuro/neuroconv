@@ -47,7 +47,6 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
             "detection": {"on_change": {"onset": "rising"}},
         }
     }
-    METADATA_KEY = "intan_analog_events"
     data_interface_cls = IntanAnalogEventsInterface
     expected_event_sources = (
         "ANALOG-IN-1",
@@ -62,16 +61,16 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-OUT-2",
     )
     expected_rows_per_table = {"ANALOG-IN-1": 4072}
+    expected_columns_per_table = {"ANALOG-IN-1": ("timestamp",)}
     expected_temporal_alignment_keys = ("ANALOG-IN-1",)
     interface_kwargs = dict(
         file_path=FILE_PATH,
         event_extraction_configuration=CONFIGURATION,
-        metadata_key=METADATA_KEY,
     )
 
     def check_extracted_metadata(self, metadata):
         assert metadata["Events"] == {
-            self.METADATA_KEY: {"event_types": {"ANALOG-IN-1": {"event_name": "ANALOG-IN-1"}}}
+            "intan_analog_events": {"event_types": {"ANALOG-IN-1": {"event_name": "ANALOG-IN-1"}}}
         }
 
     def run_custom_checks(self):
