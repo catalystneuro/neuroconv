@@ -20,6 +20,7 @@ class TestCSVEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = CSVEventsInterface
     expected_event_sources = ("table",)
     expected_rows_per_table = {"Ttl": 4}
+    expected_columns_per_table = {"Ttl": ("timestamp",)}
     expected_temporal_alignment_keys = ("ttl",)
 
     @pytest.fixture(scope="class", autouse=True)

@@ -27,6 +27,7 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs",)
     expected_rows_per_table = {"DIGITAL-IN-01": 1}
+    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "duration")}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -99,6 +100,14 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         "DIGITAL-OUT-13": 3,
         "DIGITAL-OUT-14": 10,
         "DIGITAL-OUT-15": 10,
+    }
+    expected_columns_per_table = {
+        "DIGITAL-IN-13": ("timestamp", "duration"),
+        "DIGITAL-IN-14": ("timestamp", "duration"),
+        "DIGITAL-IN-15": ("timestamp", "duration"),
+        "DIGITAL-OUT-13": ("timestamp", "duration"),
+        "DIGITAL-OUT-14": ("timestamp", "duration"),
+        "DIGITAL-OUT-15": ("timestamp", "duration"),
     }
     expected_temporal_alignment_keys = (
         "DIGITAL-IN-13",
@@ -204,6 +213,7 @@ class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs", "digital_outputs")
     expected_rows_per_table = {"DIGITAL-IN-01": 0, "DIGITAL-IN-14": 10}
+    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp",), "DIGITAL-IN-14": ("timestamp", "duration")}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01", "DIGITAL-IN-14")
     interface_kwargs = dict(
         file_path=FILE_PATH,

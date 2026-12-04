@@ -18,6 +18,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
     expected_rows_per_table = {"Events": 4}
+    expected_columns_per_table = {"Events": ("timestamp",)}
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -343,6 +344,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         meanings_table = events.meanings_tables["choice_meanings"]
         value_to_meaning = dict(zip(meanings_table["value"][:], meanings_table["meaning"][:]))
         assert value_to_meaning["GO"] == "A go outcome."
+
+        # The event_description of a type alone on its table becomes the table's description.
+        expected_description = "Trial choices."
+        description = events.description
+        assert description == expected_description
 
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is

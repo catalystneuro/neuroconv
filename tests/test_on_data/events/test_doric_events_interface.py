@@ -26,6 +26,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("Camera1", "DigitalIO")
     expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
+    expected_columns_per_table = {"Camera1": ("timestamp", "duration"), "DigitalCh1": ("timestamp",)}
     expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -129,6 +130,11 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("CAM1", "EXC1", "EXC2")
     expected_rows_per_table = {"CAM1": 3, "EXC1": 1, "EXC2": 2}
+    expected_columns_per_table = {
+        "CAM1": ("timestamp", "duration"),
+        "EXC1": ("timestamp", "duration"),
+        "EXC2": ("timestamp", "duration"),
+    }
     expected_temporal_alignment_keys = ("CAM1", "EXC1", "EXC2")
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -261,6 +267,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("DigitalIO",)
     expected_rows_per_table = {"DI--O-1": 5}
+    expected_columns_per_table = {"DI--O-1": ("timestamp", "duration")}
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
