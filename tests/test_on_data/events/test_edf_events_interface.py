@@ -183,6 +183,25 @@ def test_edf_annotation_selection_roundtrip_through_converter(tmp_path):
         assert absent_annotation_dtype_kind == expected_absent_annotation_dtype_kind
 
 
+def test_edf_separated_type_without_durations_writes_no_duration_column():
+    # In event_edge_cases.edf, "instantaneous_no_duration_field" writes no duration and
+    # "overlapping_epoch_first" writes 4, so only the second type has a duration column.
+    interface = EDFEventsInterface(
+        file_path=_EVENTS_PATH / "event_edge_cases.edf",
+        event_extraction_configuration={
+            "edge": {
+                "separation": {
+                    "by_payload_fields": ["annotation"],
+                    "select": ["instantaneous_no_duration_field", "overlapping_epoch_first"],
+                }
+            }
+        },
+    )
+    events = interface._get_events_data_dict()
+    assert events["edge_instantaneous_no_duration_field"].durations is None
+    np.testing.assert_array_equal(events["edge_overlapping_epoch_first"].durations, [4])
+
+
 def test_edf_annotation_separation_requires_select():
     with pytest.raises(ValueError, match="select"):
         EDFEventsInterface(

@@ -52,6 +52,19 @@ class EDFEventsInterface(BaseEventsInterface):
             Whether to print status messages.
         """
         self.metadata_key = metadata_key or Path(file_path).stem
+        configuration = self._resolve_event_sources(
+            event_extraction_configuration, {_ANNOTATIONS_SOURCE: {"supported_operations": ["separation"]}}
+        )
+        if configuration is None:
+            configuration = {"EDFAnnotations": {"event_source": _ANNOTATIONS_SOURCE}}
+        for entry_name, entry in configuration.items():
+            fields = entry.get("separation", {}).get("by_payload_fields", ["annotation"])
+            if fields != ["annotation"]:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} separates by {fields}, but an EDF annotation "
+                    "carries one field, 'annotation'."
+                )
+        self._event_extraction_configuration = configuration
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
@@ -72,31 +85,23 @@ class EDFEventsInterface(BaseEventsInterface):
         self._session_start_time, timestamps, durations, annotations = _read_annotations(self.source_data["file_path"])
         order = np.argsort(timestamps, kind="stable")
         timestamps, durations, annotations = timestamps[order], durations[order], annotations[order]
-        configuration = self._resolve_event_sources(
-            self.source_data["event_extraction_configuration"],
-            {_ANNOTATIONS_SOURCE: {"supported_operations": ["separation"]}},
-        )
-        if configuration is None:
-            configuration = {"EDFAnnotations": {"event_source": _ANNOTATIONS_SOURCE}}
-        for entry_name, entry in configuration.items():
-            fields = entry.get("separation", {}).get("by_payload_fields", ["annotation"])
-            if fields != ["annotation"]:
-                raise ValueError(
-                    f"Event extraction entry {entry_name!r} separates by {fields}, but an EDF annotation "
-                    "carries one field, 'annotation'."
-                )
-
+        configuration = self._event_extraction_configuration
         events_by_entry = {
             entry_name: _EventsData(
                 event_type_source_id=entry_name,
                 timestamps=timestamps,
-                durations=durations if not np.isnan(durations).all() else None,
+                durations=durations,
                 payload={"annotation": annotations},
             )
             for entry_name in configuration
         }
-        self._events_data_dict = _separate_events(configuration, events_by_entry)
-        return self._events_data_dict
+        events = _separate_events(configuration, events_by_entry)
+        # An annotation without a duration reads as NaN, so a type whose annotations all lack one writes none.
+        for event_type in events.values():
+            if np.isnan(event_type.durations).all():
+                event_type.durations = None
+        self._events_data_dict = events
+        return events
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
