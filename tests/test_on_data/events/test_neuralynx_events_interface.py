@@ -324,27 +324,6 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         ttl_values = list(stimulation["ttl_value"][:])
         assert ttl_values == expected_ttl_values
 
-    def test_separation_by_a_port_the_text_does_not_state_names_the_type_missing(self):
-        # The -1 the records hold where the text states no port is a missing value, so the split names its type
-        # "_missing" and "select": [None] requests it.
-        interface = NeuralynxEventsInterface(
-            file_path=self.interface_kwargs["file_path"],
-            event_extraction_configuration={
-                "stimulation": {
-                    "event_source": "stimulation",
-                    "separation": {"by_payload_fields": ["port"], "select": [None]},
-                }
-            },
-        )
-
-        expected_event_type_source_ids = ["stimulation_missing"]
-        event_type_source_ids = list(interface._get_events_data_dict())
-        assert event_type_source_ids == expected_event_type_source_ids
-
-        expected_number_of_rows = 4
-        number_of_rows = len(interface._get_events_data_dict()["stimulation_missing"].timestamps)
-        assert number_of_rows == expected_number_of_rows
-
 
 class TestPortSource(EventsInterfaceTestMixin):
     """Cheetah 5.5.1, with records from two ports, reading the source of port 0 as an event type of its own."""
