@@ -5,8 +5,6 @@ from datetime import datetime
 
 import numpy as np
 import pytest
-from ndx_ethogram import EthogramBouts
-from numpy.testing import assert_allclose
 from pynwb import read_nwb
 
 from neuroconv import ConverterPipe
@@ -14,11 +12,10 @@ from neuroconv.datainterfaces.behavior.ethovision.ethovisionmanualscoringinterfa
     EthoVisionManualScoringInterface,
 )
 from neuroconv.datainterfaces.behavior.ethovision.ethovisiontrackinterface import EthoVisionTrackInterface
-from neuroconv.tools.testing._nwbfile_times import (
-    _get_nwbfile_durations,
-    _get_nwbfile_times,
+from neuroconv.tools.testing.data_interface_mixins import (
+    EthogramInterfaceTestMixin,
+    EventsInterfaceTestMixin,
 )
-from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
 try:
     from ..setup_paths import BEHAVIOR_DATA_PATH, OUTPUT_PATH
@@ -28,68 +25,7 @@ except ImportError:
 ETHOVISION_FOLDER_PATH = BEHAVIOR_DATA_PATH / "ethovision"
 
 
-class EthoVisionManualScoringTestMixin(EventsInterfaceTestMixin):
-    """The checks every EthoVision Manual Scoring conversion shares."""
-
-    def test_temporal_alignment_set_times_reaches_the_nwbfile(self, setup_interface):
-        """Every time the interface writes is replaced, except that a bout ends its kept duration after its new start.
-
-        Overrides the shared check, which expects every written time to take the replacement. ``set_times`` keeps
-        the durations, and the bouts table is derived from the events, so a bout's ``stop_time`` is its replaced
-        ``start_time`` plus the duration it had.
-        """
-        shift = 1.5
-        stretch = 2.0
-
-        metadata = self.interface.get_metadata()
-        metadata["NWBFile"].setdefault("session_start_time", datetime.now().astimezone())
-
-        original_nwbfile = self.interface.create_nwbfile(metadata=metadata, **self.conversion_options)
-        original_times = _get_nwbfile_times(original_nwbfile)
-        original_durations = _get_nwbfile_durations(original_nwbfile)
-        # Found by type rather than by name, since the bouts table is named after the arena.
-        bouts_stop_time_identifiers = {
-            f"{table.parent.name}/{table.name}/stop_time"
-            for table in original_nwbfile.objects.values()
-            if isinstance(table, EthogramBouts)
-        }
-
-        replaced_interface = self.data_interface_cls(**self.interface_kwargs)
-        for key in replaced_interface.temporal_alignment.keys():
-            time_bearing_object = replaced_interface.temporal_alignment[key]
-            time_bearing_object.set_times(time_bearing_object.get_times() * stretch + shift)
-        replaced_nwbfile = replaced_interface.create_nwbfile(metadata=metadata, **self.conversion_options)
-        replaced_times = _get_nwbfile_times(replaced_nwbfile)
-        replaced_durations = _get_nwbfile_durations(replaced_nwbfile)
-
-        assert replaced_times.keys() == original_times.keys()
-        for identifier, times in original_times.items():
-            if identifier in bouts_stop_time_identifiers:
-                start_identifier = identifier.removesuffix("stop_time") + "start_time"
-                bout_durations = times - original_times[start_identifier]
-                expected_times = replaced_times[start_identifier] + bout_durations
-            else:
-                expected_times = times * stretch + shift
-            assert_allclose(
-                replaced_times[identifier],
-                expected_times,
-                rtol=0,
-                atol=1e-9,
-                err_msg=f"{identifier} was written but did not follow `set_times`",
-            )
-
-        assert replaced_durations.keys() == original_durations.keys()
-        for identifier, durations in original_durations.items():
-            assert_allclose(
-                replaced_durations[identifier],
-                durations,
-                rtol=0,
-                atol=1e-9,
-                err_msg=f"{identifier} changed under `set_times`, which keeps the durations",
-            )
-
-
-class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
+class TestEthoVisionManualScoring(EthogramInterfaceTestMixin, EventsInterfaceTestMixin):
     """The `two_c57` stub: a Manual Scoring sheet beside the Track, with point events and state bouts."""
 
     file_path = ETHOVISION_FOLDER_PATH / "excel/single_arena_single_subject/track_and_manual_scoring/two_c57.xlsx"
@@ -144,6 +80,7 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
 
         bouts_table = behavior_module["EthoVisionEthogramBouts"]
         assert bouts_table.bout_concurrency is None
+        assert bouts_table.source_events.name == "EthoVisionManualScoring"
         bouts = bouts_table.to_dataframe()
         assert len(bouts) == self.expected_number_of_bouts
         assert set(bouts["subject"]) == {"Subject 1"}
@@ -155,7 +92,7 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
         )
 
 
-class TestEthoVisionManualScoringOnly(EthoVisionManualScoringTestMixin):
+class TestEthoVisionManualScoringOnly(EthogramInterfaceTestMixin, EventsInterfaceTestMixin):
     """A Manual Scoring sheet exported without any Track, so the session start comes from the sheet's own header."""
 
     file_path = ETHOVISION_FOLDER_PATH / "excel/single_arena_single_subject/manual_scoring_only/manual_scoring.xlsx"
@@ -228,7 +165,7 @@ class TestEthoVisionManualScoringEdgeCases:
         nwbfile = interface.create_nwbfile()
 
         events = nwbfile.events["EthoVisionManualScoring"].to_dataframe()
-        first_sniff = events[events["event_type"] == "Sniff"].iloc[0]
+        first_sniff = events[events["label"] == "Sniff"].iloc[0]
         assert np.isclose(first_sniff["timestamp"], 112.6)
         assert np.isclose(first_sniff["duration"], 6.134)
 
@@ -302,3 +239,34 @@ class TestEthoVisionManualScoringEdgeCases:
         assert "EthoVisionEthogram" in behavior_module.data_interfaces
         assert "EthoVisionEthogramBouts" in behavior_module.data_interfaces
         assert len(nwbfile.events["EthoVisionManualScoring"]) == 35
+
+    def test_two_interfaces_share_one_record_catalogue_and_bouts_table(self):
+        """A second interface adds its rows to the tables the first wrote, and the bouts stay in time order.
+
+        No published export scores more than one subject, so two single-subject exports stand in for two
+        subjects of one scoring. Their bouts interleave in time, so appending the second interface's bouts
+        after the first's leaves `start_time` going backwards unless the table is re-sorted.
+        """
+        first_interface = EthoVisionManualScoringInterface(
+            file_path=TestEthoVisionManualScoring.file_path, metadata_key="first_subject"
+        )
+        second_interface = EthoVisionManualScoringInterface(
+            file_path=TestEthoVisionManualScoringOnly.file_path, metadata_key="second_subject"
+        )
+        converter = ConverterPipe(data_interfaces=dict(First=first_interface, Second=second_interface))
+
+        nwbfile = converter.create_nwbfile()
+
+        behavior_module = nwbfile.processing["behavior"]
+        assert set(behavior_module.data_interfaces) == {"EthoVisionEthogram", "EthoVisionEthogramBouts"}
+        expected_number_of_events = 35 + 30
+        expected_number_of_behaviors = 8 + 5
+        expected_number_of_bouts = 31 + 30
+        events = nwbfile.events["EthoVisionManualScoring"]
+        catalogue = behavior_module["EthoVisionEthogram"]
+        bouts = behavior_module["EthoVisionEthogramBouts"]
+        assert len(events) == expected_number_of_events
+        assert len(catalogue) == expected_number_of_behaviors
+        assert len(bouts) == expected_number_of_bouts
+        start_times = bouts["start_time"][:]
+        assert np.all(np.diff(start_times) >= 0)

@@ -1623,6 +1623,8 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         assert catalogue.description == catalogue_entry["description"]
         assert set(bouts["label"][:]) <= set(catalogue["behavior"][:])
         nwbfile.read_io.close()
+        # A manual scorer is also an events interface, and the events mixin checks its record.
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
 
     def test_metadata_propagation(self, setup_interface):
         """The names, descriptions, annotator and labeling method of the two entries reach the written objects."""
@@ -1852,10 +1854,12 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
                 table_name = _to_events_table_name(table_metadata_key)
             table = nwbfile.get_events_table(table_name)
 
-            # In a shared table this type's rows are the ones labelled with its event_name.
+            # In a shared table this type's rows are the ones labelled with its event_name, in the `label`
+            # column of an EthogramEvents and the `event_type` column of any other table.
+            type_column_name = "label" if type(table).__name__ == "EthogramEvents" else "event_type"
             rows = np.arange(len(table))
-            if "event_type" in table.colnames:
-                rows = np.flatnonzero(np.asarray(table["event_type"][:]) == entry["event_name"])
+            if type_column_name in table.colnames:
+                rows = np.flatnonzero(np.asarray(table[type_column_name][:]) == entry["event_name"])
             written_timestamps = np.asarray(table["timestamp"][:])[rows]
 
             assert_allclose(written_timestamps, self.interface.get_event_times(event_type_source_id))

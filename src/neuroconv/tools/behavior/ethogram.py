@@ -230,10 +230,12 @@ def _add_ethogram_bouts_to_nwbfile(
         A ``MeaningsTable`` for a bouts column, ``label`` included, as
         ``{name: {"description": str, "meanings": {value: meaning}}}``. A column with no meanings gets none.
     extend_bouts : bool, default: False
-        Whether to append to an ``EthogramBouts`` of the same name already in the file. Otherwise that name
-        already in the file raises.
+        Whether to append to an ``EthogramBouts`` of the same name already in the file, re-sorting its rows by
+        ``start_time``. Otherwise that name already in the file raises.
     """
     from ndx_ethogram import EthogramBouts
+
+    from ..events import _sort_table_rows
 
     bout_columns = bout_columns or {}
     column_meanings = column_meanings or {}
@@ -245,6 +247,7 @@ def _add_ethogram_bouts_to_nwbfile(
 
     behavior_module = get_module(nwbfile=nwbfile, name="behavior")
     bouts = behavior_module.data_interfaces.get(bouts_metadata["name"]) if extend_bouts else None
+    is_extending = bouts is not None
     if bouts is None:
         bouts_description = {"description": bouts_metadata["description"]} if bouts_metadata.get("description") else {}
         bouts = EthogramBouts(
@@ -274,6 +277,10 @@ def _add_ethogram_bouts_to_nwbfile(
             label=labels[index],
             **{name: column["data"][index] for name, column in bout_columns.items()},
         )
+    # Each writer adds its bouts in time order, but appended after another writer's they can start
+    # earlier than the rows already there.
+    if is_extending:
+        _sort_table_rows(bouts, column_name="start_time")
 
     for name, meanings_specification in column_meanings.items():
         if not meanings_specification["meanings"]:
