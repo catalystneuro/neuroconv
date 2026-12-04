@@ -5,9 +5,8 @@ from pydantic import FilePath, validate_call
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...ophys.inscopix._inscopix_gpio_reader import get_gpio_channel_inventory, read_gpio
-from ...ophys.inscopix.inscopixgpiodatainterface import _to_snake_case
 from ....tools.signal_processing import _detect_occurrences
-from ....utils import DeepDict
+from ....utils import DeepDict, to_snake_case
 
 # How the eight digital inputs and eight digital outputs are wired on the DAQ box is not documented
 # publicly, and it decides whether they are one port each or eight sources each. Until it is known they
@@ -180,7 +179,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
 
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": _to_snake_case(event_type_source_id),
+                "event_name": to_snake_case(event_type_source_id),
                 "event_description": f"Events derived from Inscopix GPIO channel '{event_type_source_id}'.",
             }
         return metadata
