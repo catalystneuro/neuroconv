@@ -404,7 +404,7 @@ def _detect_occurrences(
     """Detect the occurrences of one resolved ``event_extraction_configuration`` entry on a sampled signal.
 
     ``signal_conditioning`` cuts an analog signal into a line. Otherwise ``detection.lines`` picks the line
-    out of the source, which is line 0 when the source has a single one. ``on_change`` then says which
+    out of the source. ``on_change`` then says which
     changes of that line are events, and ``timestamp_estimate`` which sample time each takes.
 
     Parameters
@@ -429,7 +429,7 @@ def _detect_occurrences(
     if "signal_conditioning" in entry:
         line = _condition_signal(trace, entry["signal_conditioning"])
     else:
-        line = _condition_signal(trace, {"bits": detection.get("lines", [0])})
+        line = _condition_signal(trace, {"bits": detection["lines"]})
     reading = _ON_CHANGE_READINGS[(detection["on_change"]["onset"], detection["on_change"].get("end"))]
     onset_samples, offset_samples = _detect_events(line, reading)
     return _samples_to_seconds(
@@ -463,7 +463,7 @@ def _detect_code_changes(
     -------
     onsets : numpy.ndarray
         The time of each occurrence, in seconds.
-    event_codes : numpy.ndarray
+    lines_codes : numpy.ndarray
         The code each occurrence changed to, as the narrowest unsigned integer type that holds it.
     """
     detection = entry["detection"]
@@ -476,8 +476,8 @@ def _detect_code_changes(
         timestamps=timestamps,
         event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
     )
-    event_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
-    return onsets, event_codes
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, lines_codes
 
 
 def _detect_strobed_codes(
@@ -503,7 +503,7 @@ def _detect_strobed_codes(
     -------
     onsets : numpy.ndarray
         The time of each strobe, in seconds.
-    event_codes : numpy.ndarray
+    lines_codes : numpy.ndarray
         The code read at each strobe, as the narrowest unsigned integer type that holds it.
     """
     detection = entry["detection"]
@@ -518,8 +518,8 @@ def _detect_strobed_codes(
         timestamps=timestamps,
         event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
     )
-    event_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
-    return onsets, event_codes
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, lines_codes
 
 
 # The reading of `_detect_events` that each `on_pattern` onset and end of an `event_extraction_configuration`
@@ -558,7 +558,7 @@ def _detect_pattern_changes(
         The time of each occurrence, in seconds.
     durations : numpy.ndarray or None
         The duration of each occurrence when ``on_pattern`` has an ``end``, otherwise ``None``.
-    event_codes : numpy.ndarray
+    lines_codes : numpy.ndarray
         The code the lines changed to at each onset, ``detection.lines[k]`` supplying bit ``k``, as the
         narrowest unsigned integer type that holds it.
     """
@@ -576,8 +576,8 @@ def _detect_pattern_changes(
         timestamps=timestamps,
         event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
     )
-    event_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
-    return onsets, durations, event_codes
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, durations, lines_codes
 
 
 def _run_length_encode_labels(

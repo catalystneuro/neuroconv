@@ -5,6 +5,10 @@ Axon Events
 -----------
 .. automodule:: neuroconv.datainterfaces.icephys.axon.axoneventsinterface
 
+Blackrock Events
+----------------
+.. automodule:: neuroconv.datainterfaces.events.blackrock_events.blackrockeventsdatainterface
+
 CSV Events
 ----------
 .. automodule:: neuroconv.datainterfaces.events.csv_events.csveventsdatainterface
@@ -33,6 +37,10 @@ NPM Events
 ----------
 .. automodule:: neuroconv.datainterfaces.events.npm_events.npmeventsdatainterface
 
+OpenEphys Binary Events
+-----------------------
+.. automodule:: neuroconv.datainterfaces.events.openephys_events.openephysbinaryeventsdatainterface
+
 pyPhotometry Events
 -------------------
 .. autoclass:: neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface
@@ -48,3 +56,7 @@ Inscopix GPIO Events
 Plexon Events
 -------------
 .. autoclass:: neuroconv.datainterfaces.ecephys.plexon.plexoneventsinterface.PlexonEventsInterface
+
+Plexon2 Events
+--------------
+.. automodule:: neuroconv.datainterfaces.ecephys.plexon.plexon2eventsinterface

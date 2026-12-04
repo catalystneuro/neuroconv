@@ -50,7 +50,7 @@ Derive discrete events from the digital and coded channels with
 :py:class:`~neuroconv.datainterfaces.events.inscopix_gpio_events.inscopixgpioeventsdatainterface.InscopixGpioEventsInterface`,
 which writes each derived event type as a ``pynwb.event.EventsTable`` into ``nwbfile.events``. Selection
 is explicit: give ``event_extraction_configuration`` one entry per event type you want, naming the channel
-it reads in ``source``. The digital inputs and outputs (``Digital GPI 0`` to ``7`` and ``Digital GPO 0``
+it reads in ``event_source``. The digital inputs and outputs (``Digital GPI 0`` to ``7`` and ``Digital GPO 0``
 to ``7``) are not supported as event sources yet. See :ref:`extract_events_from_signals` for that argument, and
 :ref:`annotate_events_metadata` for naming the resulting event types and grouping them into tables.
 
@@ -72,18 +72,18 @@ is how many of them are open, so nothing is lost.
     >>> event_extraction_configuration = {
     ...     # A 0/1 frame clock: the derived cut lands between its two levels.
     ...     "frames": {
-    ...         "source": "BNC Sync Output",
+    ...         "event_source": "BNC Sync Output",
     ...         "signal_conditioning": {"binarize": "midpoint"},
     ...         "detection": {"on_change": {"onset": "rising"}},
     ...     },
     ...     # An odor-concentration stimulus, cut at two boundaries worth telling apart.
     ...     "odor_low": {
-    ...         "source": "GPIO-2",
+    ...         "event_source": "GPIO-2",
     ...         "signal_conditioning": {"binarize": 136},
     ...         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "odor_high": {
-    ...         "source": "GPIO-2",
+    ...         "event_source": "GPIO-2",
     ...         "signal_conditioning": {"binarize": 192},
     ...         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },

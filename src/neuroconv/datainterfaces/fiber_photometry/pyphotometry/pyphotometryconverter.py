@@ -53,6 +53,7 @@ class PyPhotometryConverter(ConverterPipe):
         self,
         file_path: FilePath,
         *,
+        event_extraction_configuration: dict[str, dict] | None = None,
         detection_configuration: dict | None = None,
         verbose: bool = False,
     ):
@@ -62,10 +63,12 @@ class PyPhotometryConverter(ConverterPipe):
         ----------
         file_path : FilePath
             The ``.ppd`` file.
-        detection_configuration : dict, optional
+        event_extraction_configuration : dict, optional
             Forwarded to :class:`.PyPhotometryEventsInterface`, which documents it. It names the lines to
             read as well as how to read them, so it is also how a line is left out. When None (default)
-            every line the file carries is read as a ``high_period``.
+            every line the file carries is read as a high pulse.
+        detection_configuration : dict, optional
+            Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
         verbose : bool, default: False
             Whether to print status messages.
         """
@@ -88,6 +91,7 @@ class PyPhotometryConverter(ConverterPipe):
             # configuration asks for.
             data_interfaces["Events"] = PyPhotometryEventsInterface(
                 file_path=file_path,
+                event_extraction_configuration=event_extraction_configuration,
                 detection_configuration=detection_configuration,
                 verbose=verbose,
             )

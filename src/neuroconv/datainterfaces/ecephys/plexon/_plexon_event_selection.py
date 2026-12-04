@@ -17,13 +17,13 @@ class _Separation(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
     by_payload_fields: Annotated[list[Literal["strobed_word"]], Field(min_length=1, max_length=1)]
-    select: NotRequired[list[StrictInt | None]]
+    select: list[StrictInt | None] | Literal["all"]
 
 
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    source: NotRequired[StrictStr]
+    event_source: NotRequired[StrictStr]
     separation: NotRequired[_Separation]
 
 
@@ -60,16 +60,16 @@ def _select_plexon_events(
     events = {}
     entry_names = {}
     for entry_name, entry in resolved_configuration.items():
-        native_events = read_source(entry["source"])
+        native_events = read_source(entry["event_source"])
         separation = entry.get("separation")
         if separation is None:
             groups = {entry_name: slice(None)}
         else:
             words = native_events.payload[_STROBED_WORD]
-            selected = separation.get("select")
-            indices_by_word = defaultdict(list) if selected is None else {word: [] for word in selected}
+            selected = separation["select"]
+            indices_by_word = defaultdict(list) if selected == "all" else {word: [] for word in selected}
             for index, word in enumerate(words):
-                if selected is None or word in indices_by_word:
+                if selected == "all" or word in indices_by_word:
                     indices_by_word[word].append(index)
             groups = {
                 f"{entry_name}_{'missing' if word is None else word}": indices

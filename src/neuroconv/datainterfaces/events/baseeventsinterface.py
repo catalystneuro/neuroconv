@@ -141,11 +141,11 @@ class BaseEventsInterface(BaseDataInterface):
 
         resolved_entries = {}
         for entry_name, entry in event_extraction_configuration.items():
-            source_name = entry.get("source")
+            source_name = entry.get("event_source")
             if source_name is None:
                 if len(available_sources) > 1:
                     raise ValueError(
-                        f"Event extraction entry {entry_name!r} must specify 'source' because this recording has "
+                        f"Event extraction entry {entry_name!r} must specify 'event_source' because this recording has "
                         f"multiple event sources. Available sources: {list(available_sources)}."
                     )
                 (source_name,) = available_sources
@@ -162,7 +162,7 @@ class BaseEventsInterface(BaseDataInterface):
                     f"Event extraction entry {entry_name!r} cannot read {source_name!r}: {unsupported_reason}"
                 )
             supported_operations = source["supported_operations"]
-            unsupported_operations = sorted(entry.keys() - {"source", *supported_operations})
+            unsupported_operations = sorted(entry.keys() - {"event_source", *supported_operations})
             if unsupported_operations:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} requests unsupported operations "
@@ -171,6 +171,18 @@ class BaseEventsInterface(BaseDataInterface):
                 )
 
             detection = entry.get("detection")
+            if detection is not None:
+                if "signal_conditioning" in supported_operations and "signal_conditioning" not in entry:
+                    raise ValueError(
+                        f"Event extraction entry {entry_name!r} detects events on {source_name!r} without "
+                        "'signal_conditioning'. Set it to say where the signal is cut into high and low, for example "
+                        "'signal_conditioning': {'binarize': 'midpoint'}."
+                    )
+                if "signal_conditioning" not in supported_operations and "lines" not in detection:
+                    raise ValueError(
+                        f"Event extraction entry {entry_name!r} detects events on {source_name!r} without naming "
+                        "the line to read. Set 'lines' in 'detection', for example 'lines': [0]."
+                    )
             if detection is not None and "on_change" in detection:
                 onset = detection["on_change"]["onset"]
                 end = detection["on_change"].get("end")
@@ -180,7 +192,7 @@ class BaseEventsInterface(BaseDataInterface):
                         f"{end!r}. An event that starts on a rising change ends on a falling one and the reverse, "
                         "and an 'either' onset takes no end."
                     )
-            resolved_entries[entry_name] = {**entry, "source": source_name}
+            resolved_entries[entry_name] = {**entry, "event_source": source_name}
         return resolved_entries
 
     @property

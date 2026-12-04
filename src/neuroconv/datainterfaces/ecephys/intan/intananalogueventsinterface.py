@@ -42,7 +42,7 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to an ``.rhd`` or ``.rhs`` file, or any chunk in a rotated session.
         event_extraction_configuration : dict
-            Entries keyed by the event type identifier. Each entry names an ADC channel in ``source``
+            Entries keyed by the event type identifier. Each entry names an ADC channel in ``event_source``
             (``"ANALOG-IN-1"``, ``"ANALOG-OUT-1"``), cuts it into a line with
             ``signal_conditioning={"binarize": cut}`` and says which changes are events with
             ``detection={"on_change": {"onset": ...}}``. ``cut`` is in the stored ADC values, matching the
@@ -122,8 +122,8 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
 
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
-            recording = self._recording_extractors[self._channel_streams[entry["source"]]]
-            trace = recording.get_traces(channel_ids=[entry["source"]])[:, 0]
+            recording = self._recording_extractors[self._channel_streams[entry["event_source"]]]
+            trace = recording.get_traces(channel_ids=[entry["event_source"]])[:, 0]
             onsets, durations = _detect_occurrences(
                 entry=entry,
                 trace=trace,

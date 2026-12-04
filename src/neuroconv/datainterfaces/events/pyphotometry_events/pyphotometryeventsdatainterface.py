@@ -1,5 +1,6 @@
 """Interface for discrete events (digital IO) from pyPhotometry ``.ppd`` recordings."""
 
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -8,16 +9,8 @@ from pydantic import FilePath, validate_call
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...fiber_photometry.pyphotometry._file_reader import _digital_input_count, _get_layout, _read_header, _read_ppd
-from ....tools.events import (
-    _get_event_type_source_ids,
-    _resolve_detection_plan,
-    _validate_detection_configuration,
-)
-from ....tools.signal_processing import (
-    _condition_signal,
-    _detect_events,
-    _samples_to_seconds,
-)
+from ....tools.events import _translate_detection_configuration
+from ....tools.signal_processing import _detect_occurrences
 from ....utils import DeepDict
 
 
@@ -30,12 +23,12 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
     sample period apart. A recording carries both lines except in ``3EX_2EM_pulsed``, where the board uses
     the second one to drive its third LED.
 
-    Which events come off a line is set by ``detection_configuration``: one entry per line holding a list
-    of detection specs, since a line can yield more than one event type. Each event type is written as its
-    own ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a
-    ``high_period`` (each rising edge is an event onset, its duration the span to the next falling edge).
-    A line that never toggles still yields its event type, written as a zero-row table, since the type
-    existed in the recording and nothing fired. ``session_start_time`` and ``subject_id`` are read from
+    The two lines form one source, ``"digital"``, and a line is addressed by its position on it, counted from
+    0, so ``digital_1`` is line 0. Which events come off a line is set by ``event_extraction_configuration``.
+    Each event type is written as its own ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default
+    every line is read as a high pulse (each rising edge is an event onset, its duration the span to the next
+    falling edge). A line that never toggles still yields its event type, written as a zero-row table, since
+    the type existed in the recording and nothing fired. ``session_start_time`` and ``subject_id`` are read from
     the header's ``date_time`` and ``subject_ID``.
 
     The fluorescence in the same recording is a separate interface,
@@ -53,6 +46,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         self,
         file_path: FilePath,
         *,
+        event_extraction_configuration: dict[str, dict] | None = None,
         detection_configuration: dict | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
@@ -63,20 +57,19 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         ----------
         file_path : FilePath
             Path to the ``.ppd`` file.
+        event_extraction_configuration : dict, optional
+            Entries keyed by the event type identifier. Each entry picks one line of the ``"digital"`` source
+            in ``detection={"lines": [line], ...}`` and says which changes are events with ``on_change``, for
+            example ``{"camera": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset":
+            "rising"}}}}``. A line is counted from 0, so ``digital_1`` is line 0.
+
+            If None (default), every line the file carries becomes an event type named after the line
+            (``digital_1``), read from each rising change to the next falling change, so each event is one
+            high pulse with its duration. This assumes an active-high line.
         detection_configuration : dict, optional
-            Which digital lines to read and how, keyed by the line's ``signal_source_id`` (``"digital_1"``
-            or ``"digital_2"``, e.g. ``{"digital_1": [{"signal_conditioning": {"binarize": "midpoint"},
-            "detection": "high_period"}]}``). Each value is a **list** of detection specs, one per event
-            type derived from that line, since a line can yield more than one. A spec's ``detection`` is
-            one of ``"rising"`` / ``"falling"`` (a point event at each edge) or ``"high_period"`` /
-            ``"low_period"`` (a durative event, onset at one edge and duration to the next opposite edge),
-            and it is required. ``signal_conditioning`` is required too and says how the signal becomes a
-            line: the reader has already pulled the bit out of the word, so a ``.ppd`` line arrives
-            ``0``/``1`` and takes ``{"binarize": "midpoint"}``, whose cut falls strictly between the two
-            levels whatever they are. An optional ``event_name`` replaces the derived identifier and pins
-            it against later edits. If None (default), every digital line the file carries is read as a
-            ``high_period``, lossless for an active-high line; use ``"low_period"`` for an active-low one.
-            When given, only the named lines are read.
+            Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
+            The released shape, keyed by the line's name, is translated to an
+            ``event_extraction_configuration`` with the same event type identifiers.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"pyphotometry_events"`` is used.
@@ -87,30 +80,49 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         # Read once and kept: a photometry session is small enough to hold, and separating the words
         # into signals is what tells us which lines the file carries.
         self._recording = _read_ppd(file_path)
-        # available_signals: signal_source_id ("digital_1") -> its descriptor. Every signal a .ppd carries
-        # here is a digital line, one bit wide by construction, and kind "line" is what lets the validator
-        # reject a bit carve on one.
-        self._available_signals = {
-            self._signal_source_id(digital_signal): {"kind": "line"}
-            for digital_signal in self._recording.digital_signals
+        # line position on the "digital" source -> the line, for every line the file carries.
+        self._digital_signals = {
+            digital_signal.digital_input: digital_signal for digital_signal in self._recording.digital_signals
         }
-        if detection_configuration is None:
-            # The default, used only when the caller passes none: read every line the file carries as a
-            # "high_period", the lossless durative reading (onset at the rising edge, duration to the
-            # falling edge, for an active-high line). The "midpoint" cut is what a line takes: it falls
-            # strictly between the two levels whatever they are, so it needs no knowledge of the file.
-            detection_configuration = {
-                signal_source_id: [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "high_period"}]
-                for signal_source_id in self._available_signals
+
+        if detection_configuration is not None:
+            if event_extraction_configuration is not None:
+                raise ValueError(
+                    "Pass 'event_extraction_configuration' or the deprecated 'detection_configuration', not both."
+                )
+            warnings.warn(
+                "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+                "Use 'event_extraction_configuration' instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            line_addresses = {
+                self._signal_source_id(digital_signal): ("digital", line)
+                for line, digital_signal in self._digital_signals.items()
             }
-        # One construction-time check, on the default as well as on a caller-supplied configuration: the
-        # default is machine-built but its inputs are not, so it too can resolve two event types to the
-        # same identifier. Validation covers structure and identifier resolution alike.
-        _validate_detection_configuration(detection_configuration, self._available_signals)
-        self._detection_configuration = detection_configuration
+            event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
+        if event_extraction_configuration is None:
+            event_extraction_configuration = {
+                self._signal_source_id(digital_signal): {
+                    "event_source": "digital",
+                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                }
+                for line, digital_signal in self._digital_signals.items()
+            }
+
+        available_sources = {"digital": {"supported_operations": ["detection"]}} if self._digital_signals else {}
+        configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
+        for entry_name, entry in configuration.items():
+            line = entry["detection"]["lines"][0]
+            if line not in self._digital_signals:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} reads line {line} of 'digital', which the file did "
+                    f"not record. Recorded lines: {sorted(self._digital_signals)}."
+                )
+        self._event_extraction_configuration = configuration
         super().__init__(
             file_path=file_path,
-            detection_configuration=detection_configuration,
+            event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
 
@@ -122,8 +134,8 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         return ["digital"] if _digital_input_count(header, _get_layout(header)) > 0 else []
 
     def get_event_type_source_ids(self) -> list[str]:
-        """The event types the configuration resolves to, read from nothing."""
-        return _get_event_type_source_ids(self._detection_configuration)
+        """The event types the configuration names, read from nothing."""
+        return list(self._event_extraction_configuration)
 
     @staticmethod
     def _signal_source_id(digital_signal) -> str:
@@ -165,53 +177,35 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
-        """Build the internal event representation by edge-detecting each selected line, cached.
+        """Read the line of each entry, detect its events and emit one :class:`_EventsData`, cached.
 
-        Each entry of the resolved plan becomes one :class:`_EventsData` keyed by its
-        ``event_type_source_id``: its line is read per the spec's ``detection`` into onset frames and, for
-        a durative reading, offset frames, which are then read against that line's own clock. An event
-        type with no event (a line that never toggles) keeps its entry with empty timestamps, which the
-        writer renders as a zero-row table.
-
-        A ``.ppd`` line is already a ``0``/``1`` signal by the time the reader hands it over, so its cut
-        is the derived midpoint, which lands between the two levels and hands detection back the same line.
+        Each line is read against its own clock. An event type with no event (a line that never toggles)
+        keeps its entry with empty timestamps, which the writer renders as a zero-row table.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
 
-        # Built here rather than held on the interface: the configuration is the source of truth, and the
-        # plan is pure and cheap to rebuild. Grouped by signal, so a line is read once however many event
-        # types it yields.
-        detection_plan = _resolve_detection_plan(self._detection_configuration)
-        digital_signals = {
-            self._signal_source_id(digital_signal): digital_signal for digital_signal in self._recording.digital_signals
-        }
-
         events_data_dict = {}
-        for signal_source_id, detection_specs in detection_plan.items():
-            digital_signal = digital_signals[signal_source_id]
+        for event_type_source_id, entry in self._event_extraction_configuration.items():
+            line = entry["detection"]["lines"][0]
+            digital_signal = self._digital_signals[line]
 
             # A .ppd stores no clock, only a rate, and each line starts when the analog input it shares a
-            # slot with does. The clock is handed over as a function of frame so only the frames the
+            # slot with does. The clock is handed over as a function of sample so only the samples the
             # events landed on are read, rather than materialising one timestamp per sample to index a
             # few dozen of them.
-            def read_clock(frames, digital_signal=digital_signal):
-                return digital_signal.starting_time_in_seconds + np.asarray(frames) / digital_signal.rate_in_hz
+            def read_clock(samples, digital_signal=digital_signal):
+                return digital_signal.starting_time_in_seconds + np.asarray(samples) / digital_signal.rate_in_hz
 
-            for event_type_source_id, spec in detection_specs:
-                conditioned = _condition_signal(digital_signal.data, spec["signal_conditioning"])
-                onset_samples, offset_samples = _detect_events(conditioned, spec["detection"])
-                onsets, durations = _samples_to_seconds(
-                    onset_samples=onset_samples,
-                    offset_samples=offset_samples,
-                    timestamps=read_clock,
-                    event_time_convention=spec.get("event_time_convention", "sample_after_transition"),
-                )
-                events_data_dict[event_type_source_id] = _EventsData(
-                    event_type_source_id=event_type_source_id,
-                    timestamps=onsets,
-                    durations=durations,
-                )
+            # The reader hands each line over as its own 0/1 signal. Placing it back at its position on the
+            # source lets the entry address the line as it would in a word.
+            word = np.asarray(digital_signal.data).astype("uint8") << line
+            onsets, durations = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
+            events_data_dict[event_type_source_id] = _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=onsets,
+                durations=durations,
+            )
 
         self._events_data_dict = events_data_dict
         return self._events_data_dict

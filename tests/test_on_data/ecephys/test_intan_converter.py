@@ -109,11 +109,11 @@ class TestIntanConverter:
             file_path=RHS_TRADITIONAL,
             event_extraction_configuration={
                 "digital_onsets": {
-                    "source": "digital_inputs",
+                    "event_source": "digital_inputs",
                     "detection": {"lines": [13], "on_change": {"onset": "rising"}},
                 },
                 "analog_onsets": {
-                    "source": "ANALOG-IN-1",
+                    "event_source": "ANALOG-IN-1",
                     "signal_conditioning": {"binarize": "midpoint"},
                     "detection": {"on_change": {"onset": "rising"}},
                 },
@@ -208,14 +208,14 @@ class TestStreamDiscoveryAndRouting:
 
     def test_unknown_event_extraction_source_raises(self):
         expected_error = (
-            "Event extraction entry 'requested' must name a 'source' among the digital ports and ADC channels "
+            "Event extraction entry 'requested' must name an 'event_source' among the digital ports and ADC channels "
             "of the file. Available sources: ['digital_inputs', 'ANALOG-IN-1']."
         )
         with pytest.raises(ValueError, match=re.escape(expected_error)):
             IntanConverter(
                 file_path=RHD_FILE_PER_SIGNAL,
                 event_extraction_configuration={
-                    "requested": {"source": "missing", "detection": {"on_change": {"onset": "rising"}}}
+                    "requested": {"event_source": "missing", "detection": {"on_change": {"onset": "rising"}}}
                 },
             )
 

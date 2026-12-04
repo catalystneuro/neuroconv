@@ -327,7 +327,7 @@ empty table.
 
 To select particular digital lines or request a different edge reading, pass an
 ``event_extraction_configuration``. Each entry is keyed by the name of the event type it produces and
-names the port in ``source`` and the line's position in ``lines``:
+names the port in ``event_source`` and the line's position in ``lines``:
 
 .. code-block:: python
 
@@ -335,7 +335,7 @@ names the port in ``source`` and the line's position in ``lines``:
     ...     file_path=file_path_digital,
     ...     event_extraction_configuration={
     ...         "camera_sync": {
-    ...             "source": "digital_inputs",
+    ...             "event_source": "digital_inputs",
     ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...     },
@@ -363,7 +363,7 @@ continuous trace is also wanted.
     ...     file_path=file_path_output,
     ...     event_extraction_configuration={
     ...         "ANALOG-OUT-1": {
-    ...             "source": "ANALOG-OUT-1",
+    ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
     ...             "detection": {"on_change": {"onset": "rising"}},
     ...         },
@@ -381,7 +381,7 @@ requires an ``event_extraction_configuration``. An ADC trace is continuous, so t
 the threshold that defines its events.
 
 ``IntanConverter`` accepts one ``event_extraction_configuration`` across the digital ports and the ADC
-channels, and hands each entry to the interface that reads its ``source``. Omit it to preserve the digital
+channels, and hands each entry to the interface that reads its ``event_source``. Omit it to preserve the digital
 default and keep ADC streams raw-only; provide it to select exactly the digital lines and ADC channels
 that become events:
 
@@ -393,11 +393,11 @@ that become events:
     ...     file_path=file_path_output,
     ...     event_extraction_configuration={
     ...         "DIGITAL-IN-01": {
-    ...             "source": "digital_inputs",
+    ...             "event_source": "digital_inputs",
     ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...         "ANALOG-OUT-1": {
-    ...             "source": "ANALOG-OUT-1",
+    ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
     ...             "detection": {"on_change": {"onset": "rising"}},
     ...         },

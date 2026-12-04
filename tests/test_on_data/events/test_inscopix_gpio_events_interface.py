@@ -55,12 +55,12 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
     # lowest odor boundary, which reads the span above it.
     EVENT_EXTRACTION_CONFIGURATION = {
         "BNC Sync Output": {
-            "source": "BNC Sync Output",
+            "event_source": "BNC Sync Output",
             "signal_conditioning": {"binarize": "midpoint"},
             "detection": {"on_change": {"onset": "rising"}},
         },
         "GPIO-2": {
-            "source": "GPIO-2",
+            "event_source": "GPIO-2",
             "signal_conditioning": {"binarize": 136},
             "detection": {"on_change": {"onset": "rising", "end": "falling"}},
         },
@@ -97,6 +97,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Sync Output",
         "BNC Trigger Input",
     )
+    expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
 
     @pytest.fixture(autouse=True)
     def _read_a_uniquely_named_copy(self, tmp_path):
@@ -189,14 +190,14 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
     def test_unknown_channel_raises_at_construction(self):
         # The channel inventory is known at construction, so naming a channel the file does not have fails
         # there rather than at read time.
-        configuration = {"events": {"source": "NotAChannel", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"events": {"event_source": "NotAChannel", "detection": {"on_change": {"onset": "rising"}}}}
         with pytest.raises(ValueError, match="requests missing source 'NotAChannel'"):
             InscopixGpioEventsInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
 
     def test_digital_channel_raises(self):
         configuration = {
             "camera": {
-                "source": "Digital GPI 3",
+                "event_source": "Digital GPI 3",
                 "signal_conditioning": {"binarize": "midpoint"},
                 "detection": {"on_change": {"onset": "rising"}},
             }
@@ -217,7 +218,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         # the sample before a change would move an event to the wrong time.
         configuration = {
             "frames": {
-                "source": "BNC Sync Output",
+                "event_source": "BNC Sync Output",
                 "signal_conditioning": {"binarize": "midpoint"},
                 "detection": {"on_change": {"onset": "rising"}, "timestamp_estimate": "last_sample_before_change"},
             },

@@ -148,7 +148,7 @@ Configure the line and read the event times back without writing anything:
         file_path="session.rhd",
         event_extraction_configuration={
             "camera_frame": {
-                "source": "digital_inputs",
+                "event_source": "digital_inputs",
                 "detection": {"lines": [1], "on_change": {"onset": "rising"}},
             }
         },
@@ -156,7 +156,7 @@ Configure the line and read the event times back without writing anything:
 
     frame_pulse_times = digital_interface.get_event_times("camera_frame")
 
-Each entry names the port of the recording system in ``source``, here the digital inputs, and the line on
+Each entry names the port of the recording system in ``event_source``, here the digital inputs, and the line on
 that port in ``lines``, counted from 0. Use the line the camera's cable is plugged into on your rig. A port
 the file does not hold throws an error that lists the ones it does, and so does a line the file did not
 record.

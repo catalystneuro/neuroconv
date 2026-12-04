@@ -76,6 +76,7 @@ from .ecephys.openephys.openephyslegacydatainterface import (
 )
 from .ecephys.openephys.openephyssortingdatainterface import OpenEphysSortingInterface
 from .ecephys.phy.phydatainterface import PhySortingInterface
+from .ecephys.plexon.plexon2eventsinterface import Plexon2EventsInterface
 from .ecephys.plexon.plexondatainterface import (
     Plexon2RecordingInterface,
     PlexonRecordingInterface,
@@ -151,6 +152,9 @@ from .text.csv.csvtimeintervalsinterface import CsvTimeIntervalsInterface
 from .text.excel.exceltimeintervalsinterface import ExcelTimeIntervalsInterface
 
 # Events
+from .events.blackrock_events.blackrockeventsdatainterface import (
+    BlackrockEventsInterface,
+)
 from .events.csv_events.csveventsdatainterface import CSVEventsInterface
 from .events.doric_events.doriccsveventsdatainterface import DoricCSVEventsInterface
 from .events.doric_events.doriceventsdatainterface import DoricEventsInterface
@@ -162,6 +166,9 @@ from .events.neuralynx_events.neuralynxeventsdatainterface import (
     NeuralynxEventsInterface,
 )
 from .events.npm_events.npmeventsdatainterface import NPMEventsInterface
+from .events.openephys_events.openephysbinaryeventsdatainterface import (
+    OpenEphysBinaryEventsInterface,
+)
 from .events.pyphotometry_events.pyphotometryeventsdatainterface import (
     PyPhotometryEventsInterface,
 )
@@ -281,6 +288,7 @@ interface_list = [
     ExternalImageInterface,
     # Events
     AxonEventsInterface,
+    BlackrockEventsInterface,
     CSVEventsInterface,
     DoricCSVEventsInterface,
     DoricEventsInterface,
@@ -288,7 +296,9 @@ interface_list = [
     MedPCPackedEventsInterface,
     NeuralynxEventsInterface,
     NPMEventsInterface,
+    OpenEphysBinaryEventsInterface,
     PlexonEventsInterface,
+    Plexon2EventsInterface,
     PyPhotometryEventsInterface,
     TDTEventsInterface,
     InscopixGpioEventsInterface,
@@ -365,6 +375,7 @@ interfaces_by_category = dict(
     ),
     events=dict(
         AxonEvents=AxonEventsInterface,
+        BlackrockEvents=BlackrockEventsInterface,
         CSVEvents=CSVEventsInterface,
         DoricCSVEvents=DoricCSVEventsInterface,
         DoricEvents=DoricEventsInterface,
@@ -373,7 +384,9 @@ interfaces_by_category = dict(
         MedPCPackedEvents=MedPCPackedEventsInterface,
         NeuralynxEvents=NeuralynxEventsInterface,
         NPMEvents=NPMEventsInterface,
+        OpenEphysBinaryEvents=OpenEphysBinaryEventsInterface,
         PlexonEvents=PlexonEventsInterface,
+        Plexon2Events=Plexon2EventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
         TDTEvents=TDTEventsInterface,
         InscopixGpioEvents=InscopixGpioEventsInterface,

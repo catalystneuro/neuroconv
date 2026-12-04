@@ -124,7 +124,7 @@ class TestIntanDigitalInterfaceSplit:
             saved_files_are_split=True,
             event_extraction_configuration={
                 name: {
-                    "source": "digital_inputs",
+                    "event_source": "digital_inputs",
                     "detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
                 }
                 # This recording's software names its lines from 0, so the name and the position agree.
