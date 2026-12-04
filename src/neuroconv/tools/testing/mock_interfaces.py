@@ -525,7 +525,12 @@ class MockEventsInterface(BaseEventsInterface):
                 durations = np.full(len(onset_indices), np.nan)
                 closed = end_indices >= 0
                 durations[closed] = edges.timestamps[end_indices[closed]] - timestamps[closed]
-            return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
+            return _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=timestamps,
+                durations=durations,
+                payload={field: edges.payload[field][onset_indices] for field in ("line_index", "line_change")},
+            )
 
         if source_name in ("digital_port", "analog"):
             if source_name == "digital_port":

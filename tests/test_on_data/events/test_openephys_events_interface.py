@@ -108,7 +108,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         # The pulses of line 0: a rise paired with the fall that follows it.
         pulses = nwbfile.events["Pulses"]
 
-        expected_pulse_columns = ("timestamp", "full_word", "full_word_at_end", "duration")
+        expected_pulse_columns = ("timestamp", "line_index", "line_change", "full_word", "full_word_at_end", "duration")
         pulse_columns = pulses.colnames
         assert pulse_columns == expected_pulse_columns
 
@@ -344,6 +344,28 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         expected_first_lines_patterns = ["10000000", "00000000", "10000000", "00000000"]
         first_lines_patterns = list(line7["lines_pattern"][:4])
         assert first_lines_patterns == expected_first_lines_patterns
+
+    def test_detected_changes_show_only_the_watched_line_in_the_pattern(self):
+        # Line 7 is the highest of the eight declared lines, so it is the first character, and the other seven
+        # are x. The first four changes of line 7 are the ones in check_read_nwb.
+        interface = OpenEphysBinaryEventsInterface(
+            folder_path=self.interface_kwargs["folder_path"],
+            event_extraction_configuration={
+                "line7": {
+                    "event_source": "Rhythm_FPGA-100.0/TTL_1",
+                    "detection": {"lines": [7], "on_change": {"onset": "either"}},
+                }
+            },
+        )
+        line7 = interface.create_nwbfile().events["Line7"]
+
+        expected_first_lines_patterns = ["1xxxxxxx", "0xxxxxxx", "1xxxxxxx", "0xxxxxxx"]
+        first_lines_patterns = list(line7["lines_pattern"][:4])
+        assert first_lines_patterns == expected_first_lines_patterns
+
+        expected_first_line_indices = [7, 7, 7, 7]
+        first_line_indices = list(line7["line_index"][:4])
+        assert first_line_indices == expected_first_line_indices
 
 
 class TestUnsynchronizedStream(EventsInterfaceTestMixin):
