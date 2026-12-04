@@ -29,9 +29,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     devices whose streams share a name take their folder names (``NI-DAQmx-103.PXIe-6341/TTL``). Events written
     by a plugin, such as Phase Detector or Network Events, are not read.
 
-    By default every source becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of a digital
-    input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its ``line_index`` counted
-    from 0 and ``line_change``, and the recorded ``full_word`` when the recording supplies it. The time of an event is
+    By default every source with events becomes one ``pynwb.event.EventsTable`` in ``nwbfile.events``. A row of
+    a digital input source keeps its ``sample_number``, the recorded signed ``open_ephys_state``, its
+    ``line_index`` counted from 0 and ``line_change``, and the recorded ``full_word`` when the recording supplies
+    it. The time of an event is
     its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
     gives the stream's signals. ``event_extraction_configuration`` chooses sources, keeps the edges of one line,
     pairs them into pulses, or splits them by payload.
@@ -106,8 +107,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
             see the streams. On a digital input stream, ``detection`` with ``lines`` and ``on_change`` keeps the
             edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
-            splits the edges by a payload field such as ``line``. If None (default), every stream is one table
-            with a row per recorded edge or message.
+            splits the edges by a payload field such as ``line``. If None (default), every stream with events is
+            one table with a row per recorded edge or message.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"open_ephys_events"`` is used.
@@ -133,9 +134,15 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         resolved_configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._default_event_names = {}
         if resolved_configuration is None:
-            # One event type per stream, with every recorded edge or message as an occurrence.
-            metadata_keys = {stream_name: _to_default_metadata_key(stream_name) for stream_name in self._streams}
-            event_names = {stream_name: _to_default_event_name(stream_name) for stream_name in self._streams}
+            # One event type per stream with events, with every recorded edge or message as an occurrence. A
+            # stream with no events gets no table, so the sample numbers of every stream are read here.
+            populated_streams = [
+                stream_name
+                for stream_name, stream_sources in self._streams.items()
+                if any(_read_sample_numbers(path=source["path"]).size for source in stream_sources)
+            ]
+            metadata_keys = {stream_name: _to_default_metadata_key(stream_name) for stream_name in populated_streams}
+            event_names = {stream_name: _to_default_event_name(stream_name) for stream_name in populated_streams}
             for label, default_names in (("metadata key", metadata_keys), ("table name", event_names)):
                 for default_name in default_names.values():
                     clashing = [source for source, name in default_names.items() if name == default_name]
@@ -145,10 +152,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                             "pass an `event_extraction_configuration` that names the event type of each source."
                         )
             resolved_configuration = {
-                metadata_keys[stream_name]: {"event_source": stream_name} for stream_name in self._streams
+                metadata_keys[stream_name]: {"event_source": stream_name} for stream_name in populated_streams
             }
             self._default_event_names = {
-                metadata_keys[stream_name]: event_names[stream_name] for stream_name in self._streams
+                metadata_keys[stream_name]: event_names[stream_name] for stream_name in populated_streams
             }
         self._event_extraction_configuration = resolved_configuration
 
@@ -188,6 +195,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     "column_name": "open_ephys_state",
                     "description": "The signed state stored in the recording: the line plus one, negative for a fall.",
                 }
+            if "line_change" in event.payload:
                 columns["line_index"] = {
                     "column_name": "line_index",
                     "description": "The position of the line that changed, counted from 0.",
@@ -213,7 +221,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if "lines_pattern" in event.payload:
                 columns["lines_pattern"] = {
                     "column_name": "lines_pattern",
-                    "description": "The recorded port states in binary, highest line first.",
+                    "description": (
+                        "The port state in binary, highest line first, with x for a line the event does not concern."
+                    ),
                 }
             if "text" in event.payload:
                 columns["text"] = {"column_name": "text", "description": "The text of this message."}
@@ -243,7 +253,22 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if "detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
-                detected_payload = {}
+                detected_payload = {
+                    "line_index": payload["line_index"][onset_indices],
+                    "line_change": payload["line_change"][onset_indices],
+                }
+                if "lines_pattern" in payload:
+                    # The watched line at the onset, highest line first, and x for the lines the entry does not read.
+                    line = entry["detection"]["lines"][0]
+                    detected_payload["lines_pattern"] = np.asarray(
+                        [
+                            "x" * (len(pattern) - 1 - line) + ("1" if change == "rising" else "0") + "x" * line
+                            for pattern, change in zip(
+                                payload["lines_pattern"][onset_indices], detected_payload["line_change"]
+                            )
+                        ],
+                        dtype=str,
+                    )
                 if "full_word" in payload:
                     detected_payload["full_word"] = payload["full_word"][onset_indices]
                 if end_indices is not None:

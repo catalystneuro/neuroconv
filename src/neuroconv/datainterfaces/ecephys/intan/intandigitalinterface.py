@@ -35,9 +35,8 @@ class IntanDigitalInterface(BaseEventsInterface):
 
     By default every line the header exposes becomes its own event type, named after the line in the
     header and read as a **high pulse**: the event's timestamp is the rising (0->1) edge and its duration
-    is the span to the falling (1->0) edge. A line that was recorded but never toggles is still written, as
-    an empty (zero-row) table, faithful to the source (the line existed, nothing fired). The high-pulse
-    reading assumes an **active-high** line (idles low, pulses high); for an active-low device (idles
+    is the span to the falling (1->0) edge. A line that was recorded but never toggles gets no table, so a
+    default run reads every line when the interface is constructed. The high-pulse reading assumes an **active-high** line (idles low, pulses high); for an active-low device (idles
     high, pulses low), configure ``{"onset": "falling", "end": "rising"}``.
 
     Recordings saved with Intan RHX's "new save file every N minutes" option are supported via
@@ -78,9 +77,9 @@ class IntanDigitalInterface(BaseEventsInterface):
             A line is counted from 0 by its position on the port, so ``DIGITAL-IN-01`` and ``DIN-00`` are
             both line 0. ``get_available_event_sources`` lists the ports in a file.
 
-            If None (default), every recorded line becomes an event type named after the line in the
-            header (``DIGITAL-IN-01``), read from each rising change to the next falling change, so each
-            event is one high pulse with its duration. This assumes an active-high line.
+            If None (default), every recorded line with events becomes an event type named after the line
+            in the header (``DIGITAL-IN-01``), read from each rising change to the next falling change, so
+            each event is one high pulse with its duration. This assumes an active-high line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's header name, is translated to an
@@ -137,7 +136,8 @@ class IntanDigitalInterface(BaseEventsInterface):
                 for line, channel_id in lines.items()
             }
             event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
-        if event_extraction_configuration is None:
+        default_configuration = event_extraction_configuration is None
+        if default_configuration:
             event_extraction_configuration = {
                 channel_id: {
                     "event_source": port,
@@ -159,11 +159,26 @@ class IntanDigitalInterface(BaseEventsInterface):
                 )
         self._event_extraction_configuration = configuration
 
+        events_data_dict = None
+        if default_configuration:
+            # With no configuration a line gets a table only when it has events, so the lines are read here.
+            self._events_data_dict = None
+            events_data_dict = {
+                event_type_source_id: events
+                for event_type_source_id, events in self._get_events_data_dict().items()
+                if len(events.timestamps)
+            }
+            self._event_extraction_configuration = {
+                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+            }
+
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
+        # The base class empties the cache, so the events of a default run are kept instead of read again.
+        self._events_data_dict = events_data_dict
         self.metadata_key = metadata_key or "intan_digital"
 
     @classmethod
@@ -211,10 +226,9 @@ class IntanDigitalInterface(BaseEventsInterface):
     def get_metadata(self) -> dict:
         """Seed one ``event_types`` entry per event type the configuration resolves to.
 
-        Header-only by design: the entries come from the configuration rather than from the events, so
-        which event types are listed is decided by what was asked for rather than by which lines happened
-        to fire, and constructing or inspecting metadata never loads sample data (the traces are read only
-        in :meth:`add_to_nwbfile`). An Intan file ships no prose for a digital line and a line carries no
+        With a configuration the entries come from it and no trace is read: the event types are what was asked
+        for, also a line that never fired. With no configuration they are the lines with events, read when the
+        interface was constructed. An Intan file ships no prose for a digital line and a line carries no
         value column, so each entry is just an ``event_name``.
         """
         metadata = super().get_metadata()
@@ -230,18 +244,34 @@ class IntanDigitalInterface(BaseEventsInterface):
         samples: Intan derives its clock from the sampling rate instead of storing one, so the clock is
         passed as a callable and only the samples the events landed on are ever computed.
 
+        An ``.rhd`` file interleaves the digital word with the amplifier data, so reading one line goes
+        through the whole file. The lines of a port are read together in one call, and each entry detects
+        its events on its own column.
+
         An event type with no event (a line that never toggles) keeps its entry with empty timestamps,
         which the writer renders as a zero-row table.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
 
+        channel_ids_by_port = {}
+        for entry in self._event_extraction_configuration.values():
+            port = entry["event_source"]
+            channel_id = self._port_lines[port][entry["detection"]["lines"][0]]
+            channel_ids_by_port.setdefault(port, []).append(channel_id)
+        traces_by_channel_id = {}
+        for port, channel_ids in channel_ids_by_port.items():
+            channel_ids = list(dict.fromkeys(channel_ids))
+            traces = self._recording_extractors[_PORT_STREAM_NAMES[port]].get_traces(channel_ids=channel_ids)
+            for column, channel_id in enumerate(channel_ids):
+                traces_by_channel_id[port, channel_id] = traces[:, column]
+
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             port = entry["event_source"]
             line = entry["detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
-            trace = recording.get_traces(channel_ids=[self._port_lines[port][line]])[:, 0]
+            trace = traces_by_channel_id[port, self._port_lines[port][line]]
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its
             # position in the port's word lets the entry address the line as it would in the word itself.
             word = trace.astype("uint16") << line

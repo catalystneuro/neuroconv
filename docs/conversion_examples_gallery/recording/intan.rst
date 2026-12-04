@@ -300,8 +300,8 @@ lists the ports of a file.
 
 With no ``event_extraction_configuration`` (the default), every line the header exposes becomes one
 event type named after the line, read from each rising change to the next falling change, so each event
-is one high pulse with its duration. A line that was recorded but never toggles is still written, as an
-empty table.
+is one high pulse with its duration. A line that was recorded but never toggles gets no
+table.
 
 .. code-block:: python
 

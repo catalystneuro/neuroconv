@@ -1,13 +1,13 @@
-"""Read the digital input events of Blackrock event files (`.nev`).
+"""Read the digital input and comment packets of Blackrock event files (`.nev`).
 
 The layouts follow the Blackrock file specification documents LB-0110 revision 7.0 (file spec 3.0) and LB-0023
 revision 7.00, with the 2.x layouts as implemented by python-neo's `BlackrockRawIO`. Spec 2.0 event files share the
 spec 2.1 layout.
 
 An event file is a basic header, extended headers, and fixed-size packets. A packet starts with a timestamp and a
-packet identifier. Identifier 0 is the digital input port, the only kind of packet read here. Identifiers from 1
-to 0x7FFF are spike packets of that electrode, and the identifiers from 0xFFF9 up are other events: comments, video
-sync, button triggers, log entries, configuration changes and recording events.
+packet identifier. Identifier 0 is the digital input port and 0xFFFF a comment, the only kinds of packet read
+here. Identifiers from 1 to 0x7FFF are spike packets of that electrode, and the other identifiers from 0xFFF9 up
+are video sync, button triggers, log entries, configuration changes and recording events.
 """
 
 from dataclasses import dataclass
@@ -41,6 +41,7 @@ _NEV_BASIC_HEADER = np.dtype(
 )
 
 _DIGITAL_PACKET_ID = 0
+_COMMENT_PACKET_ID = 0xFFFF
 
 
 @dataclass
@@ -56,6 +57,11 @@ class _NEVEvents:
     digital_events: np.ndarray
     """Structured: `timestamp`, `insertion_reason` (the flags of the packet as a word, such as
     `data_lines_changed`) and `value`, the 16-bit word of the digital input port."""
+    comments: np.ndarray
+    """Structured, one per comment: `timestamp` (the start of the comment, or the timestamp of its packet when the
+    file does not store the start), `comment` (the text), `typing_ticks` (the ticks from the start to the packet,
+    not a number when the file does not store the start) and `color` (the color code of the comment in
+    hexadecimal, empty when the file does not store one)."""
 
 
 def _read_time_origin(header: np.void) -> datetime | None:
@@ -75,7 +81,7 @@ def _read_time_origin(header: np.void) -> datetime | None:
 
 
 def read_event_file(file_path: str | Path) -> _NEVEvents:
-    """Read the headers and the digital input packets of a Blackrock event file."""
+    """Read the headers and the digital input and comment packets of a Blackrock event file."""
     file_path = Path(file_path)
     file_size = file_path.stat().st_size
     if file_size < _NEV_BASIC_HEADER.itemsize:
@@ -134,6 +140,77 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
     digital_events["insertion_reason"] = insertion_reasons
     digital_events["value"] = digital_packets["value"]
 
+    # The text of a comment fills the rest of the packet and does not need to be null terminated (LB-0110, table
+    # 4-9). It is read as bytes, as a byte string would lose the zero bytes that end UTF-16 text. A packet with
+    # character set 255 is a region of interest event of NeuroMotive and holds no text (LB-0023), so it is left out.
+    comment_dtype = np.dtype(
+        [
+            ("timestamp", timestamp_type),
+            ("packet_id", "<u2"),
+            ("character_set", "u1"),
+            ("flag", "u1"),
+            ("data", "<u4"),
+            ("text", f"V{packet_size - timestamp_size - 8}"),
+        ]
+    )
+    comment_packets = np.asarray(packets[(packet_ids == _COMMENT_PACKET_ID) & ~is_continuation]).view(comment_dtype)
+    comment_packets = comment_packets[comment_packets["character_set"] != 255]
+    comment_texts = np.array(
+        [
+            (
+                bytes(packet["text"]).decode("utf-16-le", errors="replace")
+                if packet["character_set"] == 1
+                else bytes(packet["text"]).decode("latin-1")
+            ).split("\x00", 1)[0]
+            for packet in comment_packets
+        ],
+        dtype=str,
+    )
+    # The flag of a packet says what its data field holds: 0 a color and 1 the start of the comment (LB-0110, table
+    # 4-9). Central 7 writes a comment as two packets, one with each, so a packet with a color directly followed by
+    # one with a start, at the same timestamp and with the same text, is one comment.
+    comment_timestamps = comment_packets["timestamp"].astype("<i8")
+    has_color = comment_packets["flag"] == 0
+    has_start = comment_packets["flag"] == 1
+    is_first_of_pair = np.zeros(len(comment_packets), dtype=bool)
+    is_first_of_pair[:-1] = (
+        has_color[:-1]
+        & has_start[1:]
+        & (comment_timestamps[:-1] == comment_timestamps[1:])
+        & (comment_texts[:-1] == comment_texts[1:])
+    )
+    is_second_of_pair = np.roll(is_first_of_pair, 1)
+    # The timestamp of the packet is the moment the comment was completed, the press of Enter for a comment typed in
+    # Central. Spec 2.x stores the start as a timestamp. Spec 3.0 stores the time from the start to the packet: in
+    # ticks when the file counts ticks, as measured by typing comments in Central 7.7.0, and in microseconds in a
+    # PTP file, whose timestamps do not fit in the 4 bytes of the field.
+    comment_data = comment_packets["data"].astype("<i8")
+    if spec != "3.0":
+        typing_ticks = comment_timestamps - comment_data
+    elif timestamp_resolution == 1_000_000_000:
+        typing_ticks = comment_data * 1000
+    else:
+        typing_ticks = comment_data
+    typing_ticks = np.where(has_start, typing_ticks, 0)
+    typing_ticks[is_first_of_pair] = typing_ticks[is_second_of_pair]
+    has_start[is_first_of_pair] = True
+    colors = np.array(
+        [f"0x{number:08X}" if is_color else "" for number, is_color in zip(comment_data, has_color)], dtype=str
+    )
+    comments = np.zeros(
+        np.count_nonzero(~is_second_of_pair),
+        dtype=[
+            ("timestamp", "<u8"),
+            ("comment", comment_texts.dtype),
+            ("typing_ticks", "<f8"),
+            ("color", colors.dtype),
+        ],
+    )
+    comments["timestamp"] = (comment_timestamps - typing_ticks)[~is_second_of_pair]
+    comments["comment"] = comment_texts[~is_second_of_pair]
+    comments["typing_ticks"] = np.where(has_start, typing_ticks, np.nan)[~is_second_of_pair]
+    comments["color"] = colors[~is_second_of_pair]
+
     return _NEVEvents(
         file_path=file_path,
         spec=spec,
@@ -142,4 +219,5 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         application=basic_header["application"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         comment=basic_header["comment"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         digital_events=digital_events,
+        comments=comments,
     )
