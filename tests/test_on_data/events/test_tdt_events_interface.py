@@ -36,6 +36,7 @@ class TestTimestampOnlyEventType(TDTEventsInterfaceMixin):
     durations excluded so only the timestamp-only one remains."""
 
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
+    expected_rows_per_table = {"Tick": 235}
     expected_temporal_alignment_keys = ("Tick",)
     interface_kwargs = dict(
         folder_path=TDT_DATA_PATH / "epocs_with_offsets_1",
@@ -67,6 +68,7 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
     whose codes cycle [16, 2064, 0]."""
 
     expected_event_sources = ("PAB_",)
+    expected_rows_per_table = {"PAB": 30}
     expected_temporal_alignment_keys = ("PAB_",)
     interface_kwargs = dict(folder_path=TDT_DATA_PATH / "epocs_with_payload")
 
@@ -93,7 +95,39 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
         assert len(pab_events) == 30
         # The 30 events cycle through the three codes, written raw: no labels were declared, so nothing
         # relabels them and no MeaningsTable claims to say what they mean.
-        assert list(pab_events["strobe"][:]) == [16, 2064, 0] * 10
+        expected_strobes = [
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+            16,
+            2064,
+            0,
+        ]
+        assert list(pab_events["strobe"][:]) == expected_strobes
         assert (pab_events.meanings_tables or {}) == {}
 
 
@@ -102,6 +136,7 @@ class TestEventTypeWithDurations(TDTEventsInterfaceMixin):
     written as a per-event duration in the table's ``duration`` column."""
 
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
+    expected_rows_per_table = {"S1s": 5, "S4s": 5, "Sms": 5}
     expected_temporal_alignment_keys = ("s1s_", "s4s_", "sms_")
     interface_kwargs = dict(
         folder_path=TDT_DATA_PATH / "epocs_with_offsets_1",

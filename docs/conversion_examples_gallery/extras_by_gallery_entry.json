@@ -60,6 +60,9 @@
     "extra": null,
     "skip": "Combines several interfaces, so there is no single extra to install"
   },
+  "events/blackrock_events.rst": {
+    "extra": "blackrock_events"
+  },
   "events/csv_events.rst": {
     "extra": "csv_events"
   },
@@ -72,8 +75,17 @@
   "events/medpc_events.rst": {
     "extra": "medpc"
   },
+  "events/neuralynx_events.rst": {
+    "extra": "neuralynx_events"
+  },
   "events/npm_events.rst": {
     "extra": "npm_events"
+  },
+  "events/openephys_events.rst": {
+    "extra": "openephys_events"
+  },
+  "events/plexon2_events.rst": {
+    "extra": null
   },
   "events/pyphotometry_events.rst": {
     "extra": "pyphotometry_events"

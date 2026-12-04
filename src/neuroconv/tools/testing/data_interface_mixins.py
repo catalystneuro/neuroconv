@@ -21,13 +21,13 @@ from neuroconv.datainterfaces.ecephys.baserecordingextractorinterface import (
 from neuroconv.datainterfaces.ecephys.basesortingextractorinterface import (
     BaseSortingExtractorInterface,
 )
-from neuroconv.datainterfaces.events.baseeventsinterface import _to_table_object_name
 from neuroconv.datainterfaces.ophys.baseimagingextractorinterface import (
     BaseImagingExtractorInterface,
 )
 from neuroconv.datainterfaces.ophys.basesegmentationextractorinterface import (
     BaseSegmentationExtractorInterface,
 )
+from neuroconv.tools.events import _to_table_object_name
 from neuroconv.tools.fiber_photometry import get_fiber_photometry_table
 from neuroconv.tools.testing._nwbfile_times import (
     _get_nwbfile_durations,
@@ -1747,6 +1747,10 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
 
     expected_event_sources: tuple[str, ...] | None = None
 
+    # Stated by each test class as a literal dict of the table names the conversion writes to the number of rows
+    # in each, so an extra, a missing or a mis-sized table fails the round trip.
+    expected_rows_per_table: dict[str, int] | None = None
+
     #: ``event_type_source_id`` to ``event_name``. Empty means the interface's own names are written.
     event_names: dict[str, str] = {}
 
@@ -1757,10 +1761,16 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         return metadata
 
     def check_read_nwb(self, nwbfile_path: str):
-        """Each type's rows in the written file carry the times ``get_event_times`` reports for it."""
+        """The file holds the expected tables, and each type's rows carry the times ``get_event_times`` reports."""
         events_metadata = self.edit_metadata(_get_metadata_for_writing(self.interface))["Events"]
         event_types = events_metadata[self.interface.metadata_key]["event_types"]
         nwbfile = read_nwb(nwbfile_path)
+
+        assert (
+            self.expected_rows_per_table is not None
+        ), f"{type(self).__name__} must set `expected_rows_per_table` to the number of rows of each table it writes."
+        written_tables = {table_name: len(table) for table_name, table in nwbfile.events.items()}
+        assert written_tables == self.expected_rows_per_table
 
         for event_type_source_id in self.interface.get_event_type_source_ids():
             entry = event_types[event_type_source_id]

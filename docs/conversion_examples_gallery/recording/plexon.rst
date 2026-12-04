@@ -65,7 +65,7 @@ By default, each populated experimental event channel gets its own table. The
 
 Use ``get_available_event_sources(file_path)`` to find the channel names recorded in
 the header, including silent channels. To request specific words from ``Strobed``,
-split the channel by ``strobed_word`` and pass the values in ``select``. Omit ``select``
+split the channel by ``strobed_word`` and pass the values in ``select``. Pass ``"all"`` in ``select``
 to convert one type per distinct captured word.
 
 .. code-block:: python
@@ -74,7 +74,7 @@ to convert one type per distinct captured word.
     ...     file_path=file_path,
     ...     event_extraction_configuration={
     ...         "strobes": {
-    ...             "source": "Strobed",
+    ...             "event_source": "Strobed",
     ...             "separation": {"by_payload_fields": ["strobed_word"], "select": [65281]},
     ...         },
     ...     },
