@@ -11,7 +11,7 @@ from ....utils import DeepDict
 
 # How the eight digital inputs and eight digital outputs are wired on the DAQ box is not documented
 # publicly, and it decides whether they are one port each or eight sources each. Until it is known they
-# are listed but refused, so either answer can be added later without changing a configuration.
+# are left out of discovery and refused, so either answer can be added later without changing a configuration.
 _DIGITAL_CHANNEL_PREFIXES = ("Digital GPI ", "Digital GPO ")
 _DIGITAL_CHANNELS_ISSUE_URL = "https://github.com/catalystneuro/neuroconv/issues/2280"
 
@@ -144,8 +144,13 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
 
     @classmethod
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
-        """List every channel in the file, in file order."""
-        return list(cls._get_channel_indices(file_path))
+        """List the channels the interface can read, in file order.
+
+        The digital inputs and outputs (``Digital GPI 0`` to ``7`` and ``Digital GPO 0`` to ``7``) are left out
+        because they are not supported yet.
+        """
+        channel_names = cls._get_channel_indices(file_path)
+        return [name for name in channel_names if not name.startswith(_DIGITAL_CHANNEL_PREFIXES)]
 
     @classmethod
     def get_available_channels(cls, file_path) -> list[dict]:
