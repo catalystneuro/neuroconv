@@ -12,18 +12,6 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH
 
-# The columns every event type detected on one line carries: the line's position and the direction of its change.
-EXPECTED_LINE_COLUMNS = {
-    "line_index": {
-        "column_name": "line_index",
-        "description": "The position of the line that changed, counted from 0.",
-    },
-    "line_change": {
-        "column_name": "line_change",
-        "description": "The direction of the change of the line at the event's timestamp.",
-        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
-    },
-}
 
 FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "csv_export" / "interval_events.csv"
 
@@ -38,6 +26,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     data_interface_cls = DoricCSVEventsInterface
     expected_event_sources = ("DigitalIO",)
     expected_rows_per_table = {"DIO-1": 3}
+    expected_columns_per_table = {"DIO-1": ("timestamp", "line_index", "line_change", "duration")}
     expected_temporal_alignment_keys = ("DI/O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -53,14 +42,16 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
 
         # DI/O-1 keyed by the raw column name (identity-in-header); the human-facing event_name drops
         # the slash (an NWB object name cannot hold "/").
-        expected_events_metadata = {
-            metadata_key: {
-                "event_types": {
-                    "DI/O-1": {"event_name": "DIO-1", "columns": EXPECTED_LINE_COLUMNS},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
+        event_types = metadata["Events"][metadata_key]["event_types"]
+
+        expected_event_names = {"DI/O-1": "DIO-1"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"DI/O-1": ["line_index", "line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
     def test_add_to_nwbfile_default_high_period(self, interface):
         """The default detect is high_period: onset at each rising edge, duration to the falling edge."""

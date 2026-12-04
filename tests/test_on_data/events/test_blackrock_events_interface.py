@@ -31,6 +31,7 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("digital_inputs",)
     expected_event_sources = ("digital_inputs",)
     expected_rows_per_table = {"DigitalInputs": 6}
+    expected_columns_per_table = {"DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason")}
 
     def check_extracted_metadata(self, metadata: dict):
         # The descriptions of the two fields of a packet come from one place in the interface, so they are
@@ -68,10 +69,6 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         packets = nwbfile.events["DigitalInputs"]
-
-        expected_colnames = ("timestamp", "unparsed_data", "insertion_reason")
-        colnames = packets.colnames
-        assert colnames == expected_colnames
 
         # The timestamps of the six digital input packets (identifier 0) of the file, in samples over the 30 kHz
         # that the file header gives.
@@ -122,6 +119,10 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("digital_inputs", "comments")
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 14, "Comments": 4}
+    expected_columns_per_table = {
+        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         expected_event_type = {
@@ -159,10 +160,6 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
 
-        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
-        colnames = comments.colnames
-        assert colnames == expected_colnames
-
         # The four comment packets (identifier 0xFFFF) of the file, in samples over the 30 kHz of the header. The
         # file stores no start for them, so each comment is at the timestamp of its packet.
         expected_timestamps = np.array([29099, 59100, 89098, 119099]) / 30_000
@@ -199,15 +196,12 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
-
-        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
-        colnames = comments.colnames
-        assert colnames == expected_colnames
 
         # The comment packet has the flag 1 and the data field 708269, the timestamp of the start.
         expected_timestamps = np.array([708269]) / 30_000
@@ -244,15 +238,12 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
-
-        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
-        colnames = comments.colnames
-        assert colnames == expected_colnames
 
         expected_comments = ["late comment"]
         comment_texts = list(comments["comment"][:])
@@ -294,15 +285,15 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("digital_inputs", "comments")
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 177, "Comments": 2}
+    expected_columns_per_table = {
+        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+    }
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         comments = nwbfile.events["Comments"]
-
-        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
-        colnames = comments.colnames
-        assert colnames == expected_colnames
 
         # The comment of the replayed recording and the one the script typed.
         expected_comments = ["Comment", "Latetriale"]
@@ -352,6 +343,10 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("digital_inputs", "comments")
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 284, "Comments": 2}
+    expected_columns_per_table = {
+        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+    }
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -415,6 +410,10 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("task_codes", "trial_start")
     expected_event_sources = ("digital_inputs",)
     expected_rows_per_table = {"TaskCodes": 7, "TrialStart": 1}
+    expected_columns_per_table = {
+        "TaskCodes": ("timestamp", "lines_code"),
+        "TrialStart": ("timestamp", "lines_code", "duration"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["blackrock_events"]["event_types"]
@@ -442,10 +441,6 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         task_codes = nwbfile.events["TaskCodes"]
         trial_start = nwbfile.events["TrialStart"]
 
-        expected_task_codes_colnames = ("timestamp", "lines_code")
-        task_codes_colnames = task_codes.colnames
-        assert task_codes_colnames == expected_task_codes_colnames
-
         # The file holds eight digital input packets (identifier 0), at 4047, 4155, 4814, 16264, 28306, 37442,
         # 67524 and 73280 samples over the 30 kHz of the header. The first packet has no earlier state to change
         # from, so each of the other seven is a change of the code.
@@ -458,10 +453,6 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         expected_task_codes_lines_codes = [16, 0, 64, 69, 64, 70, 102]
         task_codes_lines_codes = list(task_codes["lines_code"][:])
         assert task_codes_lines_codes == expected_task_codes_lines_codes
-
-        expected_trial_start_colnames = ("timestamp", "lines_code", "duration")
-        trial_start_colnames = trial_start.colnames
-        assert trial_start_colnames == expected_trial_start_colnames
 
         # Only line 4 is high among lines 0 to 7 when the code is 16. The port enters that state at the second
         # packet, at 4155 samples.
@@ -502,6 +493,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("line_8",)
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"Line8": 3}
+    expected_columns_per_table = {"Line8": ("timestamp", "line_index", "line_change")}
 
     def check_extracted_metadata(self, metadata: dict):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
@@ -532,10 +524,6 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         line_8 = nwbfile.events["Line8"]
-
-        expected_colnames = ("timestamp", "line_index", "line_change")
-        colnames = line_8.colnames
-        assert colnames == expected_colnames
 
         # Each packet holding line 8 is one rise of it. Of the 95 digital input packets (identifier 0) of the
         # file, three have bit 8 of the word set, at 208224, 208281 and 209071 samples over the 30 kHz of the

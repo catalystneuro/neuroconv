@@ -13,19 +13,6 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH
 
-# The columns every event type detected on one line carries: the line's position and the direction of its change.
-EXPECTED_LINE_COLUMNS = {
-    "line_index": {
-        "column_name": "line_index",
-        "description": "The position of the line that changed, counted from 0.",
-    },
-    "line_change": {
-        "column_name": "line_change",
-        "description": "The direction of the change of the line at the event's timestamp.",
-        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
-    },
-}
-
 
 class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     """DoricEventsInterface edge-detects each DigitalIO line of a modern ``.doric`` file.
@@ -39,6 +26,11 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("Camera1", "DigitalIO")
     expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
+    expected_columns_per_table = {
+        "Camera1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "DigitalCh1": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -53,15 +45,16 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         # DigitalCh1 is constant in this file and appears anyway: whether a line fired is a property of
         # the recording, not of the configuration, so metadata is seeded from the resolved plan and
         # costs no data read.
-        expected_events_metadata = {
-            "doric_events": {
-                "event_types": {
-                    "Camera1": {"event_name": "Camera1", "columns": EXPECTED_LINE_COLUMNS},
-                    "DigitalCh1": {"event_name": "DigitalCh1", "columns": EXPECTED_LINE_COLUMNS},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
+        event_types = metadata["Events"]["doric_events"]["event_types"]
+
+        expected_event_names = {"Camera1": "Camera1", "DigitalCh1": "DigitalCh1"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"Camera1": ["line_index", "line_change"], "DigitalCh1": ["line_index", "line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
         # session_start_time is read from the file's "Created" HDF5 attribute.
         assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
@@ -142,6 +135,11 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("CAM1", "EXC1", "EXC2")
     expected_rows_per_table = {"CAM1": 3, "EXC1": 1, "EXC2": 2}
+    expected_columns_per_table = {
+        "CAM1": ("timestamp", "line_index", "line_change", "duration"),
+        "EXC1": ("timestamp", "line_index", "line_change", "duration"),
+        "EXC2": ("timestamp", "line_index", "line_change", "duration"),
+    }
     expected_temporal_alignment_keys = ("CAM1", "EXC1", "EXC2")
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -157,16 +155,20 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
         # Three toggling lines, so three event types are seeded (one EventsTable each), named after the
         # line (identity-in-header, no source prose).
-        expected_events_metadata = {
-            metadata_key: {
-                "event_types": {
-                    "CAM1": {"event_name": "CAM1", "columns": EXPECTED_LINE_COLUMNS},
-                    "EXC1": {"event_name": "EXC1", "columns": EXPECTED_LINE_COLUMNS},
-                    "EXC2": {"event_name": "EXC2", "columns": EXPECTED_LINE_COLUMNS},
-                },
-            },
+        event_types = metadata["Events"][metadata_key]["event_types"]
+
+        expected_event_names = {"CAM1": "CAM1", "EXC1": "EXC1", "EXC2": "EXC2"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {
+            "CAM1": ["line_index", "line_change"],
+            "EXC1": ["line_index", "line_change"],
+            "EXC2": ["line_index", "line_change"],
         }
-        assert metadata["Events"] == expected_events_metadata
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
     def test_add_to_nwbfile(self, interface):
         """Each toggling line becomes its own EventsTable (one table per line), durative by default."""
@@ -274,6 +276,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("DigitalIO",)
     expected_rows_per_table = {"DI--O-1": 5}
+    expected_columns_per_table = {"DI--O-1": ("timestamp", "line_index", "line_change", "duration")}
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -285,14 +288,16 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         metadata = interface.get_metadata()
 
         # The lone DI--O-1 line is discovered from the Traces layout and seeded, named after the line.
-        expected_events_metadata = {
-            "doric_events": {
-                "event_types": {
-                    "DI--O-1": {"event_name": "DI--O-1", "columns": EXPECTED_LINE_COLUMNS},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
+        event_types = metadata["Events"]["doric_events"]["event_types"]
+
+        expected_event_names = {"DI--O-1": "DI--O-1"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"DI--O-1": ["line_index", "line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
         # Legacy files carry no root "Created" attribute, so session_start_time is not populated.
         assert "session_start_time" not in metadata["NWBFile"]

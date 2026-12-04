@@ -97,6 +97,9 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
     expected_rows_per_table = {"EthoVisionManualScoring": 35}
+    expected_columns_per_table = {
+        "EthoVisionManualScoring": ("timestamp", "event_type", "subject", "arena", "duration"),
+    }
     expected_temporal_alignment_keys = (
         "start",
         "Sniff",
@@ -163,6 +166,9 @@ class TestEthoVisionManualScoringOnly(EthoVisionManualScoringTestMixin):
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
     expected_rows_per_table = {"EthoVisionManualScoring": 30}
+    expected_columns_per_table = {
+        "EthoVisionManualScoring": ("timestamp", "event_type", "subject", "arena", "duration"),
+    }
     expected_temporal_alignment_keys = ("Rearing", "Sniffing", "Operant", "Free-air whisking", "Tone")
     save_directory = OUTPUT_PATH
 

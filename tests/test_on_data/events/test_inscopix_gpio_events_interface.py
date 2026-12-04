@@ -82,6 +82,10 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Trigger Input",
     )
     expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
+    expected_columns_per_table = {
+        "BncSyncOutput": ("timestamp", "line_change"),
+        "Gpio2": ("timestamp", "line_change", "duration"),
+    }
 
     @pytest.fixture(autouse=True)
     def _read_a_uniquely_named_copy(self, tmp_path):
@@ -142,16 +146,11 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         # The channel name carries a space and a hyphen, neither of which survives as an NWB object name.
         assert event_types["BNC Sync Output"]["event_name"] == "bnc_sync_output"
         assert event_types["GPIO-2"]["event_name"] == "gpio_2"
-        # A line cut out of an amplitude has no position, so the direction of its change is the only column.
-        expected_columns = {
-            "line_change": {
-                "column_name": "line_change",
-                "description": "The direction of the change of the line at the event's timestamp.",
-                "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
-            }
-        }
-        assert event_types["BNC Sync Output"]["columns"] == expected_columns
-        assert event_types["GPIO-2"]["columns"] == expected_columns
+        # A line cut out of an amplitude has no position, so the direction of its change is the only column. Its
+        # description comes from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"BNC Sync Output": ["line_change"], "GPIO-2": ["line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
     def test_metadata_key_overrides_the_block_name(self):
         interface = InscopixGpioEventsInterface(
@@ -201,9 +200,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             InscopixGpioEventsInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
-
-    def test_event_time_convention_reaches_every_event_type(self):
-        pytest.skip("A .gpio file records the time of each change, so timestamp_estimate is rejected instead.")
 
     def test_timestamp_estimate_raises(self):
         # The stored point before a change is the previous change, which can be seconds earlier, so reading

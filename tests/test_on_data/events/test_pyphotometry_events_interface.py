@@ -38,18 +38,6 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH, OUTPUT_PATH
 
-# The columns every event type detected on one line carries: the line's position and the direction of its change.
-EXPECTED_LINE_COLUMNS = {
-    "line_index": {
-        "column_name": "line_index",
-        "description": "The position of the line that changed, counted from 0.",
-    },
-    "line_change": {
-        "column_name": "line_change",
-        "description": "The direction of the change of the line at the event's timestamp.",
-        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
-    },
-}
 
 PYPHOTOMETRY_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "pyphotometry"
 
@@ -93,15 +81,16 @@ class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
         A line that never fires is seeded too: which event types exist is a property of the configuration,
         not of whether a line happened to fire, so this costs no data read.
         """
-        expected_events_metadata = {
-            "pyphotometry_events": {
-                "event_types": {
-                    "digital_1": {"event_name": "digital_1", "columns": EXPECTED_LINE_COLUMNS},
-                    "digital_2": {"event_name": "digital_2", "columns": EXPECTED_LINE_COLUMNS},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
+        event_types = metadata["Events"]["pyphotometry_events"]["event_types"]
+
+        expected_event_names = {"digital_1": "digital_1", "digital_2": "digital_2"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"digital_1": ["line_index", "line_change"], "digital_2": ["line_index", "line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
         # Unlike most events formats, a .ppd records when the session started and who it recorded.
         assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
@@ -117,6 +106,11 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "Digital2": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -136,7 +130,6 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
         # Each event_name CamelCases into its table's NWB object name.
         pulses = nwbfile.get_events_table("Digital1")
-        assert pulses.colnames == ("timestamp", "line_index", "line_change", "duration")
         assert len(pulses) == self.expected_pulse_count
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", self.expected_first_rising_frames))
         assert_allclose(pulses["duration"][:5], widths_of(self.expected_first_pulse_widths))
@@ -145,12 +138,9 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
         assert not np.isnan(np.asarray(pulses["duration"][:])).any()
 
         # A line that never toggled is still an event type: it was recorded, nothing fired. hdmf only
-        # materializes the optional duration column once a row supplies one, so a zero-row table has none. A
-        # zero-row table read back from the file does not keep the column order, so the columns are compared as
-        # a set.
+        # materializes the optional duration column once a row supplies one, so a zero-row table has none.
         idle = nwbfile.get_events_table("Digital2")
         assert len(idle) == 0
-        assert set(idle.colnames) == {"timestamp", "line_index", "line_change"}
 
         nwbfile.read_io.close()
 
@@ -166,6 +156,11 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "Digital2": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -213,6 +208,10 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 2, "Digital2": 2}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        "Digital2": ("timestamp", "line_index", "line_change", "duration"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -228,7 +227,6 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
         for signal_source_id, table_name in (("digital_1", "Digital1"), ("digital_2", "Digital2")):
             pulses = nwbfile.get_events_table(table_name)
-            assert pulses.colnames == ("timestamp", "line_index", "line_change", "duration")
             assert_allclose(
                 pulses["timestamp"][:],
                 onsets_of(signal_source_id, self.expected_rising_frames[signal_source_id]),

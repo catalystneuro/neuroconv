@@ -14,20 +14,6 @@ try:
 except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
-# The columns every event type detected on one line of a port carries: the line's position and the direction of
-# its change.
-EXPECTED_LINE_COLUMNS = {
-    "line_index": {
-        "column_name": "line_index",
-        "description": "The position of the line that changed, counted from 0.",
-    },
-    "line_change": {
-        "column_name": "line_change",
-        "description": "The direction of the change of the line at the event's timestamp.",
-        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
-    },
-}
-
 
 class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     """
@@ -41,25 +27,28 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs",)
     expected_rows_per_table = {"DIGITAL-IN-01": 1}
+    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "line_index", "line_change", "duration")}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
     def test_get_metadata(self):
         """get_metadata (default configuration) seeds one event_type per derived line, under the given
-        metadata_key. Exact equality covers it all: the metadata_key namespace, the source id, the
-        default event_name (the header's channel name), the columns of the line and its change, and the absence of
-        ``event_description`` (an Intan file has no prose for a digital line)."""
+        metadata_key, named after the header's channel name, with the columns of the line and its change."""
         interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="my_ttl")
         metadata = interface.get_metadata()
 
         # The Events block is namespaced under the given metadata_key ("my_ttl"); the fixture's one
         # line is the single event_type, named after its header channel name "DIGITAL-IN-01".
-        expected_events = {
-            "my_ttl": {
-                "event_types": {"DIGITAL-IN-01": {"event_name": "DIGITAL-IN-01", "columns": EXPECTED_LINE_COLUMNS}}
-            }
-        }
-        assert metadata["Events"] == expected_events
+        event_types = metadata["Events"]["my_ttl"]["event_types"]
+
+        expected_event_names = {"DIGITAL-IN-01": "DIGITAL-IN-01"}
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {"DIGITAL-IN-01": ["line_index", "line_change"]}
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
     def test_port_lines(self):
         """The port the line sits on and its position there, read from the header: ``DIGITAL-IN-01`` is
@@ -120,6 +109,14 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         "DIGITAL-OUT-14": 10,
         "DIGITAL-OUT-15": 10,
     }
+    expected_columns_per_table = {
+        "DIGITAL-IN-13": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-IN-15": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-OUT-13": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-OUT-14": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-OUT-15": ("timestamp", "line_index", "line_change", "duration"),
+    }
     expected_temporal_alignment_keys = (
         "DIGITAL-IN-13",
         "DIGITAL-IN-14",
@@ -166,11 +163,29 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         metadata = interface.get_metadata()
 
         event_types = metadata["Events"]["digital"]["event_types"]
-        expected_event_types = {
-            name: {"event_name": name, "columns": EXPECTED_LINE_COLUMNS}
-            for name in self.expected_temporal_alignment_keys
+
+        expected_event_names = {
+            "DIGITAL-IN-13": "DIGITAL-IN-13",
+            "DIGITAL-IN-14": "DIGITAL-IN-14",
+            "DIGITAL-IN-15": "DIGITAL-IN-15",
+            "DIGITAL-OUT-13": "DIGITAL-OUT-13",
+            "DIGITAL-OUT-14": "DIGITAL-OUT-14",
+            "DIGITAL-OUT-15": "DIGITAL-OUT-15",
         }
-        assert event_types == expected_event_types
+        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
+        assert event_names == expected_event_names
+
+        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
+        expected_column_names = {
+            "DIGITAL-IN-13": ["line_index", "line_change"],
+            "DIGITAL-IN-14": ["line_index", "line_change"],
+            "DIGITAL-IN-15": ["line_index", "line_change"],
+            "DIGITAL-OUT-13": ["line_index", "line_change"],
+            "DIGITAL-OUT-14": ["line_index", "line_change"],
+            "DIGITAL-OUT-15": ["line_index", "line_change"],
+        }
+        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
+        assert column_names == expected_column_names
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
         """The released shape still works: it warns, and its event type keeps the identifier it had."""
@@ -227,6 +242,11 @@ class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs", "digital_outputs")
     expected_rows_per_table = {"DIGITAL-IN-01": 0, "DIGITAL-IN-14": 10}
+    expected_columns_per_table = {
+        # A table with no rows is read back with its columns in alphabetical order.
+        "DIGITAL-IN-01": ("line_change", "line_index", "timestamp"),
+        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change", "duration"),
+    }
     expected_temporal_alignment_keys = ("DIGITAL-IN-01", "DIGITAL-IN-14")
     interface_kwargs = dict(
         file_path=FILE_PATH,
