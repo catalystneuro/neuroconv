@@ -222,8 +222,8 @@ them in seconds. An explicit zero stays zero and an omitted duration is missing.
     ['XLSpike', 'Clip Note', 'XLEvent', 'XLSpike']
 
 Here ``XLSpike`` appears twice. To convert just those two occurrences, group by
-``annotation`` and select the recorded text. Omitting ``select`` creates one event
-type for each distinct text.
+``annotation`` and select the recorded text. Setting ``select`` to ``"all"`` creates one
+event type for each distinct text.
 
 .. code-block:: python
 
@@ -231,7 +231,7 @@ type for each distinct text.
     ...     file_path=file_path,
     ...     event_extraction_configuration={
     ...         "markers": {
-    ...             "source": "annotations",
+    ...             "event_source": "annotations",
     ...             "separation": {"by_payload_fields": ["annotation"], "select": ["XLSpike"]},
     ...         },
     ...     },

@@ -2,11 +2,11 @@ from datetime import datetime
 
 import numpy as np
 import pytest
-from pydantic import ValidationError
 from pynwb import NWBHDF5IO
 
 from neuroconv import NWBConverter
 from neuroconv.datainterfaces import EDFEventsInterface
+from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
 try:
     from ..setup_paths import ECEPHY_DATA_PATH
@@ -15,6 +15,31 @@ except ImportError:
 
 
 _EVENTS_PATH = ECEPHY_DATA_PATH / "edf" / "events"
+
+
+class TestDefaultAnnotations(EventsInterfaceTestMixin):
+    """With no configuration the four annotations of the file are one table."""
+
+    data_interface_cls = EDFEventsInterface
+    interface_kwargs = {"file_path": _EVENTS_PATH / "test_subsecond.edf"}
+    expected_event_sources = ("annotations",)
+    expected_temporal_alignment_keys = ("EDFAnnotations",)
+    expected_rows_per_table = {"EDFAnnotations": 4}
+
+
+class TestSeparatedAnnotations(EventsInterfaceTestMixin):
+    """Separating by text with ``"all"`` gives one table per distinct text, XLSpike holding two rows."""
+
+    data_interface_cls = EDFEventsInterface
+    interface_kwargs = {
+        "file_path": _EVENTS_PATH / "test_subsecond.edf",
+        "event_extraction_configuration": {
+            "markers": {"separation": {"by_payload_fields": ["annotation"], "select": "all"}}
+        },
+    }
+    expected_event_sources = ("annotations",)
+    expected_temporal_alignment_keys = ("markers_XLSpike", "markers_Clip Note", "markers_XLEvent")
+    expected_rows_per_table = {"MarkersXlspike": 2, "MarkersClip note": 1, "MarkersXlevent": 1}
 
 
 def test_edf_subsecond_annotations_roundtrip(tmp_path):
@@ -109,7 +134,9 @@ def test_edf_annotation_groups_discover_original_text():
     expected_xlspike_times = [1.9511719, 583.5722656]
     interface = EDFEventsInterface(
         file_path=_EVENTS_PATH / "test_subsecond.edf",
-        event_extraction_configuration={"markers": {"separation": {"by_payload_fields": ["annotation"]}}},
+        event_extraction_configuration={
+            "markers": {"separation": {"by_payload_fields": ["annotation"], "select": "all"}}
+        },
     )
     source_ids = interface.get_event_type_source_ids()
     xlspike_times = interface.get_event_times("markers_XLSpike")
@@ -127,7 +154,7 @@ def test_edf_annotation_selection_roundtrip_through_converter(tmp_path):
                 "file_path": _EVENTS_PATH / "test_subsecond.edf",
                 "event_extraction_configuration": {
                     "markers": {
-                        "source": "annotations",
+                        "event_source": "annotations",
                         "separation": {"by_payload_fields": ["annotation"], "select": ["XLSpike", "absent"]},
                     }
                 },
@@ -156,13 +183,11 @@ def test_edf_annotation_selection_roundtrip_through_converter(tmp_path):
         assert absent_annotation_dtype_kind == expected_absent_annotation_dtype_kind
 
 
-def test_edf_annotation_selection_requires_text():
-    with pytest.raises(ValidationError, match="Input should be a valid string"):
+def test_edf_annotation_separation_requires_select():
+    with pytest.raises(ValueError, match="select"):
         EDFEventsInterface(
             file_path=_EVENTS_PATH / "event_markers.bdf",
-            event_extraction_configuration={
-                "markers": {"separation": {"by_payload_fields": ["annotation"], "select": [200]}}
-            },
+            event_extraction_configuration={"markers": {"separation": {"by_payload_fields": ["annotation"]}}},
         )
 
 

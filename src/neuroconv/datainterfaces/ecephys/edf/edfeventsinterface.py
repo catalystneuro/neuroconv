@@ -1,28 +1,14 @@
-from collections import defaultdict
 from pathlib import Path
-from typing import Annotated, Literal
 
 import numpy as np
-from pydantic import ConfigDict, Field, FilePath, StrictStr, validate_call
-from typing_extensions import NotRequired, TypedDict
+from pydantic import FilePath, validate_call
 
 from ._edf_annotations_reader import _read_annotations
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
+from ....tools.events import _separate_events
 from ....utils import DeepDict
 
-
-class _Separation(TypedDict):
-    __pydantic_config__ = ConfigDict(extra="forbid")
-
-    by_payload_fields: Annotated[list[Literal["annotation"]], Field(min_length=1, max_length=1)]
-    select: NotRequired[list[StrictStr]]
-
-
-class _ExtractionEntry(TypedDict, total=False):
-    __pydantic_config__ = ConfigDict(extra="forbid")
-
-    source: Literal["annotations"]
-    separation: _Separation
+_ANNOTATIONS_SOURCE = "annotations"
 
 
 class EDFEventsInterface(BaseEventsInterface):
@@ -43,7 +29,7 @@ class EDFEventsInterface(BaseEventsInterface):
         self,
         file_path: FilePath,
         *,
-        event_extraction_configuration: dict[str, _ExtractionEntry] | None = None,
+        event_extraction_configuration: dict[str, dict] | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
     ):
@@ -54,10 +40,12 @@ class EDFEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to the EDF+ or BDF+ file.
         event_extraction_configuration : dict, optional
-            Entries keyed by the desired event type name. Each entry can name the ``"annotations"``
-            source and specify ``separation={"by_payload_fields": ["annotation"]}`` to write one event
-            type per distinct text. Add ``select`` inside ``separation`` to request specific texts,
-            including types with no matches. With None, write one ``EDFAnnotations`` table.
+            Entries keyed by the desired event type identifier. Each entry can name the ``"annotations"``
+            source with ``event_source``, which can be omitted because the file has just that one. Add
+            ``separation={"by_payload_fields": ["annotation"], "select": "all"}`` to write one event type per
+            distinct text, named by the entry name and the text (``"markers_XLSpike"``). A list of texts in
+            ``select`` requests particular texts instead, including types with no matches.
+            With None, write one ``EDFAnnotations`` table.
         metadata_key : str, optional
             Key under ``metadata["Events"]``. Defaults to the file stem.
         verbose : bool, default: False
@@ -71,6 +59,12 @@ class EDFEventsInterface(BaseEventsInterface):
             verbose=verbose,
         )
 
+    @classmethod
+    @validate_call
+    def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
+        """List the event sources of an EDF+ or BDF+ file, which is always ``["annotations"]``."""
+        return [_ANNOTATIONS_SOURCE]
+
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -78,44 +72,31 @@ class EDFEventsInterface(BaseEventsInterface):
         self._session_start_time, timestamps, durations, annotations = _read_annotations(self.source_data["file_path"])
         order = np.argsort(timestamps, kind="stable")
         timestamps, durations, annotations = timestamps[order], durations[order], annotations[order]
-        configuration = self.source_data["event_extraction_configuration"]
+        configuration = self._resolve_event_sources(
+            self.source_data["event_extraction_configuration"],
+            {_ANNOTATIONS_SOURCE: {"supported_operations": ["separation"]}},
+        )
         if configuration is None:
-            configuration = {"EDFAnnotations": {}}
-
-        indices_by_annotation = defaultdict(list)
-        if any("separation" in entry for entry in configuration.values()):
-            for index, annotation in enumerate(annotations):
-                indices_by_annotation[annotation].append(index)
-
-        events = {}
-        entry_names = {}
+            configuration = {"EDFAnnotations": {"event_source": _ANNOTATIONS_SOURCE}}
         for entry_name, entry in configuration.items():
-            separation = entry.get("separation")
-            if separation is None:
-                groups = {entry_name: slice(None)}
-            else:
-                selected = separation.get("select")
-                if selected is None:
-                    selected = indices_by_annotation
-                groups = {f"{entry_name}_{text}": indices_by_annotation.get(text, []) for text in selected}
-
-            for source_id, indices in groups.items():
-                if source_id in events:
-                    raise ValueError(
-                        f"Extraction entries {entry_names[source_id]!r} and {entry_name!r} both produce "
-                        f"event type {source_id!r}. Rename one of the entries to give each type a distinct identifier."
-                    )
-                event_durations = durations[indices]
-                events[source_id] = _EventsData(
-                    event_type_source_id=source_id,
-                    timestamps=timestamps[indices],
-                    durations=event_durations if not np.isnan(event_durations).all() else None,
-                    payload={"annotation": annotations[indices]},
+            fields = entry.get("separation", {}).get("by_payload_fields", ["annotation"])
+            if fields != ["annotation"]:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} separates by {fields}, but an EDF annotation "
+                    "carries one field, 'annotation'."
                 )
-                entry_names[source_id] = entry_name
 
-        self._events_data_dict = events
-        return events
+        events_by_entry = {
+            entry_name: _EventsData(
+                event_type_source_id=entry_name,
+                timestamps=timestamps,
+                durations=durations if not np.isnan(durations).all() else None,
+                payload={"annotation": annotations},
+            )
+            for entry_name in configuration
+        }
+        self._events_data_dict = _separate_events(configuration, events_by_entry)
+        return self._events_data_dict
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
