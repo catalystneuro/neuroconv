@@ -624,6 +624,9 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
     metadata_key : str
         The key of the interface's block in ``metadata["Events"]``.
     """
+    if not events_data:
+        # A default run on a recording whose sources have no events has no event type, and writes nothing.
+        return
     _validate_metadata_key(metadata, metadata_path=("Events",), metadata_key=metadata_key)
     _validate_metadata_path(metadata, ("Events", metadata_key, "event_types"))
     events_metadata = metadata["Events"]
