@@ -1,11 +1,11 @@
-import warnings
 from pathlib import Path
 
 import numpy as np
 from pydantic import FilePath, validate_call
 
-from ._abf_tag_reader import read_abf_tags
+from ._abf_tag_reader import _ANNOTATION_TAG_TYPE, read_abf_tags
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
+from ....tools.events import _separate_events
 
 
 class AxonEventsInterface(BaseEventsInterface):
@@ -65,99 +65,35 @@ class AxonEventsInterface(BaseEventsInterface):
         if self._events_data_dict is not None:
             return self._events_data_dict
         tags = self._abf_tags.tags
+        # The values to split on are the values written. A comment of a time tag that is empty, and the annotation
+        # of a tag that is not an annotation tag, have nothing to say and are None.
+        comment_is_missing = (tags["type"] == 0) & (tags["comment"] == "")
+        annotation_is_missing = tags["type"] != _ANNOTATION_TAG_TYPE
         payload = {
             "tag_time": tags["time"],
-            "tag_type": tags["type"],
-            "comment": tags["comment"],
+            "tag_type": tags["type_name"],
+            "comment": np.where(comment_is_missing, None, tags["comment"]),
             "voice_tag_or_annotation_index": tags["voice_tag_or_annotation_index"],
-            "annotation": tags["annotation"],
+            "annotation": np.where(annotation_is_missing, None, tags["annotation"]),
             "sweep_index": tags["sweep_index"],
         }
-        selection_fields = {**payload, "tag_type": tags["type_name"]}
         configuration = self._configuration
         if configuration is None:
             configuration = {"tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}}
-        result, origins = {}, {}
-        for name, entry in configuration.items():
-            fields, groups, missing_labels = self._group_tags(entry.get("separation"), selection_fields, tags)
-            for values, indices in groups:
-                identifier = "_".join(
-                    [name]
-                    + [
-                        missing_labels[position] if value is None else str(value)
-                        for position, value in enumerate(values)
-                    ]
-                )
-                origin = (name, dict(zip(fields, values)))
-                if identifier in result:
-                    raise ValueError(
-                        f"Event type identifier '{identifier}' collides between {origins[identifier]} and "
-                        f"{origin}. Rename an entry, change the separation fields, or correct the source values."
-                    )
-                origins[identifier] = origin
-                result[identifier] = _EventsData(
-                    event_type_source_id=identifier,
-                    timestamps=tags["time_in_seconds"][indices],
-                    payload={field: values_array[indices] for field, values_array in payload.items()},
-                )
-        self._events_data_dict = result
-        return result
-
-    @staticmethod
-    def _group_tags(separation, payload, tags):
-        if separation is None:
-            return [], [((), np.arange(len(tags)))], []
-        fields = separation["by_payload_fields"]
-        if any(field not in payload for field in fields):
-            raise ValueError(f"Unknown payload field; available fields: {list(payload)}.")
-        indexed = {}
-        for index in range(len(tags)):
-            values = tuple(
-                (
-                    None
-                    if (field == "comment" and tags["type"][index] == 0 and not payload[field][index])
-                    or (field == "annotation" and tags["type"][index] != 5)
-                    else _scalar(payload[field][index])
-                )
-                for field in fields
+        events_by_entry = {
+            entry_name: _EventsData(
+                event_type_source_id=entry_name, timestamps=tags["time_in_seconds"], payload=payload
             )
-            indexed.setdefault(values, []).append(index)
-        selection = separation["select"]
-        if selection == "all":
-            values_list = list(indexed)
-        else:
-            values_list = []
-            for item in selection:
-                if len(fields) == 1:
-                    if isinstance(item, (dict, list)):
-                        raise ValueError("A one-field select contains scalar values.")
-                    values = (_scalar(item),)
-                else:
-                    if not isinstance(item, dict) or set(item) != set(fields):
-                        raise ValueError("A two-field select must give a value for each field.")
-                    values = tuple(_scalar(item[field]) for field in fields)
-                for field, requested in zip(fields, values):
-                    field_type = int if payload[field].dtype.kind in "iu" else str
-                    if requested is not None and type(requested) is not field_type:
-                        raise ValueError(
-                            f"Requested {field} value {requested!r} has type {type(requested).__name__}; "
-                            f"recorded values have type {field_type.__name__}."
-                        )
-                if values not in values_list:
-                    values_list.append(values)
-        missing_labels = []
-        for position, field in enumerate(fields):
-            fallback = any(row[position] == "missing" for row in indexed) and any(
-                row[position] is None for row in values_list
-            )
-            missing_labels.append("not_recorded" if fallback else "missing")
-            if fallback:
-                warnings.warn(
-                    f"Field '{field}' contains the value 'missing'; missing values use 'not_recorded' "
-                    "in event identifiers."
-                )
-        groups = [(values, np.asarray(indexed.get(values, []), dtype=int)) for values in values_list]
-        return fields, groups, missing_labels
+            for entry_name in configuration
+        }
+        events = _separate_events(configuration, events_by_entry)
+        # The columns hold an empty text where the split sees no value.
+        for event_type in events.values():
+            for field in ("comment", "annotation"):
+                values = event_type.payload[field]
+                event_type.payload[field] = np.where(values == None, "", values).astype(object)  # noqa: E711
+        self._events_data_dict = events
+        return events
 
     def get_metadata(self):
         metadata = super().get_metadata()
@@ -170,18 +106,11 @@ class AxonEventsInterface(BaseEventsInterface):
             "annotation": "The annotation text, empty for other tag types.",
             "sweep_index": "Index of the sweep containing the tag, or -1 outside recorded sweeps.",
         }
-        tags = self._abf_tags.tags
-        type_labels = {str(code): name for code, name in zip(tags["type"], tags["type_name"])}
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for identifier in self.get_event_type_source_ids():
             columns = {field: {"column_name": field, "description": text} for field, text in descriptions.items()}
-            columns["tag_type"]["column_categories"] = {"labels": type_labels.copy()}
             event_types[identifier] = {
                 "event_name": f"{self.metadata_key}_{identifier}",
                 "columns": columns,
             }
         return metadata
-
-
-def _scalar(value):
-    return value.item() if isinstance(value, np.generic) else value

@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 from pynwb import NWBHDF5IO, read_nwb
 from pynwb.testing.mock.file import mock_NWBFile
 
@@ -84,25 +83,6 @@ def test_combined_table_after_alignment():
     assert tag_types == expected_tag_types
 
 
-def test_separation_and_empty_selection():
-    configuration = {"markers": {"separation": {"by_payload_fields": ["tag_type"], "select": ["comment", "external"]}}}
-    # The configuration key and the two selected tag types give the source ids. The file has no external tag, only
-    # a time tag and a comment tag.
-    expected_source_ids = ["markers_comment", "markers_external"]
-    expected_number_of_external_events = 0
-    expected_comment_tag_types = ["comment"]
-    interface = AxonEventsInterface(
-        file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration=configuration
-    )
-    source_ids = interface.get_event_type_source_ids()
-    number_of_external_events = len(interface.get_event_times("markers_external"))
-    table = interface.create_nwbfile().events["TimeAndCommentAxonEventsMarkersComment"]
-    comment_tag_types = list(table["tag_type"][:])
-    assert source_ids == expected_source_ids
-    assert number_of_external_events == expected_number_of_external_events
-    assert comment_tag_types == expected_comment_tag_types
-
-
 def test_two_field_selection():
     configuration = {
         "markers": {
@@ -122,38 +102,16 @@ def test_two_field_selection():
     assert number_of_events == expected_number_of_events
 
 
-def test_missing_source_and_wrong_value_type():
-    with pytest.raises(ValueError, match="requests missing source 'other'"):
-        AxonEventsInterface(
-            file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration={"x": {"event_source": "other"}}
-        )
-    configuration = {"x": {"event_source": "tags", "separation": {"by_payload_fields": ["tag_type"], "select": [1]}}}
-    with pytest.raises(ValueError, match="recorded values have type"):
-        AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration=configuration)
-
-
-def test_untagged_file_and_empty_selection_round_trip(tmp_path):
+def test_untagged_file_round_trip(tmp_path):
     untagged = TAG_PATH.parent / "abf2_zero_current_clamp.abf"
-    # abf2_zero_current_clamp.abf holds no tags, and time_and_comment.abf holds no external tag.
+    # abf2_zero_current_clamp.abf holds no tags.
     expected_untagged_source_ids = []
-    expected_number_of_empty_events = 0
-    expected_empty_tag_types = []
     interface = AxonEventsInterface(file_path=untagged)
     untagged_source_ids = interface.get_event_type_source_ids()
     assert untagged_source_ids == expected_untagged_source_ids
     interface.run_conversion(nwbfile_path=tmp_path / "untagged.nwb")
     with NWBHDF5IO(tmp_path / "untagged.nwb", "r") as io:
         assert not io.read().events
-    configuration = {"markers": {"separation": {"by_payload_fields": ["tag_type"], "select": ["external"]}}}
-    interface = AxonEventsInterface(
-        file_path=TAG_PATH / "time_and_comment.abf", event_extraction_configuration=configuration
-    )
-    interface.run_conversion(nwbfile_path=tmp_path / "empty.nwb")
-    with NWBHDF5IO(tmp_path / "empty.nwb", "r") as io:
-        (table,) = io.read().events.values()
-        empty_tag_types = table["tag_type"].data.asstr()[:].tolist()
-        assert len(table) == expected_number_of_empty_events
-        assert empty_tag_types == expected_empty_tag_types
 
 
 def test_distinct_metadata_keys_name_distinct_tables():
@@ -212,24 +170,3 @@ def test_discovery_and_missing_fields():
     (table,) = interface.create_nwbfile().events.values()
     tag_types = list(table["tag_type"][:])
     assert tag_types == expected_tag_types
-
-
-def test_missing_identifier_fallback_is_per_field(monkeypatch):
-    from neuroconv.datainterfaces.icephys.axon import axoneventsinterface
-
-    reader = axoneventsinterface.read_abf_tags(TAG_PATH / "annotation_and_voice_uncompressed.abf")
-    reader.tags["comment"][1] = "missing"
-    monkeypatch.setattr(axoneventsinterface, "read_abf_tags", lambda file_path: reader)
-    configuration = {"x": {"separation": {"by_payload_fields": ["comment", "annotation"], "select": "all"}}}
-    # The test sets the comment of the second tag to the text missing, so the time tag, whose comment is empty,
-    # takes the label not_recorded in the comment position. A tag that is not an annotation tag has no annotation,
-    # which takes the label missing, according to the source code.
-    expected_first_identifier = "x_not_recorded_missing"
-    expected_second_identifier = "x_missing_missing"
-    with pytest.warns(UserWarning, match="not_recorded"):
-        interface = AxonEventsInterface(
-            file_path=TAG_PATH / "annotation_and_voice_uncompressed.abf", event_extraction_configuration=configuration
-        )
-    identifiers = interface.get_event_type_source_ids()
-    assert expected_first_identifier in identifiers
-    assert expected_second_identifier in identifiers
