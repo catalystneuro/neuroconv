@@ -407,20 +407,21 @@ class MockEventsInterface(BaseEventsInterface):
                         "description": "The code formed by the selected lines of digital_port.",
                     },
                 }
-            elif "line_index" in payload and "line_change" in payload:
-                # The line changes as the source holds them, before any detection.
-                columns = {
-                    "line_index": {
+            elif "line_change" in payload:
+                # The line changes as the source holds them, or as on_change detects them. A line cut out of an
+                # analog signal has no position.
+                columns = {}
+                if "line_index" in payload:
+                    columns["line_index"] = {
                         "column_name": "line_index",
                         "description": "The position of the line of each edge, counted from 0.",
-                    },
-                    "line_change": {
-                        "column_name": "line_change",
-                        "description": "Whether each edge is rising or falling.",
-                    },
+                    }
+                columns["line_change"] = {
+                    "column_name": "line_change",
+                    "description": "Whether each edge is rising or falling.",
                 }
             elif self._event_payload == "timestamps only" or not payload:
-                # No value column at all. Occurrences detected on_change on a sampled source carry no payload.
+                # No value column at all.
                 columns = {}
             elif self._event_payload == "single value":
                 # One categorical column declaring labels and meanings: display labels plus a MeaningsTable.
@@ -572,10 +573,12 @@ class MockEventsInterface(BaseEventsInterface):
                     durations=durations,
                     payload={"lines_code": lines_codes},
                 )
-            timestamps, durations = _detect_occurrences(
+            timestamps, durations, payload = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
-            return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
+            return _EventsData(
+                event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations, payload=payload
+            )
 
         duration = 0.05 if self._event_extent == "event with duration" else None
         index = self._source_indices[source_name]

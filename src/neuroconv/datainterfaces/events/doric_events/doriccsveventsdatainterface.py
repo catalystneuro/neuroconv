@@ -8,7 +8,7 @@ from neuroconv.utils import DeepDict
 
 from .doriceventsdatainterface import _doric_line_address
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 
 
@@ -195,7 +195,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         # to fire does not change which event types the configuration asked for.
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id.replace("/", "")
+                "event_name": event_type_source_id.replace("/", ""),
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -219,11 +220,12 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             # Each column holds one 0/1 line. Placing it back at its position on the source lets the entry
             # address the line as it would in a word.
             word = dataframe[column].to_numpy().astype("uint64") << line
-            onsets, durations = _detect_occurrences(entry=entry, trace=word, timestamps=time)
+            onsets, durations, payload = _detect_occurrences(entry=entry, trace=word, timestamps=time)
             events_data_dict[event_type_source_id] = _EventsData(
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

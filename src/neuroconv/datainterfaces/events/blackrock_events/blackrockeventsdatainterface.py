@@ -26,6 +26,8 @@ _COLUMN_DESCRIPTIONS = {
         "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
     ),
     "lines_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
+    "line_index": "The position of the line that changed, counted from 0.",
+    "line_change": "The direction of the change of the line at the event's timestamp.",
     "comment": "The text of the comment.",
     "typing_duration": (
         "The time from the start of the comment until it was completed, in seconds. For a comment typed in Central "
@@ -216,6 +218,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
                     }
                     for field_source_id in events.payload
                 }
+            if "line_change" in events.payload:
+                entry["columns"]["line_change"]["column_categories"] = {
+                    "labels": {"rising": "rising", "falling": "falling"}
+                }
             if "insertion_reason" in events.payload:
                 # The two reasons of the digital input are always declared, and any other when the file holds it.
                 reasons = ["data_lines_changed", "strobe_pin_rose"]
@@ -287,6 +293,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         detection = entry["detection"]
 
         lines_codes = None
+        line_payload = {}
         end_indices = None
         recorded_direction = _EDGE_CAPTURE_MODES.get(self._digital_inputs_capture_mode)
         if recorded_direction is not None:
@@ -294,6 +301,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
             # line is one change of it.
             line = detection["lines"][0]
             onset_indices = np.flatnonzero((words >> line) & 1)
+            line_payload = {
+                "line_index": np.full(len(onset_indices), line),
+                "line_change": np.full(len(onset_indices), recorded_direction),
+            }
         else:
             # A packet holds the state of the port after a change. Counting packets as samples, the detection
             # finds each event at the packet where the lines changed.
@@ -308,12 +319,14 @@ class BlackrockEventsInterface(BaseEventsInterface):
                     entry=entry, trace=words, timestamps=packet_indices
                 )
             else:
-                onsets, durations = _detect_occurrences(entry=entry, trace=words, timestamps=packet_indices)
+                onsets, durations, line_payload = _detect_occurrences(
+                    entry=entry, trace=words, timestamps=packet_indices
+                )
             onset_indices = onsets.astype("int64")
             if durations is not None:
                 end_indices = np.where(np.isnan(durations), -1, onsets + np.nan_to_num(durations)).astype("int64")
 
-        payload = {} if lines_codes is None else {"lines_code": lines_codes}
+        payload = line_payload if lines_codes is None else {"lines_code": lines_codes}
         durations = None
         if end_indices is not None:
             # An event left open has no closing packet, so its duration is not known.

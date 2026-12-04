@@ -549,6 +549,22 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     return events_by_identifier
 
 
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
+
+
 def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
     """Read an ``on_change`` entry on a source whose hardware captured each change of a line, such as Open Ephys
     hardware events.

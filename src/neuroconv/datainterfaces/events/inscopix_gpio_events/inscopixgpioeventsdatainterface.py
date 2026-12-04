@@ -6,6 +6,7 @@ from pydantic import FilePath, validate_call
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...ophys.inscopix._inscopix_gpio_reader import get_gpio_channel_inventory, read_gpio
 from ...ophys.inscopix.inscopixgpiodatainterface import _to_snake_case
+from ....tools.events import _on_change_columns
 from ....tools.signal_processing import _detect_occurrences
 from ....utils import DeepDict
 
@@ -182,6 +183,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
                 "event_name": _to_snake_case(event_type_source_id),
                 "event_description": f"Events derived from Inscopix GPIO channel '{event_type_source_id}'.",
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -200,7 +202,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["event_source"]])
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=np.asarray(amplitudes, dtype="float64"),
                 timestamps=np.asarray(timestamps_microseconds, dtype="float64") / 1e6,
@@ -209,6 +211,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

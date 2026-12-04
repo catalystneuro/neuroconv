@@ -13,6 +13,19 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH
 
+# The columns every event type detected on one line carries: the line's position and the direction of its change.
+EXPECTED_LINE_COLUMNS = {
+    "line_index": {
+        "column_name": "line_index",
+        "description": "The position of the line that changed, counted from 0.",
+    },
+    "line_change": {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    },
+}
+
 
 class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     """DoricEventsInterface edge-detects each DigitalIO line of a modern ``.doric`` file.
@@ -43,8 +56,8 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         expected_events_metadata = {
             "doric_events": {
                 "event_types": {
-                    "Camera1": {"event_name": "Camera1"},
-                    "DigitalCh1": {"event_name": "DigitalCh1"},
+                    "Camera1": {"event_name": "Camera1", "columns": EXPECTED_LINE_COLUMNS},
+                    "DigitalCh1": {"event_name": "DigitalCh1", "columns": EXPECTED_LINE_COLUMNS},
                 },
             },
         }
@@ -59,7 +72,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         camera_events = nwbfile.get_events_table("Camera1")  # kept verbatim (no slash to drop)
-        assert camera_events.colnames == ("timestamp", "duration")
+        assert camera_events.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         expected_timestamps = [0.002, 0.018, 0.035, 0.051, 0.068, 0.085]  # six rising edges
         assert np.allclose(camera_events["timestamp"][:], expected_timestamps)
@@ -88,7 +101,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         camera_events = nwbfile.get_events_table("Camera1")
-        assert camera_events.colnames == ("timestamp",)
+        assert camera_events.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(camera_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
@@ -147,9 +160,9 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
         expected_events_metadata = {
             metadata_key: {
                 "event_types": {
-                    "CAM1": {"event_name": "CAM1"},
-                    "EXC1": {"event_name": "EXC1"},
-                    "EXC2": {"event_name": "EXC2"},
+                    "CAM1": {"event_name": "CAM1", "columns": EXPECTED_LINE_COLUMNS},
+                    "EXC1": {"event_name": "EXC1", "columns": EXPECTED_LINE_COLUMNS},
+                    "EXC2": {"event_name": "EXC2", "columns": EXPECTED_LINE_COLUMNS},
                 },
             },
         }
@@ -168,20 +181,20 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
         # CAM1: three single-sample pulses.
         cam1 = events["CAM1"]
-        assert cam1.colnames == ("timestamp", "duration")
+        assert cam1.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(cam1["timestamp"][:], [0.026, 0.051, 0.076], atol=1e-6)
         np.testing.assert_allclose(cam1["duration"][:], [0.001, 0.001, 0.001], atol=1e-6)
 
         # EXC1: one ~23 ms pulse.
         exc1 = events["EXC1"]
-        assert exc1.colnames == ("timestamp", "duration")
+        assert exc1.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(exc1["timestamp"][:], [0.05], atol=1e-6)
         np.testing.assert_allclose(exc1["duration"][:], [0.023], atol=1e-6)
 
         # EXC2: two pulses; the last is still high at the file's end, so it has no closing edge and its
         # duration is NaN (a truncated interval).
         exc2 = events["EXC2"]
-        assert exc2.colnames == ("timestamp", "duration")
+        assert exc2.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(exc2["timestamp"][:], [0.025, 0.075], atol=1e-6)
         np.testing.assert_allclose(exc2["duration"][:], [0.023, np.nan], atol=1e-6)  # equal_nan by default
 
@@ -275,7 +288,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         expected_events_metadata = {
             "doric_events": {
                 "event_types": {
-                    "DI--O-1": {"event_name": "DI--O-1"},
+                    "DI--O-1": {"event_name": "DI--O-1", "columns": EXPECTED_LINE_COLUMNS},
                 },
             },
         }
@@ -292,7 +305,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
         events = nwbfile.get_events_table("DI--O-1")
-        assert events.colnames == ("timestamp", "duration")
+        assert events.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         # Five pulses; onsets read from the shared Time(s) base, durations exact from the native clock.
         expected_timestamps = [0.300, 2.640, 5.170, 9.330, 10.800]

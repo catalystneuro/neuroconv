@@ -6,7 +6,7 @@ from pydantic import FilePath, validate_call
 
 from ._utils import _warn_if_split_siblings_detected
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 
 # The two digital words an Intan controller records. A file carries either, both, or neither, and the
@@ -228,13 +228,16 @@ class IntanDigitalInterface(BaseEventsInterface):
 
         With a configuration the entries come from it and no trace is read: the event types are what was asked
         for, also a line that never fired. With no configuration they are the lines with events, read when the
-        interface was constructed. An Intan file ships no prose for a digital line and a line carries no
-        value column, so each entry is just an ``event_name``.
+        interface was constructed. An Intan file ships no prose for a digital line, so each entry is an
+        ``event_name`` and the columns of the line and its change.
         """
         metadata = super().get_metadata()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for event_type_source_id in self.get_event_type_source_ids():
-            event_types[event_type_source_id] = {"event_name": event_type_source_id}
+            event_types[event_type_source_id] = {
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+            }
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -275,7 +278,7 @@ class IntanDigitalInterface(BaseEventsInterface):
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its
             # position in the port's word lets the entry address the line as it would in the word itself.
             word = trace.astype("uint16") << line
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=word,
                 timestamps=partial(recording.sample_index_to_time, segment_index=0),
@@ -284,6 +287,7 @@ class IntanDigitalInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

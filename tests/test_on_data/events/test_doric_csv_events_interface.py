@@ -12,6 +12,19 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH
 
+# The columns every event type detected on one line carries: the line's position and the direction of its change.
+EXPECTED_LINE_COLUMNS = {
+    "line_index": {
+        "column_name": "line_index",
+        "description": "The position of the line that changed, counted from 0.",
+    },
+    "line_change": {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    },
+}
+
 FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "csv_export" / "interval_events.csv"
 
 
@@ -43,7 +56,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         expected_events_metadata = {
             metadata_key: {
                 "event_types": {
-                    "DI/O-1": {"event_name": "DIO-1"},
+                    "DI/O-1": {"event_name": "DIO-1", "columns": EXPECTED_LINE_COLUMNS},
                 },
             },
         }
@@ -55,7 +68,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events_table = nwbfile.get_events_table("DIO-1")  # "DI/O-1" with the slash dropped
-        assert events_table.colnames == ("timestamp", "duration")
+        assert events_table.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         expected_timestamps = [15.9069085, 30.8718085, 45.8699085]  # three pulses (rising edges)
         assert np.allclose(events_table["timestamp"][:], expected_timestamps)
@@ -75,7 +88,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events_table = nwbfile.get_events_table("DIO-1")
-        assert events_table.colnames == ("timestamp",)
+        assert events_table.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
@@ -92,5 +105,5 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
 
         events_table = nwbfile.get_events_table("DIO-1")
         assert set(nwbfile.events.keys()) == {"DIO-1"}
-        assert events_table.colnames == ("timestamp",)
+        assert events_table.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])

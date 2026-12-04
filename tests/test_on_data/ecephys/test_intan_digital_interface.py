@@ -14,6 +14,20 @@ try:
 except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
+# The columns every event type detected on one line of a port carries: the line's position and the direction of
+# its change.
+EXPECTED_LINE_COLUMNS = {
+    "line_index": {
+        "column_name": "line_index",
+        "description": "The position of the line that changed, counted from 0.",
+    },
+    "line_change": {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    },
+}
+
 
 class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     """
@@ -33,14 +47,18 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     def test_get_metadata(self):
         """get_metadata (default configuration) seeds one event_type per derived line, under the given
         metadata_key. Exact equality covers it all: the metadata_key namespace, the source id, the
-        default event_name (the header's channel name), and the absence of ``columns`` (a single line has
-        no value column) and ``event_description`` (an Intan file has no prose for a digital line)."""
+        default event_name (the header's channel name), the columns of the line and its change, and the absence of
+        ``event_description`` (an Intan file has no prose for a digital line)."""
         interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="my_ttl")
         metadata = interface.get_metadata()
 
         # The Events block is namespaced under the given metadata_key ("my_ttl"); the fixture's one
         # line is the single event_type, named after its header channel name "DIGITAL-IN-01".
-        expected_events = {"my_ttl": {"event_types": {"DIGITAL-IN-01": {"event_name": "DIGITAL-IN-01"}}}}
+        expected_events = {
+            "my_ttl": {
+                "event_types": {"DIGITAL-IN-01": {"event_name": "DIGITAL-IN-01", "columns": EXPECTED_LINE_COLUMNS}}
+            }
+        }
         assert metadata["Events"] == expected_events
 
     def test_port_lines(self):
@@ -70,6 +88,8 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
         assert table.name == "DIGITAL-IN-01"  # named from the header channel
         assert set(table.colnames) == {
             "timestamp",
+            "line_index",
+            "line_change",
             "duration",
         }  # the default high_period is durative
         assert len(table) == 1  # one high pulse -> one event
@@ -146,7 +166,10 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         metadata = interface.get_metadata()
 
         event_types = metadata["Events"]["digital"]["event_types"]
-        expected_event_types = {name: {"event_name": name} for name in self.expected_temporal_alignment_keys}
+        expected_event_types = {
+            name: {"event_name": name, "columns": EXPECTED_LINE_COLUMNS}
+            for name in self.expected_temporal_alignment_keys
+        }
         assert event_types == expected_event_types
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
@@ -165,7 +188,7 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
 
         assert set(nwbfile.events) == {"DIGITAL-IN-14"}
         table = nwbfile.events["DIGITAL-IN-14"]
-        assert table.colnames == ("timestamp",)
+        assert table.colnames == ("timestamp", "line_index", "line_change")
         assert len(table) == 10
 
     def test_the_lines_of_a_port_are_read_in_one_call(self, monkeypatch):

@@ -38,6 +38,19 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH, OUTPUT_PATH
 
+# The columns every event type detected on one line carries: the line's position and the direction of its change.
+EXPECTED_LINE_COLUMNS = {
+    "line_index": {
+        "column_name": "line_index",
+        "description": "The position of the line that changed, counted from 0.",
+    },
+    "line_change": {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    },
+}
+
 PYPHOTOMETRY_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "pyphotometry"
 
 #: The rate every one of these windows was recorded at, and so the rate of every line in them.
@@ -83,8 +96,8 @@ class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
         expected_events_metadata = {
             "pyphotometry_events": {
                 "event_types": {
-                    "digital_1": {"event_name": "digital_1"},
-                    "digital_2": {"event_name": "digital_2"},
+                    "digital_1": {"event_name": "digital_1", "columns": EXPECTED_LINE_COLUMNS},
+                    "digital_2": {"event_name": "digital_2", "columns": EXPECTED_LINE_COLUMNS},
                 },
             },
         }
@@ -123,7 +136,7 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
         # Each event_name CamelCases into its table's NWB object name.
         pulses = nwbfile.get_events_table("Digital1")
-        assert pulses.colnames == ("timestamp", "duration")
+        assert pulses.colnames == ("timestamp", "line_index", "line_change", "duration")
         assert len(pulses) == self.expected_pulse_count
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", self.expected_first_rising_frames))
         assert_allclose(pulses["duration"][:5], widths_of(self.expected_first_pulse_widths))
@@ -132,10 +145,12 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
         assert not np.isnan(np.asarray(pulses["duration"][:])).any()
 
         # A line that never toggled is still an event type: it was recorded, nothing fired. hdmf only
-        # materializes the optional duration column once a row supplies one, so a zero-row table has none.
+        # materializes the optional duration column once a row supplies one, so a zero-row table has none. A
+        # zero-row table read back from the file does not keep the column order, so the columns are compared as
+        # a set.
         idle = nwbfile.get_events_table("Digital2")
         assert len(idle) == 0
-        assert idle.colnames == ("timestamp",)
+        assert set(idle.colnames) == {"timestamp", "line_index", "line_change"}
 
         nwbfile.read_io.close()
 
@@ -213,7 +228,7 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
         for signal_source_id, table_name in (("digital_1", "Digital1"), ("digital_2", "Digital2")):
             pulses = nwbfile.get_events_table(table_name)
-            assert pulses.colnames == ("timestamp", "duration")
+            assert pulses.colnames == ("timestamp", "line_index", "line_change", "duration")
             assert_allclose(
                 pulses["timestamp"][:],
                 onsets_of(signal_source_id, self.expected_rising_frames[signal_source_id]),
@@ -267,7 +282,7 @@ class TestPyPhotometryEventsReadings:
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         pulses = nwbfile.get_events_table("Digital1")
-        assert pulses.colnames == ("timestamp",)
+        assert pulses.colnames == ("timestamp", "line_index", "line_change")
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", [488, 493, 497, 501, 506]))
 
     def test_naming_one_line_reads_only_it(self):
@@ -316,7 +331,7 @@ class TestPyPhotometryEventsReadings:
 
         pulses = nwbfile.get_events_table("Digital1")
         assert set(nwbfile.events.keys()) == {"Digital1"}
-        assert pulses.colnames == ("timestamp",)
+        assert pulses.colnames == ("timestamp", "line_index", "line_change")
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", [488, 493, 497, 501, 506]))
 
     def test_each_line_starts_when_its_analog_input_does(self, tmp_path):

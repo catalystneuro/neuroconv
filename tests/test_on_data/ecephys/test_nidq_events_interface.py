@@ -84,7 +84,7 @@ class TestAnalogDerivation:
 
         assert set(nwbfile.events.keys()) == {"XA3"}
         crossings = nwbfile.events["XA3"]
-        assert crossings.colnames == ("timestamp", "duration")
+        assert crossings.colnames == ("timestamp", "line_change", "duration")
         assert len(crossings) == 1
 
         # On the recording's clock (t_start 5.92), not on a zero-based one, and one sample wide at

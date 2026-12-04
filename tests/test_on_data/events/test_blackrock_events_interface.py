@@ -510,8 +510,21 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         session_start_time = metadata["NWBFile"]["session_start_time"]
         assert session_start_time == expected_session_start_time
 
-        # The rises of one line carry no code, so the event type has no columns to describe.
-        expected_line_8_metadata = {"event_name": "line_8"}
+        # The rises of one line carry no code, only the line and the direction of its change.
+        expected_line_8_metadata = {
+            "event_name": "line_8",
+            "columns": {
+                "line_index": {
+                    "column_name": "line_index",
+                    "description": "The position of the line that changed, counted from 0.",
+                },
+                "line_change": {
+                    "column_name": "line_change",
+                    "description": "The direction of the change of the line at the event's timestamp.",
+                    "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+                },
+            },
+        }
         line_8_metadata = metadata["Events"]["blackrock_events"]["event_types"]["line_8"]
         assert line_8_metadata == expected_line_8_metadata
 
@@ -520,7 +533,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         line_8 = nwbfile.events["Line8"]
 
-        expected_colnames = ("timestamp",)
+        expected_colnames = ("timestamp", "line_index", "line_change")
         colnames = line_8.colnames
         assert colnames == expected_colnames
 

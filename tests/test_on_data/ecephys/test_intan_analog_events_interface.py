@@ -71,7 +71,21 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
 
     def check_extracted_metadata(self, metadata):
         assert metadata["Events"] == {
-            self.METADATA_KEY: {"event_types": {"ANALOG-IN-1": {"event_name": "ANALOG-IN-1"}}}
+            self.METADATA_KEY: {
+                "event_types": {
+                    "ANALOG-IN-1": {
+                        "event_name": "ANALOG-IN-1",
+                        # A line cut out of an analog signal has no position, so only the direction is a column.
+                        "columns": {
+                            "line_change": {
+                                "column_name": "line_change",
+                                "description": "The direction of the change of the line at the event's timestamp.",
+                                "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+                            }
+                        },
+                    }
+                }
+            }
         }
 
     def run_custom_checks(self):
