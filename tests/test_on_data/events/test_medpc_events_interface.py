@@ -37,12 +37,12 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
         session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
-        event_configuration={
-            "A": None,
-            "B": None,
-            "C": None,
-            "D": None,
-            "G": {"duration": "E"},
+        event_extraction_configuration={
+            "A": {"event_source": "A"},
+            "B": {"event_source": "B"},
+            "C": {"event_source": "C"},
+            "D": {"event_source": "D"},
+            "G": {"event_source": "G", "event_source_options": {"duration": "E"}},
         },
     )
 
@@ -189,17 +189,17 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "medpc_tye_lab" / "!2022-10-06_14h12m.Subject cohort10-M3.3",
         session_header={"Start Date": "10/06/22", "Subject": "cohort10-M3.3"},
-        event_configuration={
+        event_extraction_configuration={
             # The lick start/end arrays are onset/offset pairs rather than onset/duration ones, so each is
             # its own point event type.
-            "P": None,
-            "N": None,
-            "Q": None,
-            "R": None,
+            "P": {"event_source": "P"},
+            "N": {"event_source": "N"},
+            "Q": {"event_source": "Q"},
+            "R": {"event_source": "R"},
             # K holds the type of each CS presentation in S, one value per event, so it rides along as a column
             # of that event type's table rather than becoming a table of its own.
-            "S": {"payload": ["K"]},
-            "H": None,
+            "S": {"event_source": "S", "event_source_options": {"payload": ["K"]}},
+            "H": {"event_source": "H"},
         },
     )
 
@@ -276,7 +276,9 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
     def test_value_array_of_the_wrong_length_raises(self):
         # N holds the 906 ethanol lick ends, which is not one value per CS presentation.
         interface_kwargs = dict(self.interface_kwargs)
-        interface_kwargs["event_configuration"] = {"S": {"payload": ["N"]}}
+        interface_kwargs["event_extraction_configuration"] = {
+            "S": {"event_source": "S", "event_source_options": {"payload": ["N"]}}
+        }
         interface = MedPCArrayEventsInterface(**interface_kwargs)
 
         # Listing the event types reads only the configuration now, so the arrays are checked on the first read.
@@ -440,7 +442,7 @@ def test_metadata_of_the_deprecated_interface_raises():
     interface = MedPCArrayEventsInterface(
         file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
         session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
-        event_configuration={"A": None},
+        event_extraction_configuration={"A": {"event_source": "A"}},
     )
     metadata = interface.get_metadata()
     metadata["MedPC"] = {"Events": [{"name": "left_nose_poke_times", "description": "Left nose poke times"}]}
@@ -450,16 +452,48 @@ def test_metadata_of_the_deprecated_interface_raises():
 
 
 def test_variable_missing_from_the_session_is_named():
-    # The dictionary is keyed by the MedPC variable, so keying it by the name to give that variable (which is
-    # how the removed metadata block was written) names nothing in the file and is reported as such.
-    interface = MedPCArrayEventsInterface(
-        file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
-        session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
-        event_configuration={"left_nose_poke_times": None},
-    )
+    with pytest.raises(ValueError, match="requests missing source 'left_nose_poke_times'"):
+        MedPCArrayEventsInterface(
+            file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
+            session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
+            event_extraction_configuration={"left_nose_poke_times": {"event_source": "left_nose_poke_times"}},
+        )
 
-    with pytest.raises(ValueError, match="The MedPC variable 'left_nose_poke_times' is not in the session"):
-        interface.add_to_nwbfile(nwbfile=mock_NWBFile())
+
+def test_unknown_format_option_raises():
+    with pytest.raises(
+        ValueError, match=re.escape("Event extraction entry 'G' sets ['durations'] in 'event_source_options'")
+    ):
+        MedPCArrayEventsInterface(
+            file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
+            session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
+            event_extraction_configuration={"G": {"event_source": "G", "event_source_options": {"durations": "E"}}},
+        )
+
+
+def test_deprecated_event_configuration_keeps_its_identifiers():
+    with pytest.warns(FutureWarning, match="'event_configuration' is deprecated and will be removed in v0.13.0"):
+        interface = MedPCArrayEventsInterface(
+            file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
+            session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
+            event_configuration={"A": None, "G": {"duration": "E"}},
+        )
+    nwbfile = mock_NWBFile()
+    interface.add_to_nwbfile(nwbfile=nwbfile)
+
+    assert list(nwbfile.events) == ["A", "G"]
+    assert len(nwbfile.events["A"]) == 114
+    assert nwbfile.events["G"].colnames == ("timestamp", "duration")
+
+
+def test_both_configurations_raise():
+    with pytest.raises(ValueError, match="not both"):
+        MedPCArrayEventsInterface(
+            file_path=MEDPC_DATA_PATH / "example_medpc_file_06_06_2024.txt",
+            session_header={"Start Date": "04/10/19", "Start Time": "12:36:13"},
+            event_extraction_configuration={"A": {"event_source": "A"}},
+            event_configuration={"A": None},
+        )
 
 
 class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
@@ -723,7 +757,7 @@ class TestEncodingEdgeCases:
         interface = MedPCArrayEventsInterface(
             file_path=path,
             session_header=self.SESSION_HEADER,
-            event_configuration={"A": None},
+            event_extraction_configuration={"A": {"event_source": "A"}},
             time_unit=time_unit,
         )
 
@@ -738,7 +772,7 @@ class TestEncodingEdgeCases:
         interface = MedPCArrayEventsInterface(
             file_path=path,
             session_header=self.SESSION_HEADER,
-            event_configuration={"G": {"duration": "E"}},
+            event_extraction_configuration={"G": {"event_source": "G", "event_source_options": {"duration": "E"}}},
             time_unit="centiseconds",
         )
         nwbfile = mock_NWBFile()
@@ -814,6 +848,6 @@ class TestEncodingEdgeCases:
             MedPCArrayEventsInterface(
                 file_path=path,
                 session_header=self.SESSION_HEADER,
-                event_configuration={"A": None},
+                event_extraction_configuration={"A": {"event_source": "A"}},
                 time_unit=0.0,
             )

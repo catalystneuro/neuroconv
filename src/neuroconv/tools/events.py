@@ -6,6 +6,7 @@ from pynwb.event import EventsTable
 from pynwb.file import NWBFile
 
 from .nwb_helpers._metadata_and_file_helpers import _validate_metadata_key, _validate_metadata_path
+from .signal_processing import _ON_CHANGE_READINGS, _TIMESTAMP_ESTIMATES
 from ..utils import to_camel_case
 
 # The two cuts: the routes a signal takes to become a line. Exactly one appears in every spec, and which
@@ -18,6 +19,103 @@ from ..utils import to_camel_case
 _CUTS = ("bits", "binarize")
 _BINARIZE_METHODS = ("midpoint",)
 _SPEC_KEYS = ("signal_conditioning", "detection", "event_time_convention", "event_name")
+
+_EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
+    "type": ["object", "null"],
+    "propertyNames": {"type": "string", "minLength": 1},
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "event_source": {"type": "string", "minLength": 1},
+            "event_source_options": {"type": "object"},
+            "signal_conditioning": {
+                "type": "object",
+                "required": ["binarize"],
+                "properties": {"binarize": {"anyOf": [{"const": "midpoint"}, {"type": "number"}]}},
+                "additionalProperties": False,
+            },
+            "detection": {
+                "type": "object",
+                # One method per entry. `on_change` watches one line. `on_code_change`, `on_strobe` and
+                # `on_pattern` read the code that the state of several lines forms, so they name them.
+                "oneOf": [
+                    {"required": ["on_change"]},
+                    {"required": ["on_code_change"]},
+                    {"required": ["on_strobe"]},
+                    {"required": ["on_pattern"]},
+                ],
+                "if": {"required": ["on_change"]},
+                "then": {"properties": {"lines": {"maxItems": 1}}},
+                "dependencies": {"on_code_change": ["lines"], "on_strobe": ["lines"], "on_pattern": ["lines"]},
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 1,
+                    },
+                    "on_change": {
+                        "type": "object",
+                        "required": ["onset"],
+                        "properties": {
+                            "onset": {"enum": ["rising", "falling", "either"]},
+                            "end": {"enum": ["rising", "falling"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "on_code_change": {"type": "object", "properties": {}, "additionalProperties": False},
+                    "on_strobe": {
+                        "type": "object",
+                        "required": ["line", "onset"],
+                        "properties": {
+                            "line": {"type": "integer", "minimum": 0},
+                            "onset": {"enum": ["rising", "falling"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "on_pattern": {
+                        "type": "object",
+                        "required": ["patterns", "onset"],
+                        "properties": {
+                            # Each pattern lists the selected lines that are high.
+                            "patterns": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {"type": "integer", "minimum": 0},
+                                    "minItems": 1,
+                                },
+                                "minItems": 1,
+                            },
+                            "onset": {"enum": ["entering", "leaving"]},
+                            "end": {"enum": ["entering", "leaving"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "timestamp_estimate": {
+                        "enum": ["first_sample_after_change", "last_sample_before_change", "halfway_between_samples"]
+                    },
+                },
+                "additionalProperties": False,
+            },
+            "separation": {
+                "type": "object",
+                "required": ["by_payload_fields", "select"],
+                "properties": {
+                    "by_payload_fields": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "minItems": 1,
+                        "maxItems": 2,
+                        "uniqueItems": True,
+                    },
+                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
+                },
+                "additionalProperties": False,
+            },
+        },
+        "additionalProperties": False,
+    },
+}
 
 
 def _validate_detection_configuration(detection_configuration: dict, available_signals: dict) -> None:
@@ -298,6 +396,30 @@ def _get_event_type_source_ids(detection_configuration: dict) -> list[str]:
     return [event_type_source_id for event_type_source_id, _, _ in _resolve_event_types(detection_configuration)]
 
 
+def _translate_detection_configuration(detection_configuration: dict, line_addresses: dict) -> dict:
+    """Translate the released ``detection_configuration`` into an ``event_extraction_configuration``.
+
+    The released shape is keyed by the name of a line, with a list of specs per line. ``line_addresses`` maps
+    that name to the source and the line position that read the same line now. Each spec becomes one entry
+    under the identifier the released shape gave it, so the event types, their metadata keys and their tables
+    stay as they were.
+    """
+    _validate_detection_configuration(detection_configuration, {name: {"kind": "line"} for name in line_addresses})
+    on_change_by_reading = {reading: on_change for on_change, reading in _ON_CHANGE_READINGS.items()}
+    estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
+
+    event_extraction_configuration = {}
+    for event_type_source_id, line_name, spec in _resolve_event_types(detection_configuration):
+        source, line = line_addresses[line_name]
+        onset, end = on_change_by_reading[spec["detection"]]
+        on_change = {"onset": onset} if end is None else {"onset": onset, "end": end}
+        detection = {"lines": [line], "on_change": on_change}
+        if "event_time_convention" in spec:
+            detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
+        event_extraction_configuration[event_type_source_id] = {"event_source": source, "detection": detection}
+    return event_extraction_configuration
+
+
 def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
     """Build a fan-out spec's identifier from its signal handle plus its distinguishing components."""
     conditioning = spec.get("signal_conditioning") or {}
@@ -321,9 +443,11 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
 
     An entry without ``separation`` is one event type identified by the entry name. An entry with it
-    becomes one event type per distinct value, or pair of values, of ``by_payload_fields``, in order of
-    first occurrence, or one per item of ``select`` in the order listed. The identifier is the entry
+    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
+    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
+    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
+    ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -342,7 +466,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     Raises
     ------
     ValueError
-        If two event types get the same identifier.
+        If two event types get the same identifier, including a field that holds both the text
+        ``"missing"`` and missing values.
     """
     events_by_identifier = {}
     origins = {}  # identifier -> where the event type came from, to explain a collision
@@ -357,25 +482,56 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                 values = []
                 for field in fields:
                     value = events.payload[field][index]
-                    values.append(value.item() if isinstance(value, np.generic) else value)
+                    value = value.item() if isinstance(value, np.generic) else value
+                    # Every NaN is one key, held as None, since NaN is not equal to itself.
+                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
-            selection = separation.get("select")
-            if selection is None:
+            selection = separation["select"]
+            if selection == "all":
                 requested = list(indices_by_values)
             elif len(fields) == 1:
                 requested = list(dict.fromkeys((value,) for value in selection))
             else:
                 requested = list(dict.fromkeys(tuple(item[field] for field in fields) for item in selection))
 
-            groups = [
-                (
-                    "_".join([entry_name, *(str(value) for value in values)]),
-                    f"entry {entry_name!r} with {dict(zip(fields, values))}",
-                    np.asarray(indices_by_values.get(values, []), dtype=int),
+            groups = []
+            requested_by_identifier = {}
+            for values in requested:
+                labels = ["missing" if value is None else str(value) for value in values]
+                identifier = "_".join([entry_name, *labels])
+                clashing = requested_by_identifier.setdefault(identifier, values)
+                for position, field in enumerate(fields):
+                    if {values[position], clashing[position]} == {None, "missing"}:
+                        # The remedy splits the requests between two entries: the missing values go to the second.
+                        split = {
+                            name: {
+                                "by_payload_fields": fields,
+                                "select": [
+                                    other[0] if len(fields) == 1 else dict(zip(fields, other))
+                                    for other in requested
+                                    if (other[position] is None) == goes_to_second
+                                ],
+                            }
+                            for name, goes_to_second in [(entry_name, False), (f"{entry_name}_without_{field}", True)]
+                        }
+                        raise ValueError(
+                            f"Event extraction entry {entry_name!r} separates by {field!r}, where some occurrences "
+                            f"have the text 'missing' and others have no value (None or NaN). Occurrences with no "
+                            f"value get an event type ending in '_missing', so the two can't be told apart in one "
+                            f"entry. Split it into two entries with the same settings as {entry_name!r} except for the "
+                            f"separation, for example:\n"
+                            + "\n".join(
+                                f"    {name!r}: 'separation': {separation}" for name, separation in split.items()
+                            )
+                        )
+                groups.append(
+                    (
+                        identifier,
+                        f"entry {entry_name!r} with {dict(zip(fields, values))}",
+                        np.asarray(indices_by_values.get(values, []), dtype=int),
+                    )
                 )
-                for values in requested
-            ]
 
         for identifier, origin, indices in groups:
             if identifier in origins:
@@ -391,6 +547,64 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                 payload={field: field_values[indices] for field, field_values in events.payload.items()},
             )
     return events_by_identifier
+
+
+def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
+    """Read an ``on_change`` entry on a source whose hardware captured each change of a line, such as Open Ephys
+    hardware events.
+
+    Each change is an edge the hardware already timestamped, so nothing is detected in samples: the entry picks the edges of the
+    line in ``detection.lines``. With only an ``onset`` the
+    occurrences are that line's edges of that direction, or all of them for ``"either"``. With an ``end``
+    each onset edge is paired with the next end edge on the same line into one occurrence. An onset
+    followed by another onset, or by nothing, stays open. An end edge with no open onset closes a period
+    whose onset was not recorded, and is dropped.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    edges : _EventsData
+        The line changes in time order, whose payload holds the ``line_index`` of each edge, counted from 0,
+        and its ``line_change``, ``"rising"`` or ``"falling"``.
+
+    Returns
+    -------
+    onset_indices : numpy.ndarray
+        The index of the edge that starts each occurrence.
+    end_indices : numpy.ndarray or None
+        ``None`` without an ``end``. Otherwise the index of the edge that closes each occurrence, or ``-1``
+        for an occurrence that stays open.
+    """
+    lines = edges.payload["line_index"]
+    changes = edges.payload["line_change"]
+    detection = entry["detection"]
+    line = detection["lines"][0]
+    onset = detection["on_change"]["onset"]
+    end = detection["on_change"].get("end")
+    line_indices = np.flatnonzero(lines == line)
+
+    if end is None:
+        if onset == "either":
+            return line_indices, None
+        return line_indices[changes[line_indices] == onset], None
+
+    onset_indices, end_indices = [], []
+    open_index = None
+    for index in line_indices:
+        if changes[index] == onset:
+            if open_index is not None:
+                onset_indices.append(open_index)
+                end_indices.append(-1)
+            open_index = index
+        elif open_index is not None:
+            onset_indices.append(open_index)
+            end_indices.append(index)
+            open_index = None
+    if open_index is not None:
+        onset_indices.append(open_index)
+        end_indices.append(-1)
+    return np.array(onset_indices, dtype="int64"), np.array(end_indices, dtype="int64")
 
 
 def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dict, metadata_key: str) -> None:

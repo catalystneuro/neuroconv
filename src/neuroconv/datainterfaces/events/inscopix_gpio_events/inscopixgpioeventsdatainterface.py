@@ -62,8 +62,8 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             Path to the ``.gpio`` Inscopix file.
         event_extraction_configuration : dict
             Entries keyed by the event type identifier. Each entry names a channel of the file in
-            ``source``, cuts it into a line with ``signal_conditioning`` and says which changes are events
-            with ``detection``, for example ``{"frames": {"source": "BNC Sync Output",
+            ``event_source``, cuts it into a line with ``signal_conditioning`` and says which changes are events
+            with ``detection``, for example ``{"frames": {"event_source": "BNC Sync Output",
             "signal_conditioning": {"binarize": "midpoint"}, "detection": {"on_change": {"onset":
             "rising"}}}}``. A channel that is already two-valued takes ``{"binarize": "midpoint"}``, whose
             cut falls strictly between its levels whatever they are (a ``0``/``1`` line and a line at 48
@@ -74,12 +74,12 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
 
                 {
                     "odor_present": {
-                        "source": "GPIO-2",
+                        "event_source": "GPIO-2",
                         "signal_conditioning": {"binarize": 136},
                         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                     "odor_high": {
-                        "source": "GPIO-2",
+                        "event_source": "GPIO-2",
                         "signal_conditioning": {"binarize": 192},
                         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
@@ -194,7 +194,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         gpio = read_gpio(self.source_data["file_path"])
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
-            timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["source"]])
+            timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["event_source"]])
             onsets, durations = _detect_occurrences(
                 entry=entry,
                 trace=np.asarray(amplitudes, dtype="float64"),

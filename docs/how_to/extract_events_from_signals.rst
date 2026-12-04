@@ -19,11 +19,11 @@ Choose a recorded event source
 Interfaces that accept ``event_extraction_configuration`` can list a recording's sources before
 conversion with ``get_available_event_sources(...)``. Pass the arguments that locate the recording,
 such as ``file_path`` for a file-based reader. The result is a list of source names in source order.
-You can omit ``source`` from an entry when the recording declares exactly one event source.
+You can omit ``event_source`` from an entry when the recording declares exactly one event source.
 When it declares several, name the one to read. Sources with zero occurrences count toward this choice.
 
 This example uses a synthetic recording. Each configuration key names an event type, and its
-``source`` names a source from discovery.
+``event_source`` names a source from discovery.
 
 .. doctest::
 
@@ -31,15 +31,15 @@ This example uses a synthetic recording. Each configuration key names an event t
     >>> MockEventsInterface.get_available_event_sources()
     ['events', 'silent', 'digital_port', 'analog']
     >>> configuration = {
-    ...     "trial_starts": {"source": "events"},
-    ...     "unused_input": {"source": "silent"},
+    ...     "trial_starts": {"event_source": "events"},
+    ...     "unused_input": {"event_source": "silent"},
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_type_source_ids()
     ['trial_starts', 'unused_input']
     >>> interface.get_event_times("unused_input").size
     0
-    >>> MockEventsInterface(event_extraction_configuration={"trials": {"source": "other"}})
+    >>> MockEventsInterface(event_extraction_configuration={"trials": {"event_source": "other"}})
     Traceback (most recent call last):
         ...
     ValueError: Event extraction entry 'trials' requests missing source 'other'. Available sources: ['events', 'silent', 'digital_port', 'analog']. Use MockEventsInterface.get_available_event_sources(...) to inspect the recording.

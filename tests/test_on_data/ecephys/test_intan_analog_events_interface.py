@@ -19,7 +19,7 @@ class TestIntanAnalogEventsInterfaceErrors:
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "test_tetrode_240502_162925" / "test_tetrode_240502_162925.rhd"
     CONFIGURATION = {
         "ANALOG-IN-1": {
-            "source": "ANALOG-IN-1",
+            "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
             "detection": {"on_change": {"onset": "rising"}},
         }
@@ -42,7 +42,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     CONFIGURATION = {
         "ANALOG-IN-1": {
-            "source": "ANALOG-IN-1",
+            "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
             "detection": {"on_change": {"onset": "rising"}},
         }

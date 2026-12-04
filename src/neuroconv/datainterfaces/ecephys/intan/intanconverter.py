@@ -156,7 +156,7 @@ class IntanConverter(ConverterPipe):
             Unknown names raise ``ValueError``.
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier, across the digital ports and the ADC channels.
-            Each entry names its ``source``: a port (``"digital_inputs"``, ``"digital_outputs"``), whose
+            Each entry names its ``event_source``: a port (``"digital_inputs"``, ``"digital_outputs"``), whose
             entries go to ``IntanDigitalInterface``, or an ADC channel (``"ANALOG-IN-1"``,
             ``"ANALOG-OUT-1"``), whose entries go to ``IntanAnalogEventsInterface``. When omitted, every
             digital line is read as a high pulse and ADC streams remain raw-only. When supplied, only the
@@ -226,21 +226,21 @@ class IntanConverter(ConverterPipe):
             ]
             available_sources = digital_ports + analog_channels
             for entry_name, entry in event_extraction_configuration.items():
-                if entry.get("source") not in available_sources:
+                if entry.get("event_source") not in available_sources:
                     raise ValueError(
-                        f"Event extraction entry {entry_name!r} must name a 'source' among the digital ports and "
-                        f"ADC channels of the file. Available sources: {available_sources}."
+                        f"Event extraction entry {entry_name!r} must name an 'event_source' among the digital ports "
+                        f"and ADC channels of the file. Available sources: {available_sources}."
                     )
 
             digital_configuration = {
                 entry_name: entry
                 for entry_name, entry in event_extraction_configuration.items()
-                if entry["source"] in digital_ports
+                if entry["event_source"] in digital_ports
             }
             analog_configuration = {
                 entry_name: entry
                 for entry_name, entry in event_extraction_configuration.items()
-                if entry["source"] in analog_channels
+                if entry["event_source"] in analog_channels
             }
             if digital_configuration:
                 data_interfaces["Digital"] = IntanDigitalInterface(

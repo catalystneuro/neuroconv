@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 import numpy as np
@@ -5,7 +6,6 @@ import pytest
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import DoricEventsInterface
-from neuroconv.tools.events import _get_event_type_source_ids
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
 try:
@@ -64,7 +64,8 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         assert np.allclose(camera_events["timestamp"][:], expected_timestamps)
 
         # Single-sample pulses at ~1000 Hz: each high period is one frame (~0.001 s).
-        assert np.allclose(camera_events["duration"][:], [0.001] * 6, atol=1e-6)
+        expected_durations = [0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
+        assert np.allclose(camera_events["duration"][:], expected_durations, atol=1e-6)
 
     def test_unfired_line_writes_a_zero_row_table(self, interface):
         """A constant line is still an event type: the type existed in the recording, nothing fired."""
@@ -75,11 +76,11 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         assert len(constant_line_events) == 0
 
     def test_rising_detection_is_onset_only(self):
-        """detection='rising' reads point events (onset timestamps only, no duration column)."""
+        """An onset with no end reads point events (onset timestamps only, no duration column)."""
         interface = DoricEventsInterface(
             file_path=self.FILE_PATH,
-            detection_configuration={
-                "Camera1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
+            event_extraction_configuration={
+                "Camera1": {"event_source": "Camera1", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
             },
         )
         nwbfile = mock_NWBFile()
@@ -89,25 +90,25 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         assert camera_events.colnames == ("timestamp",)
         assert np.allclose(camera_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
 
-    def test_two_specs_on_one_signal_fan_out(self):
-        """A signal yielding two event types derives an identifier per spec, handle plus its reading."""
-        interface = DoricEventsInterface(
-            file_path=self.FILE_PATH,
-            detection_configuration={
-                "Camera1": [
-                    {"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"},
-                    {"signal_conditioning": {"binarize": "midpoint"}, "detection": "falling"},
-                ]
-            },
+    def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
+        """The released shape still works: it warns, and each event type keeps the identifier it derived."""
+        detection_configuration = {
+            "Camera1": [
+                {"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"},
+                {"signal_conditioning": {"binarize": "midpoint"}, "detection": "falling"},
+            ]
+        }
+        expected_warning = (
+            "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+            "Use 'event_extraction_configuration' instead."
         )
+        with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
+            interface = DoricEventsInterface(file_path=self.FILE_PATH, detection_configuration=detection_configuration)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         # The derived identifiers are the addressing keys; each CamelCases into its table's object name.
-        assert set(_get_event_type_source_ids(interface._detection_configuration)) == {
-            "Camera1_rising",
-            "Camera1_falling",
-        }
+        assert interface.get_event_type_source_ids() == ["Camera1_rising", "Camera1_falling"]
         rising_events = nwbfile.get_events_table("Camera1Rising")
         falling_events = nwbfile.get_events_table("Camera1Falling")
         assert np.allclose(rising_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
@@ -230,8 +231,11 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
         """Naming one line derives only that line; the others are not written."""
         interface = DoricEventsInterface(
             file_path=self.FILE_PATH,
-            detection_configuration={
-                "CAM1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "high_period"}]
+            event_extraction_configuration={
+                "CAM1": {
+                    "event_source": "CAM1",
+                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                }
             },
         )
         nwbfile = mock_NWBFile()
@@ -292,3 +296,15 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         expected_durations = [1.740, 1.930, 3.560, 0.870, 0.820]
         np.testing.assert_allclose(events["timestamp"][:], expected_timestamps, atol=1e-3)
         np.testing.assert_allclose(events["duration"][:], expected_durations, atol=1e-3)
+
+    def test_unrecorded_line_raises(self):
+        """``DI--O-1`` is line 0 of ``DigitalIO``, and the file records no other numbered line."""
+        configuration = {
+            "ttl": {"event_source": "DigitalIO", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+        }
+        expected_error = (
+            "Event extraction entry 'ttl' reads line 1 of 'DigitalIO', which the file did not record. "
+            "Recorded lines: [0]."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            DoricEventsInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
