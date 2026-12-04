@@ -346,8 +346,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is
-        # CamelCased, but a raw source id that already carries casing is kept verbatim rather than mangled
-        # (to_camel_case("PtAB") would give "Ptab").
+        # CamelCased, and a raw source id that already carries casing keeps it.
         interface = MockEventsInterface(event_payload="timestamps only")
 
         snake = interface.get_metadata()

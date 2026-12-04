@@ -260,7 +260,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_traces" / "varied_intervals.doric"
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("DigitalIO",)
-    expected_rows_per_table = {"DI--O-1": 5}
+    expected_rows_per_table = {"DIO1": 5}
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -291,7 +291,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         metadata["NWBFile"]["session_start_time"] = datetime(2024, 1, 1)  # not in the file; supply for the write
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
-        events = nwbfile.get_events_table("DI--O-1")
+        events = nwbfile.get_events_table("DIO1")
         assert events.colnames == ("timestamp", "duration")
 
         # Five pulses; onsets read from the shared Time(s) base, durations exact from the native clock.

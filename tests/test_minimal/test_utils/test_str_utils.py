@@ -1,6 +1,6 @@
 import pytest
 
-from neuroconv.utils.str_utils import human_readable_size, to_snake_case
+from neuroconv.utils.str_utils import human_readable_size, to_camel_case, to_snake_case
 
 
 @pytest.mark.parametrize(
@@ -16,6 +16,17 @@ from neuroconv.utils.str_utils import human_readable_size, to_snake_case
 )
 def test_to_snake_case(name, expected):
     assert to_snake_case(name) == expected
+
+
+def test_to_camel_case_keeps_the_casing_after_the_first_letter():
+    assert to_camel_case("PtAB") == "PtAB"  # an event code from a file
+    assert to_camel_case("miniscopeV4") == "MiniscopeV4"  # a device name
+
+
+def test_to_camel_case_splits_on_spaces_slashes_and_colons():
+    assert to_camel_case("lever press") == "LeverPress"
+    assert to_camel_case("Foraging/Caching") == "ForagingCaching"
+    assert to_camel_case("Trial:Start") == "TrialStart"
 
 
 def test_small_bytes():
