@@ -97,6 +97,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Sync Output",
         "BNC Trigger Input",
     )
+    expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
 
     @pytest.fixture(autouse=True)
     def _read_a_uniquely_named_copy(self, tmp_path):
