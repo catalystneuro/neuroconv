@@ -32,6 +32,13 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
         "RightNosePokeTimes": 27,
         "RightRewardTimes": 0,
     }
+    expected_columns_per_table = {
+        "LeftNosePokeTimes": ("timestamp",),
+        "LeftRewardTimes": ("timestamp",),
+        "PortEntries": ("timestamp", "duration"),
+        "RightNosePokeTimes": ("timestamp",),
+        "RightRewardTimes": ("timestamp",),
+    }
     expected_temporal_alignment_keys = ("A", "B", "C", "D", "G")
 
     event_names = {
@@ -191,6 +198,14 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
         "LickStartEthanol": 906,
         "LickStartWater": 12,
     }
+    expected_columns_per_table = {
+        "CsPresentation": ("timestamp", "cs_type"),
+        "EthanolLaserTriggerOff": ("timestamp",),
+        "LickEndEthanol": ("timestamp",),
+        "LickEndWater": ("timestamp",),
+        "LickStartEthanol": ("timestamp",),
+        "LickStartWater": ("timestamp",),
+    }
     expected_temporal_alignment_keys = ("P", "N", "Q", "R", "S", "H")
     event_names = {
         "P": "lick_start_ethanol",
@@ -327,6 +342,16 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
         "PumpBOn": 208,
         "Shift": 12,
     }
+    expected_columns_per_table = {
+        "ConcentrationHigh": ("timestamp", "event_code"),
+        "ConcentrationLow": ("timestamp", "event_code"),
+        "Lick": ("timestamp", "event_code"),
+        "PumpAOff": ("timestamp", "event_code"),
+        "PumpAOn": ("timestamp", "event_code"),
+        "PumpBOff": ("timestamp", "event_code"),
+        "PumpBOn": ("timestamp", "event_code"),
+        "Shift": ("timestamp", "event_code"),
+    }
     expected_temporal_alignment_keys = (
         "event_1",
         "event_11",
@@ -462,6 +487,18 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
         "Code034": 54,
         "Code036": 72,
         "Code041": 106,
+    }
+    expected_columns_per_table = {
+        "Code001": ("timestamp", "event_code"),
+        "Code002": ("timestamp", "event_code"),
+        "Code004": ("timestamp", "event_code"),
+        "Code012": ("timestamp", "event_code"),
+        "Code029": ("timestamp", "event_code"),
+        "Code030": ("timestamp", "event_code"),
+        "Code032": ("timestamp", "event_code"),
+        "Code034": ("timestamp", "event_code"),
+        "Code036": ("timestamp", "event_code"),
+        "Code041": ("timestamp", "event_code"),
     }
     expected_temporal_alignment_keys = (
         "event_36",
@@ -635,6 +672,7 @@ class TestPackedEventsInOneTable(EventsInterfaceTestMixin):
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "B", "T")
     expected_rows_per_table = {"Event": 1800}
+    expected_columns_per_table = {"Event": ("timestamp", "event_code")}
     expected_temporal_alignment_keys = ("event",)
 
     interface_kwargs = dict(
@@ -683,6 +721,21 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
         "PreCsPeriod": 32,
         "SessionEnd": 1,
         "SessionStart": 1,
+    }
+    expected_columns_per_table = {
+        "ATrialOffset": ("timestamp", "event_code"),
+        "AxTrialOffset": ("timestamp", "event_code"),
+        "AxTrialOnset": ("timestamp", "event_code"),
+        "DrlOnset": ("timestamp", "event_code"),
+        "DrlReinforcer": ("timestamp", "event_code"),
+        "FoodCupEntry": ("timestamp", "event_code"),
+        "FoodCupExit": ("timestamp", "event_code"),
+        "FoodDelivery": ("timestamp", "event_code"),
+        "LeverPress": ("timestamp", "event_code"),
+        "PciToDrlTransition": ("timestamp", "event_code"),
+        "PreCsPeriod": ("timestamp", "event_code"),
+        "SessionEnd": ("timestamp", "event_code"),
+        "SessionStart": ("timestamp", "event_code"),
     }
     expected_temporal_alignment_keys = (
         "event_999",
@@ -815,6 +868,7 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("C", "W", "Y")
     expected_rows_per_table = {"LeverPress": 141}
+    expected_columns_per_table = {"LeverPress": ("timestamp", "event_code")}
     expected_temporal_alignment_keys = ("event_1",)
     event_names = {"event_1": "lever_press"}
 

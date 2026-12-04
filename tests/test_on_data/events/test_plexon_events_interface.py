@@ -23,13 +23,18 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
         "Strobed",
     )
     expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
+    expected_columns_per_table = {
+        "EVT01": ("timestamp",),
+        "EVT02": ("timestamp",),
+        "EVT03": ("timestamp",),
+        "Strobed": ("timestamp", "strobed_word"),
+    }
 
     def check_read_nwb(self, nwbfile_path):
         super().check_read_nwb(nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         try:
             assert set(nwbfile.events) == set(self.expected_temporal_alignment_keys)
-            assert nwbfile.events["EVT01"].colnames == ("timestamp",)
             assert nwbfile.events["EVT01"]["timestamp"][:].tolist() == [0.68105, 0.889]
             assert nwbfile.events["EVT02"]["timestamp"][:].tolist() == [0.785025, 0.889925]
             assert nwbfile.events["EVT03"]["timestamp"][:].tolist() == [0.995]
