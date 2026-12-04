@@ -37,6 +37,7 @@ class TestTimestampOnlyEventType(TDTEventsInterfaceMixin):
 
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
     expected_rows_per_table = {"Tick": 235}
+    expected_columns_per_table = {"Tick": ("timestamp",)}
     expected_temporal_alignment_keys = ("Tick",)
     interface_kwargs = dict(
         folder_path=TDT_DATA_PATH / "epocs_with_offsets_1",
@@ -69,6 +70,7 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
 
     expected_event_sources = ("PAB_",)
     expected_rows_per_table = {"PAB": 30}
+    expected_columns_per_table = {"PAB": ("timestamp", "strobe")}
     expected_temporal_alignment_keys = ("PAB_",)
     interface_kwargs = dict(folder_path=TDT_DATA_PATH / "epocs_with_payload")
 
@@ -137,6 +139,11 @@ class TestEventTypeWithDurations(TDTEventsInterfaceMixin):
 
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
     expected_rows_per_table = {"S1s": 5, "S4s": 5, "Sms": 5}
+    expected_columns_per_table = {
+        "S1s": ("timestamp", "duration"),
+        "S4s": ("timestamp", "duration"),
+        "Sms": ("timestamp", "duration"),
+    }
     expected_temporal_alignment_keys = ("s1s_", "s4s_", "sms_")
     interface_kwargs = dict(
         folder_path=TDT_DATA_PATH / "epocs_with_offsets_1",

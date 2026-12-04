@@ -82,6 +82,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Trigger Input",
     )
     expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
+    expected_columns_per_table = {"BncSyncOutput": ("timestamp",), "Gpio2": ("timestamp", "duration")}
 
     @pytest.fixture(autouse=True)
     def _read_a_uniquely_named_copy(self, tmp_path):
@@ -193,9 +194,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             InscopixGpioEventsInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
-
-    def test_event_time_convention_reaches_every_event_type(self):
-        pytest.skip("A .gpio file records the time of each change, so timestamp_estimate is rejected instead.")
 
     def test_timestamp_estimate_raises(self):
         # The stored point before a change is the previous change, which can be seconds earlier, so reading

@@ -104,6 +104,7 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
+    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp",)}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -123,7 +124,6 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
         # Each event_name CamelCases into its table's NWB object name.
         pulses = nwbfile.get_events_table("Digital1")
-        assert pulses.colnames == ("timestamp", "duration")
         assert len(pulses) == self.expected_pulse_count
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", self.expected_first_rising_frames))
         assert_allclose(pulses["duration"][:5], widths_of(self.expected_first_pulse_widths))
@@ -135,7 +135,6 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
         # materializes the optional duration column once a row supplies one, so a zero-row table has none.
         idle = nwbfile.get_events_table("Digital2")
         assert len(idle) == 0
-        assert idle.colnames == ("timestamp",)
 
         nwbfile.read_io.close()
 
@@ -151,6 +150,7 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
+    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp",)}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -198,6 +198,7 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 2, "Digital2": 2}
+    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp", "duration")}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -213,7 +214,6 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
         for signal_source_id, table_name in (("digital_1", "Digital1"), ("digital_2", "Digital2")):
             pulses = nwbfile.get_events_table(table_name)
-            assert pulses.colnames == ("timestamp", "duration")
             assert_allclose(
                 pulses["timestamp"][:],
                 onsets_of(signal_source_id, self.expected_rising_frames[signal_source_id]),
