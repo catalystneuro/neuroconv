@@ -96,7 +96,7 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
-    expected_rows_per_table = {"EthoVisionManualScoringArena1": 35}
+    expected_rows_per_table = {"EthoVisionManualScoring": 35}
     expected_temporal_alignment_keys = (
         "start",
         "Sniff",
@@ -131,18 +131,18 @@ class TestEthoVisionManualScoring(EthoVisionManualScoringTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
-        assert set(behavior_module.data_interfaces) == {"EthoVisionEthogramArena1", "EthoVisionEthogramBoutsArena1"}
+        assert set(behavior_module.data_interfaces) == {"EthoVisionEthogram", "EthoVisionEthogramBouts"}
 
         # Point events carry no duration and every state bout in this file closes, so the rows without a duration
         # are the point events and the rows with one are the bouts.
-        events = nwbfile.events["EthoVisionManualScoringArena1"].to_dataframe()
+        events = nwbfile.events["EthoVisionManualScoring"].to_dataframe()
         assert events["duration"].isna().sum() == self.expected_number_of_point_events
         assert events["duration"].notna().sum() == self.expected_number_of_bouts
 
-        ethogram = behavior_module["EthoVisionEthogramArena1"].to_dataframe()
+        ethogram = behavior_module["EthoVisionEthogram"].to_dataframe()
         assert dict(zip(ethogram["behavior"], ethogram["behavior_type"])) == self.expected_behavior_types
 
-        bouts_table = behavior_module["EthoVisionEthogramBoutsArena1"]
+        bouts_table = behavior_module["EthoVisionEthogramBouts"]
         assert bouts_table.bout_concurrency is None
         bouts = bouts_table.to_dataframe()
         assert len(bouts) == self.expected_number_of_bouts
@@ -162,7 +162,7 @@ class TestEthoVisionManualScoringOnly(EthoVisionManualScoringTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
-    expected_rows_per_table = {"EthoVisionManualScoringArena1": 30}
+    expected_rows_per_table = {"EthoVisionManualScoring": 30}
     expected_temporal_alignment_keys = ("Rearing", "Sniffing", "Operant", "Free-air whisking", "Tone")
     save_directory = OUTPUT_PATH
 
@@ -188,14 +188,14 @@ class TestEthoVisionManualScoringOnly(EthoVisionManualScoringTestMixin):
 
         # Point events carry no duration and every state bout in this file closes, so the rows without a duration
         # are the point events and the rows with one are the bouts.
-        events = nwbfile.events["EthoVisionManualScoringArena1"].to_dataframe()
+        events = nwbfile.events["EthoVisionManualScoring"].to_dataframe()
         assert events["duration"].isna().sum() == self.expected_number_of_point_events
         assert events["duration"].notna().sum() == self.expected_number_of_bouts
 
-        ethogram = behavior_module["EthoVisionEthogramArena1"].to_dataframe()
+        ethogram = behavior_module["EthoVisionEthogram"].to_dataframe()
         assert dict(zip(ethogram["behavior"], ethogram["behavior_type"])) == self.expected_behavior_types
 
-        bouts = behavior_module["EthoVisionEthogramBoutsArena1"].to_dataframe()
+        bouts = behavior_module["EthoVisionEthogramBouts"].to_dataframe()
         assert len(bouts) == self.expected_number_of_bouts
         assert bouts["label"].value_counts().to_dict() == {
             "Sniffing": 12,
@@ -227,12 +227,12 @@ class TestEthoVisionManualScoringEdgeCases:
 
         nwbfile = interface.create_nwbfile()
 
-        events = nwbfile.events["EthoVisionManualScoringArena1"].to_dataframe()
+        events = nwbfile.events["EthoVisionManualScoring"].to_dataframe()
         first_sniff = events[events["event_type"] == "Sniff"].iloc[0]
         assert np.isclose(first_sniff["timestamp"], 112.6)
         assert np.isclose(first_sniff["duration"], 6.134)
 
-        bouts = nwbfile.processing["behavior"]["EthoVisionEthogramBoutsArena1"].to_dataframe()
+        bouts = nwbfile.processing["behavior"]["EthoVisionEthogramBouts"].to_dataframe()
         first_sniff_bout = bouts[bouts["label"] == "Sniff"].iloc[0]
         assert np.isclose(first_sniff_bout["start_time"], 112.6)
         assert np.isclose(first_sniff_bout["stop_time"], 118.734)
@@ -253,8 +253,8 @@ class TestEthoVisionManualScoringEdgeCases:
 
         source_nwbfile = EthoVisionManualScoringInterface(file_path=source_path).create_nwbfile()
         documented_nwbfile = EthoVisionManualScoringInterface(file_path=file_path).create_nwbfile()
-        source_events = source_nwbfile.events["EthoVisionManualScoringArena1"].to_dataframe()
-        documented_events = documented_nwbfile.events["EthoVisionManualScoringArena1"].to_dataframe()
+        source_events = source_nwbfile.events["EthoVisionManualScoring"].to_dataframe()
+        documented_events = documented_nwbfile.events["EthoVisionManualScoring"].to_dataframe()
         assert len(source_events) == 35
         assert documented_events.equals(source_events)
 
@@ -299,6 +299,6 @@ class TestEthoVisionManualScoringEdgeCases:
 
         behavior_module = nwbfile.processing["behavior"]
         assert "EthoVisionPositionArena1Subject1" in behavior_module.data_interfaces
-        assert "EthoVisionEthogramArena1" in behavior_module.data_interfaces
-        assert "EthoVisionEthogramBoutsArena1" in behavior_module.data_interfaces
-        assert len(nwbfile.events["EthoVisionManualScoringArena1"]) == 35
+        assert "EthoVisionEthogram" in behavior_module.data_interfaces
+        assert "EthoVisionEthogramBouts" in behavior_module.data_interfaces
+        assert len(nwbfile.events["EthoVisionManualScoring"]) == 35
