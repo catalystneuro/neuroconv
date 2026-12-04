@@ -195,6 +195,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     "column_name": "open_ephys_state",
                     "description": "The signed state stored in the recording: the line plus one, negative for a fall.",
                 }
+            if "line_change" in event.payload:
                 columns["line_index"] = {
                     "column_name": "line_index",
                     "description": "The position of the line that changed, counted from 0.",
@@ -220,7 +221,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if "lines_pattern" in event.payload:
                 columns["lines_pattern"] = {
                     "column_name": "lines_pattern",
-                    "description": "The recorded port states in binary, highest line first.",
+                    "description": (
+                        "The port state in binary, highest line first, with x for a line the event does not concern."
+                    ),
                 }
             if "text" in event.payload:
                 columns["text"] = {"column_name": "text", "description": "The text of this message."}
@@ -250,7 +253,22 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if "detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
-                detected_payload = {}
+                detected_payload = {
+                    "line_index": payload["line_index"][onset_indices],
+                    "line_change": payload["line_change"][onset_indices],
+                }
+                if "lines_pattern" in payload:
+                    # The watched line at the onset, highest line first, and x for the lines the entry does not read.
+                    line = entry["detection"]["lines"][0]
+                    detected_payload["lines_pattern"] = np.asarray(
+                        [
+                            "x" * (len(pattern) - 1 - line) + ("1" if change == "rising" else "0") + "x" * line
+                            for pattern, change in zip(
+                                payload["lines_pattern"][onset_indices], detected_payload["line_change"]
+                            )
+                        ],
+                        dtype=str,
+                    )
                 if "full_word" in payload:
                     detected_payload["full_word"] = payload["full_word"][onset_indices]
                 if end_indices is not None:

@@ -23,7 +23,7 @@ sources of an experiment are the events of each device, named by its stream and 
 (``PXIe-6341/TTL``), and the ``MessageCenter``. Events written by a plugin, such as Phase Detector or Network
 Events, are not read. ``event_extraction_configuration`` names the event types to write and the source
 each one reads. Below, the rising edge of line 0 of the NI-DAQ card opens a pulse and its next falling edge
-closes it, so each row has a duration. Event
+closes it, so each row has a duration and keeps the ``line_index`` and ``line_change`` of its rising edge. Event
 table descriptions can be edited in the metadata. See :ref:`annotate_events_metadata`.
 
 .. code-block:: python
