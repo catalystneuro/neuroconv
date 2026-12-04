@@ -23,21 +23,33 @@ _COLUMNS = {
         "column_name": "event_string",
         "description": "The event string of the record.",
     },
+    "board": {
+        "column_name": "board",
+        "description": "The board number stated in the event string, -1 when the string states none.",
+    },
+    "port": {
+        "column_name": "port",
+        "description": "The port number stated in the event string, -1 when the string states none.",
+    },
+    "port_direction": {
+        "column_name": "port_direction",
+        "description": (
+            "The direction, input or output, of the port as stated in the event string, empty when the string "
+            "states none."
+        ),
+    },
 }
 
-
-_DERIVED_COLUMNS = {
-    "board": "The board number stated in the event string.",
-    "port": "The port number stated in the event string.",
-    "port_direction": "The direction, input or output, of the port as stated in the event string.",
-}
+# The value written where the event string states no board, port or direction.
+_MISSING_VALUES = {"board": -1, "port": -1, "port_direction": ""}
 
 
 class NeuralynxEventsInterface(BaseEventsInterface):
     """Data interface for the events of a Neuralynx event file (``.nev``).
 
     By default every record of the file is written, in file order, as one row of a single ``pynwb.event.EventsTable``
-    in ``nwbfile.events``, with the record's ``event_id``, ``ttl_value`` and ``event_string`` as columns.
+    in ``nwbfile.events``, with the record's ``event_id``, ``ttl_value`` and ``event_string``, and the ``board``,
+    ``port`` and ``port_direction`` its event string states, as columns.
     ``event_extraction_configuration`` reads chosen sources as event types of their own instead.
 
     One table holds every record by default, in file order, as Neuralynx's own reader ``Nlx2MatEV`` returns them.
@@ -137,11 +149,8 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         if self._event_file.time_opened is not None:
             metadata["NWBFile"]["session_start_time"] = self._event_file.time_opened.isoformat()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for event_type_source_id, events in self._get_events_data_dict().items():
+        for event_type_source_id in self._get_events_data_dict():
             columns = {field: dict(column) for field, column in _COLUMNS.items()}
-            for field, description in _DERIVED_COLUMNS.items():
-                if field in events.payload:
-                    columns[field] = {"column_name": field, "description": description}
             event_types[event_type_source_id] = {"event_name": event_type_source_id, "columns": columns}
         return metadata
 
@@ -164,18 +173,19 @@ class NeuralynxEventsInterface(BaseEventsInterface):
 
 
 def _read_records(event_type_source_id: str, records: np.ndarray) -> _EventsData:
-    """The records as one event type, with a board, port or port direction column only when a record's text states it."""
-    event_string = np.asarray(records["event_string"].tolist(), dtype=str)
-    payload = dict(event_id=records["event_id"], ttl_value=records["ttl_value"], event_string=event_string)
-    for field in ("board", "port"):
-        values = records[field]
-        if (values >= 0).any():
-            payload[field] = np.where(values >= 0, values, np.nan)
-    if records["port_direction"].any():
-        payload["port_direction"] = np.asarray(records["port_direction"].tolist(), dtype=str)
+    """The records as one event type, with the board, port and port direction their text states."""
+    payload = dict(
+        event_id=records["event_id"],
+        ttl_value=records["ttl_value"],
+        event_string=np.asarray(records["event_string"].tolist(), dtype=str),
+        board=records["board"],
+        port=records["port"],
+        port_direction=np.asarray(records["port_direction"].tolist(), dtype=str),
+    )
 
     return _EventsData(
         event_type_source_id=event_type_source_id,
         timestamps=records["timestamp"].astype("float64") / 1e6,
         payload=payload,
+        missing_values=_MISSING_VALUES,
     )
