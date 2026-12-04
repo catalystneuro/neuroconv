@@ -103,6 +103,236 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
         assert insertion_reasons == expected_insertion_reasons
 
 
+class TestCommentsByDefault(EventsInterfaceTestMixin):
+    """With no configuration, the comments become one table, one row per comment.
+
+    A spec 2.3 file with digital input packets and four comments that count video frames. Each comment is one
+    packet that stores a color and no start.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_2_3"
+        / "events"
+        / "frame_counter_comments"
+        / "frame_counter_comments.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "comments")
+    expected_event_sources = ("digital_inputs", "comments")
+    expected_rows_per_table = {"DigitalInputs": 14, "Comments": 4}
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_event_type = {
+            "event_name": "comments",
+            "event_description": (
+                "Comments made during the recording with a Blackrock acquisition system. A comment is a text that the "
+                "experimenter types in Central, Blackrock's recording software, to annotate the session. The system and "
+                "other programs can also write comments, for example notices of data loss. The timestamp of a comment "
+                "is the moment the experimenter started typing it. When the start was not recorded, the timestamp is "
+                "the moment the comment was completed."
+            ),
+            "columns": {
+                "comment": {"column_name": "comment", "description": "The text of the comment."},
+                "typing_duration": {
+                    "column_name": "typing_duration",
+                    "description": (
+                        "The time from the start of the comment until it was completed, in seconds. For a comment "
+                        "typed in Central this is the time from the first keystroke to the press of Enter. Empty when "
+                        "the start of the comment was not recorded."
+                    ),
+                },
+                "color": {
+                    "column_name": "color",
+                    "description": (
+                        "The RGBA color code recorded with the comment, in hexadecimal. Empty when none was recorded."
+                    ),
+                },
+            },
+        }
+        event_type = metadata["Events"]["blackrock_events"]["event_types"]["comments"]
+        assert event_type == expected_event_type
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        comments = nwbfile.events["Comments"]
+
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
+
+        # The four comment packets (identifier 0xFFFF) of the file, in samples over the 30 kHz of the header. The
+        # file stores no start for them, so each comment is at the timestamp of its packet.
+        expected_timestamps = np.array([29099, 59100, 89098, 119099]) / 30_000
+        timestamps = comments["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The text of the packets.
+        expected_comments = ["Frame:31", "Frame:61", "Frame:91", "Frame:121"]
+        comment_texts = list(comments["comment"][:])
+        assert comment_texts == expected_comments
+
+        # The flag of each packet is 0, so its data field is a color and not a start.
+        expected_typing_durations = np.array([np.nan, np.nan, np.nan, np.nan])
+        typing_durations = comments["typing_duration"][:]
+        assert np.allclose(typing_durations, expected_typing_durations, equal_nan=True)
+
+        # The data field of each packet is 16711935, which is 0x00FF00FF.
+        expected_colors = ["0x00FF00FF", "0x00FF00FF", "0x00FF00FF", "0x00FF00FF"]
+        colors = list(comments["color"][:])
+        assert colors == expected_colors
+
+
+class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
+    """A spec 2.3 comment with a recorded start is written at the start, with its typing duration and no color.
+
+    In spec 2.3 the start is stored as a timestamp. A file with one comment typed in Central and no digital input
+    packets.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "version_2_3" / "events" / "user_comments" / "user_comments.nev"
+    )
+    expected_temporal_alignment_keys = ("comments",)
+    expected_event_sources = ("comments",)
+    expected_rows_per_table = {"Comments": 1}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        comments = nwbfile.events["Comments"]
+
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
+
+        # The comment packet has the flag 1 and the data field 708269, the timestamp of the start.
+        expected_timestamps = np.array([708269]) / 30_000
+        timestamps = comments["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The timestamp of the packet is 776707, which is 68438 samples after the start.
+        expected_typing_durations = np.array([776707 - 708269]) / 30_000
+        typing_durations = comments["typing_duration"][:]
+        assert np.allclose(typing_durations, expected_typing_durations)
+
+        # The packet has no color.
+        expected_colors = [""]
+        colors = list(comments["color"][:])
+        assert colors == expected_colors
+
+
+class TestCommentInPTPTimes(EventsInterfaceTestMixin):
+    """A spec 3.0 comment with PTP times is written at its start, with its typing duration and color.
+
+    The comment is two packets, one with its color and one with the time since its start, and becomes one row. A file
+    with PTP timestamps in nanoseconds, one comment and no digital input packets.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "time_structure"
+        / "comment_written_before_earlier_spikes"
+        / "comment_written_before_earlier_spikes.nev"
+    )
+    expected_temporal_alignment_keys = ("comments",)
+    expected_event_sources = ("comments",)
+    expected_rows_per_table = {"Comments": 1}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        comments = nwbfile.events["Comments"]
+
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
+
+        expected_comments = ["late comment"]
+        comment_texts = list(comments["comment"][:])
+        assert comment_texts == expected_comments
+
+        # The two packets have the timestamp 1793159903893195294, in nanoseconds, and the data field of the one with
+        # flag 1 is 3531544, the microseconds from the start to the packet. A time this large is written to about
+        # a quarter of a microsecond, so the times are compared to the microsecond.
+        expected_timestamps = np.array([1793159903893195294 - 3531544 * 1000]) / 1_000_000_000
+        timestamps = comments["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps, rtol=0, atol=1e-6)
+
+        expected_typing_durations = np.array([3531544]) / 1_000_000
+        typing_durations = comments["typing_duration"][:]
+        assert np.allclose(typing_durations, expected_typing_durations)
+
+        # The data field of the packet with flag 0 is 0.
+        expected_colors = ["0x00000000"]
+        colors = list(comments["color"][:])
+        assert colors == expected_colors
+
+
+class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
+    """A comment typed in Central is written at its first keystroke, with the typing duration a script measured.
+
+    A spec 3.0 file that counts ticks, where a script typed the comment "Latetriale" into Central and pressed Enter
+    2.567 s after the first key. The file also holds the comment of the replayed recording, which is the first row.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "comment_typed_in_central"
+        / "comment_typed_in_central.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "comments")
+    expected_event_sources = ("digital_inputs", "comments")
+    expected_rows_per_table = {"DigitalInputs": 177, "Comments": 2}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        comments = nwbfile.events["Comments"]
+
+        expected_colnames = ("timestamp", "comment", "typing_duration", "color")
+        colnames = comments.colnames
+        assert colnames == expected_colnames
+
+        # The comment of the replayed recording and the one the script typed.
+        expected_comments = ["Comment", "Latetriale"]
+        comment_texts = list(comments["comment"][:])
+        assert comment_texts == expected_comments
+
+        # Each comment is two packets with one timestamp, 355816 and 505702 ticks, and the data field of the packet
+        # with flag 1 is 326100 and 77602, read as the ticks from the start of the comment to the packet. For the
+        # typed comment that is the time from the first key to the press of Enter. The replayed comment was copied
+        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and typing
+        # duration here are not those of the original comment.
+        expected_timestamps = np.array([355816 - 326100, 505702 - 77602]) / 30_000
+        timestamps = comments["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        expected_typing_durations = np.array([326100, 77602]) / 30_000
+        typing_durations = comments["typing_duration"][:]
+        assert np.allclose(typing_durations, expected_typing_durations)
+
+        # The typing duration of the typed comment agrees with the 2.567 s that the script measured.
+        expected_measured_typing_duration = 2.567
+        typed_comment_typing_duration = typing_durations[1]
+        assert np.isclose(typed_comment_typing_duration, expected_measured_typing_duration, rtol=0, atol=0.05)
+
+        # The data field of the packet with flag 0 of each comment is 0.
+        expected_colors = ["0x00000000", "0x00000000"]
+        colors = list(comments["color"][:])
+        assert colors == expected_colors
+
+
 class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     """With the port captured in a split mode, the packets of the strobe and of the data lines share one table.
 
@@ -119,9 +349,9 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
         / "digital_input_8_bit_strobe_8_bit_bit_changes"
         / "digital_input_8_bit_strobe_8_bit_bit_changes.nev"
     )
-    expected_temporal_alignment_keys = ("digital_inputs",)
-    expected_event_sources = ("digital_inputs",)
-    expected_rows_per_table = {"DigitalInputs": 284}
+    expected_temporal_alignment_keys = ("digital_inputs", "comments")
+    expected_event_sources = ("digital_inputs", "comments")
+    expected_rows_per_table = {"DigitalInputs": 284, "Comments": 2}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -270,7 +500,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         },
     )
     expected_temporal_alignment_keys = ("line_8",)
-    expected_event_sources = ("digital_inputs",)
+    expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"Line8": 3}
 
     def check_extracted_metadata(self, metadata: dict):
@@ -318,12 +548,12 @@ class TestBlackrockEventsInterfaceEdgeCases:
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
 
-    def test_file_without_digital_input_packets_raises(self):
+    def test_file_without_digital_input_or_comment_packets_raises(self):
         # This file holds spike packets only.
         file_path = (
             ECEPHY_DATA_PATH / "blackrock" / "version_2_0" / "spikes" / "packet_bytes_110" / "packet_bytes_110.nev"
         )
 
-        expected_message = "'packet_bytes_110.nev' holds no digital input packets."
+        expected_message = "'packet_bytes_110.nev' holds no digital input or comment packets."
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path)
