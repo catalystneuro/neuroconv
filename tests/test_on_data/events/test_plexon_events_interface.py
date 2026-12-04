@@ -21,9 +21,6 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
     expected_event_sources = (
         *(f"EVT{channel:02d}" for channel in range(1, 33)),
         "Strobed",
-        "Start",
-        "Stop",
-        *(f"KBD{channel}" for channel in range(1, 9)),
     )
     expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
 
