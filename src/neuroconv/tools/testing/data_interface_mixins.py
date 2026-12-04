@@ -27,7 +27,7 @@ from neuroconv.datainterfaces.ophys.baseimagingextractorinterface import (
 from neuroconv.datainterfaces.ophys.basesegmentationextractorinterface import (
     BaseSegmentationExtractorInterface,
 )
-from neuroconv.tools.events import _to_table_object_name
+from neuroconv.tools.events import _to_events_table_name
 from neuroconv.tools.fiber_photometry import get_fiber_photometry_table
 from neuroconv.tools.testing._nwbfile_times import (
     _get_nwbfile_durations,
@@ -1847,9 +1847,9 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
             if declared_entry is not None:
                 table_name = declared_entry["table_name"]
             elif len(sharing_the_table) == 1:
-                table_name = _to_table_object_name(entry["event_name"])
+                table_name = _to_events_table_name(entry["event_name"])
             else:
-                table_name = _to_table_object_name(table_metadata_key)
+                table_name = _to_events_table_name(table_metadata_key)
             table = nwbfile.get_events_table(table_name)
 
             # In a shared table this type's rows are the ones labelled with its event_name.

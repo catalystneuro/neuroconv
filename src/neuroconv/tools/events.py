@@ -743,14 +743,14 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
             )
         elif len(event_type_source_ids) == 1:
             only = event_types[event_type_source_ids[0]]
-            table_name = _to_table_object_name(only["event_name"])
+            table_name = _to_events_table_name(only["event_name"])
             description = only.get("event_description", "")
         else:
             # An undeclared merge names itself from the routing key. Its description is left empty
             # for the same reason a solo table's is: only the user can describe the table, and here
             # there is not even a single type's description to fall back on. Declare an EventTables
             # entry to name and describe a pooled table.
-            table_name, description = _to_table_object_name(table_metadata_key), ""
+            table_name, description = _to_events_table_name(table_metadata_key), ""
 
         is_ethogram_events = declared_entry is not None and declared_entry.get("type") == "EthogramEvents"
         # An ethogram record names each row's behavior in its required `label` column, the catalogue's term.
@@ -1105,22 +1105,14 @@ def _append_events_to_table(
         table.add_row(**row_kwargs)
 
 
-def _to_table_object_name(name: str) -> str:
-    """CamelCase a derived table name for use as an NWB object name, but keep an already-cased
-    identifier verbatim so a raw source id is not mangled.
+def _to_events_table_name(name: str) -> str:
+    """CamelCase an event name for use as an events table name.
 
-    A snake_case or all-lowercase ``name`` is CamelCased (``port_entries`` -> ``PortEntries``); a name
-    that already carries mixed/upper casing and no underscore (a raw ``event_type_source_id`` like
-    ``PtAB`` or ``XD0``) is returned unchanged, because ``to_camel_case("PtAB")`` would lowercase the
-    rest and give ``"Ptab"``.
-
-    The two characters NWB rejects in an object name are replaced here rather than by the interface that
-    supplies the name, since this is the only place the name has to satisfy that constraint. Everywhere
-    else an ``event_name`` goes, the ``event_type`` column and its ``MeaningsTable``, any string is legal,
-    and a source identifier is worth more there intact: ``Grooming/Eating`` is an ordinary way to name one
-    behavior covering two things, and only the object name derived from it needs repairing.
-    ``to_camel_case`` does not remove them, so ``"Foraging/Caching"`` would otherwise reach a name as
-    ``"Foraging/caching"``.
+    NWB rejects ``/`` and ``:`` in an object name, so they become word breaks. A hyphen is a word break
+    only in a lowercase or snake_case name (``lever-press`` -> ``LeverPress``), so a source label like
+    ``DIGITAL-IN-01`` keeps its hyphens.
     """
     name = name.replace("/", "_").replace(":", "_")
-    return to_camel_case(name) if ("_" in name or name.islower()) else name
+    if "_" in name or name.islower():
+        name = name.replace("-", "_")
+    return to_camel_case(name)
