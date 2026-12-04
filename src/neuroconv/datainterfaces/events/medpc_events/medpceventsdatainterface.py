@@ -15,6 +15,7 @@ from ..baseeventsinterface import BaseEventsInterface, _EventsData
 # The reader is shared with the deprecated MedPCInterface, which still owns it; it moves into this package
 # when that interface is removed.
 from ...behavior.medpc.medpc_helpers import _get_session_lines, _read_medpc_file
+from ....tools.events import _separate_events
 
 # MED-PC IV writes the same fixed header above every session, so a session always begins at its `Start Date` line
 # and the reader needs no configuration to find it.
@@ -151,8 +152,7 @@ class _MedPCEventsInterface(BaseEventsInterface):
         Parameters
         ----------
         aligned_timestamps_dict : dict of str to numpy.ndarray
-            The aligned onset times, in seconds, keyed by event type identifier: the entry name for a
-            array-per-type file, or the code's zero-padded digits for a coded one, as
+            The aligned onset times, in seconds, keyed by event type identifier, as
             ``get_event_type_source_ids`` lists them. An event type left out keeps the times read from the file.
 
         Raises
@@ -584,7 +584,9 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
     How many digits the code occupies is fixed by the program's ``DISKFORMAT``, which is what prints them, so the
     file states its own code width and nothing has to be declared beyond the unit the integer part counts in.
 
-    Every code found becomes an event type identified by its digits, so the file names its own event types.
+    An entry of ``event_extraction_configuration`` names that array as its ``event_source`` and gives one event
+    type holding every event, with each event's code in an ``event_code`` column. Separating by ``event_code`` gives
+    one event type per code instead.
 
     Use :class:`MedPCArrayEventsInterface` instead for a file that holds one array per event type. A file that
     keeps its codes in a companion array of the same length, beside the times rather than inside them, is a
@@ -601,7 +603,8 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         file_path: FilePath,
         *,
         session_header: dict,
-        events_variable: str,
+        event_extraction_configuration: dict[str, dict] | None = None,
+        events_variable: str | None = None,
         time_unit: _TimeUnit | float = "seconds",
         relative_mode: bool = False,
         metadata_key: str | None = None,
@@ -623,12 +626,20 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
             ex. {"Start Date": "04/10/19", "Start Time": "12:36:13"} where one animal ran on several days and the
             date, or the date and the time where it ran twice in a day, is what separates them
             ex. {"Start Date": "09/25/15", "Subject": "ML03"} where a cohort's animals were pooled into one file
-        events_variable : str
-            The MedPC variable holding every event of the session (ex. 'A'). A file has up to 26 arrays and
-            only one of them is this; the rest hold counters, schedules, flags and session parameters, and
-            nothing in the file's syntax tells them apart. The MSN program picks the letter, so it is stated
-            rather than defaulted: 'A' is what the readers of this convention happen to use, not something the
-            format fixes.
+        event_extraction_configuration : dict
+            One entry per event type, keyed by its identifier. Each entry names as its ``event_source`` the MedPC
+            variable holding every event of the session (ex. 'A'). A file has up to 26 arrays and only one of
+            them is this; the rest hold counters, schedules, flags and session parameters, and nothing in the
+            file's syntax tells them apart. The MSN program picks the letter, so it is stated rather than
+            defaulted. ``get_available_event_sources`` lists the arrays of the selected session.
+            An entry gives one event type with each event's code, as an integer, in an ``event_code`` column.
+            With ``"separation": {"by_payload_fields": ["event_code"], "select": [...]}`` it gives one event type
+            per listed code instead, identified by the entry name and the code (``"event_11"`` for code 11, printed
+            as ``.011`` in the file), and ``"select": "all"`` gives one per code found.
+            ex. {"event": {"event_source": "A"}}
+            ex. {"event": {"event_source": "A", "separation": {"by_payload_fields": ["event_code"], "select": [1, 11]}}}
+        events_variable : str, optional
+            Deprecated, and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
         time_unit : str or float, optional
             What one stored value is worth, default = "seconds". Either a named unit, "decaseconds",
             "seconds", "deciseconds", "centiseconds" or "milliseconds", or a number of seconds. MedPC stores
@@ -649,9 +660,42 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         """
         _validate_time_arguments(time_unit=time_unit)
         self._header_dict = None
+        if events_variable is not None:
+            if event_extraction_configuration is not None:
+                raise ValueError("Pass 'event_extraction_configuration' or the deprecated 'events_variable', not both.")
+            warnings.warn(
+                "'events_variable' is deprecated and will be removed in v0.13.0. Use 'event_extraction_configuration' "
+                "instead. The event types change name with it: code 11 of 'events_variable' is the event type '011', "
+                "while an entry 'event' separated by 'event_code' makes it 'event_11'.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            # The released reading is kept as it was, one event type per code identified by the code's digits.
+            self._event_extraction_configuration = None
+        elif event_extraction_configuration is None:
+            raise ValueError(
+                "Pass 'event_extraction_configuration' to say which MedPC variable packs the events. Nothing in "
+                "the file marks an array as events, so there is no default. "
+                "MedPCPackedEventsInterface.get_available_event_sources(...) lists the arrays of the session."
+            )
+        else:
+            available_arrays = self.get_available_event_sources(file_path=file_path, session_header=session_header)
+            configuration = self._resolve_event_sources(
+                event_extraction_configuration,
+                {medpc_name: {"supported_operations": ["separation"]} for medpc_name in available_arrays},
+            )
+            for entry_name, entry in configuration.items():
+                fields = entry.get("separation", {}).get("by_payload_fields", ["event_code"])
+                if fields != ["event_code"]:
+                    raise ValueError(
+                        f"Event extraction entry {entry_name!r} separates by {fields}, but a packed MedPC event "
+                        "carries one field, 'event_code'."
+                    )
+            self._event_extraction_configuration = configuration
         super().__init__(
             file_path=file_path,
             session_header=session_header,
+            event_extraction_configuration=event_extraction_configuration,
             events_variable=events_variable,
             time_unit=time_unit,
             relative_mode=relative_mode,
@@ -659,16 +703,56 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         )
         self.metadata_key = metadata_key or "medpc"
 
+    def get_event_type_source_ids(self) -> list[str]:
+        """The event types of the configuration, read from the file only for a separation that selects all codes."""
+        configuration = self._event_extraction_configuration
+        if configuration is None or any(
+            entry.get("separation", {}).get("select") == "all" for entry in configuration.values()
+        ):
+            return super().get_event_type_source_ids()
+        event_type_source_ids = []
+        for entry_name, entry in configuration.items():
+            if "separation" not in entry:
+                event_type_source_ids.append(entry_name)
+                continue
+            # Named as `_separate_events` names them: the entry name, then the code, or `missing` for None.
+            for code in dict.fromkeys(entry["separation"]["select"]):
+                event_type_source_ids.append(f"{entry_name}_{'missing' if code is None else code}")
+        return event_type_source_ids
+
     def _read_events(self) -> dict[str, _EventsData]:
-        """Read the one time array, recover each event's code, and group the times by it."""
-        events_variable = self.source_data["events_variable"]
+        """Read each entry's array and recover every event's code, then apply each entry's separation."""
+        if self._event_extraction_configuration is None:
+            return self._read_events_by_code(events_variable=self.source_data["events_variable"])
+
+        events_by_entry = {}
+        for entry_name, entry in self._event_extraction_configuration.items():
+            timestamps, codes = self._read_packed_array(events_variable=entry["event_source"])
+            # A program writing every event of one type before the next leaves the array unsorted, so the events
+            # are put in time order; the per-code order was checked while reading.
+            order = np.argsort(timestamps, kind="stable")
+            events_by_entry[entry_name] = _EventsData(
+                event_type_source_id=entry_name,
+                timestamps=timestamps[order],
+                payload={"event_code": codes[order].astype(int)},
+            )
+        return _separate_events(self._event_extraction_configuration, events_by_entry)
+
+    def _payload_variables(self, event_type_source_id: str) -> list[str]:
+        """Return the code column every event type carries when read through the configuration."""
+        return [] if self._event_extraction_configuration is None else ["event_code"]
+
+    def _read_packed_array(self, events_variable: str) -> tuple[np.ndarray, np.ndarray]:
+        """Read one packed array into times in seconds and codes, checking the times on the way."""
         session_dict = self._read_session(
             medpc_name_to_info_dict={events_variable: {"name": events_variable, "is_array": True}}
         )
         values = self._get_variable_array(session_dict=session_dict, medpc_name=events_variable)
-        raw_times, codes = self._unpack(values=values)
+        raw_times, codes = self._unpack(values=values, events_variable=events_variable)
 
-        identifiers = np.asarray([self._format_code(code) for code in codes.tolist()])
+        identifiers = np.asarray(
+            [self._format_code(code=code, events_variable=events_variable) for code in codes.tolist()]
+        )
         if self.source_data["relative_mode"]:
             # A gap is between consecutive events whatever type they are, so the accumulation runs over the
             # whole array rather than within each type.
@@ -676,47 +760,53 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         timestamps = self._scale_to_seconds(raw_times)
         self._validate_within_the_session(times=timestamps, medpc_name=events_variable)
 
-        # Every code found becomes an event type, in the order the codes first occur, whether or not the legend
-        # names it: the legend gives a code a name, and a file is not read less completely for lacking one.
-        events_data_dict = {}
         # A program that writes every event of one type before the next leaves the pooled array unsorted by
         # construction, so its order says nothing. One that interleaves the types is writing them as they
         # happened, and then the pooled order is a time order and has to hold.
         if not _is_grouped_by_type(identifiers):
             self._validate_non_decreasing(times=timestamps, medpc_name=events_variable)
         for event_type_source_id in dict.fromkeys(identifiers.tolist()):
-            of_this_type = timestamps[identifiers == event_type_source_id]
             # Checked per type as well, since no single type's onsets can run backwards whichever way the
             # program wrote them out.
             self._validate_non_decreasing(
-                times=of_this_type,
+                times=timestamps[identifiers == event_type_source_id],
                 medpc_name=events_variable,
                 event_type_source_id=event_type_source_id,
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id, timestamps=of_this_type
-            )
-        return events_data_dict
+        return timestamps, codes
 
-    def _unpack(self, values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def _read_events_by_code(self, events_variable: str) -> dict[str, _EventsData]:
+        """Read the deprecated way: one event type per code, identified by the code's digits."""
+        timestamps, codes = self._read_packed_array(events_variable=events_variable)
+        identifiers = np.asarray(
+            [self._format_code(code=code, events_variable=events_variable) for code in codes.tolist()]
+        )
+        return {
+            event_type_source_id: _EventsData(
+                event_type_source_id=event_type_source_id, timestamps=timestamps[identifiers == event_type_source_id]
+            )
+            for event_type_source_id in dict.fromkeys(identifiers.tolist())
+        }
+
+    def _unpack(self, values: np.ndarray, events_variable: str) -> tuple[np.ndarray, np.ndarray]:
         """Split each packed value into its time part and its code part."""
         times = np.floor(values)
         # The values are read as floats, so the code is recovered by rounding rather than by comparing
         # fractions, which would fail on the representation error a decimal fraction carries in binary.
         # The factor is ten to the printed width, so a fraction of that many digits can never exceed it.
-        codes = np.round((values - times) * self._code_factor())
+        codes = np.round((values - times) * self._code_factor(events_variable=events_variable))
         return times, codes
 
-    def _code_factor(self) -> int:
+    def _code_factor(self, events_variable: str) -> int:
         """Return the constant separating the code from the time, which the file states.
 
         `DISKFORMAT` fixes how many digits print after the decimal point and those digits are the code, so the
         factor is ten to that width. A file printing none cannot carry a packed code at all.
         """
-        decimals = self._printed_decimals(self.source_data["events_variable"])
+        decimals = self._printed_decimals(events_variable)
         if decimals == 0:
             raise ValueError(
-                f"The values of '{self.source_data['events_variable']}' print no digits after the decimal "
+                f"The values of '{events_variable}' print no digits after the decimal "
                 "point, so they cannot carry a packed code. A program whose `DISKFORMAT` leaves no decimals "
                 "either writes the codes into a companion array or packs them into the leading digits instead, "
                 "and NeuroConv reads neither layout yet. Please open an issue at "
@@ -724,7 +814,7 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
             )
         return 10**decimals
 
-    def _format_code(self, code: float) -> str:
+    def _format_code(self, code: float, events_variable: str) -> str:
         """Return the identifier one event code is known by.
 
         A packed code is zero-padded to the width its factor implies, so the identifiers read as the program
@@ -732,7 +822,7 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         """
         if not float(code).is_integer():
             return str(code)
-        width = len(str(self._code_factor())) - 1
+        width = len(str(self._code_factor(events_variable=events_variable))) - 1
         return f"{int(code):0{width}d}"
 
 
