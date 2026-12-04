@@ -78,8 +78,8 @@ class TestAniposeInterfaceOptimizationReflectedAxes(_AniposeInterfaceTestMixin):
     expected_rate = 300.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
     # Frame 0 of keypoint L1A: L1A_x, L1A_y, L1A_z and L1A_score
-    expected_first_position = [0.0029918028152885, -0.0014553043929743, -0.0037652705010748]
-    expected_first_confidence = 0.9975504875183104
+    expected_first_position = [0.0029918028152885467, -0.0014553043929743659, -0.003765270501074891]
+    expected_first_confidence = 0.9975504875183105
     expected_transform_determinant = -1.0
 
     def check_extracted_metadata(self, metadata: dict):
@@ -143,7 +143,7 @@ class TestAniposeInterfaceOptimizationWithoutAxes(_AniposeInterfaceTestMixin):
     expected_rate = 200.0
     expected_first_series_name = "PoseEstimationSeriesHandD"
     # Frame 0 of keypoint hand_d: hand_d_x, hand_d_y, hand_d_z and hand_d_score
-    expected_first_position = [8.53072311888649, 6.153198516702616, 0.7558163066758957]
+    expected_first_position = [8.53072311888649, 6.1531985167026155, 0.7558163066758957]
     expected_first_confidence = 0.879741273565824
     expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
 
@@ -201,8 +201,8 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(_AniposeInterfaceTestMixin):
     expected_rate = 300.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
     # Frame 0 of keypoint L1A: L1A_x, L1A_y, L1A_z and L1A_score
-    expected_first_position = [-0.0047898294815674, 0.0015891421091172, 0.0015655430903009]
-    expected_first_confidence = 0.9975504875183104
+    expected_first_position = [-0.004789829481567476, 0.001589142109117203, 0.0015655430903009915]
+    expected_first_confidence = 0.9975504875183105
 
     def check_extracted_metadata(self, metadata: dict):
         container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
@@ -405,7 +405,7 @@ class TestAniposeInterfaceParenthesizedKeypointNames(_AniposeInterfaceTestMixin)
     expected_rate = 100.0
     expected_first_series_name = "PoseEstimationSeriesNoseBottom"
     # Frame 0 of keypoint nose(bottom): nose(bottom)_x, nose(bottom)_y, nose(bottom)_z and nose(bottom)_score
-    expected_first_position = [0.9602760377116142, -9.289249638960849, 20.603071687685038]
+    expected_first_position = [0.9602760377116142, -9.289249638960847, 20.603071687685034]
     expected_first_confidence = 0.9997912049293518
 
     def check_extracted_metadata(self, metadata: dict):

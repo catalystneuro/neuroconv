@@ -22,7 +22,8 @@ def _read_pose_3d(file_path: Path) -> dict:
     is the point in the world frame of the calibration, so ``transform`` is ``None`` for the older files that do not
     record it.
     """
-    table = pd.read_csv(file_path)
+    # Round-trip parsing reads each value as the float Anipose wrote, whatever the pandas version
+    table = pd.read_csv(file_path, float_precision="round_trip")
     columns = set(table.columns)
     keypoint_names = []
     for column in table.columns:
