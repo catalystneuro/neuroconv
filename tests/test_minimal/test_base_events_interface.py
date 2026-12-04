@@ -17,6 +17,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = MockEventsInterface
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
+    expected_rows_per_table = {"Events": 4}
     interface_kwargs = dict()
 
     def test_get_metadata(self):
