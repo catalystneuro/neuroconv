@@ -32,6 +32,13 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
         "RightNosePokeTimes": 27,
         "RightRewardTimes": 0,
     }
+    expected_columns_per_table = {
+        "LeftNosePokeTimes": ("timestamp",),
+        "LeftRewardTimes": ("timestamp",),
+        "PortEntries": ("timestamp", "duration"),
+        "RightNosePokeTimes": ("timestamp",),
+        "RightRewardTimes": ("timestamp",),
+    }
     expected_temporal_alignment_keys = ("A", "B", "C", "D", "G")
 
     event_names = {
@@ -191,6 +198,14 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
         "LickStartEthanol": 906,
         "LickStartWater": 12,
     }
+    expected_columns_per_table = {
+        "CsPresentation": ("timestamp", "cs_type"),
+        "EthanolLaserTriggerOff": ("timestamp",),
+        "LickEndEthanol": ("timestamp",),
+        "LickEndWater": ("timestamp",),
+        "LickStartEthanol": ("timestamp",),
+        "LickStartWater": ("timestamp",),
+    }
     expected_temporal_alignment_keys = ("P", "N", "Q", "R", "S", "H")
     event_names = {
         "P": "lick_start_ethanol",
@@ -327,22 +342,47 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
         "PumpBOn": 208,
         "Shift": 12,
     }
-    expected_temporal_alignment_keys = ("001", "011", "051", "021", "052", "012", "050", "022")
+    expected_columns_per_table = {
+        "ConcentrationHigh": ("timestamp", "event_code"),
+        "ConcentrationLow": ("timestamp", "event_code"),
+        "Lick": ("timestamp", "event_code"),
+        "PumpAOff": ("timestamp", "event_code"),
+        "PumpAOn": ("timestamp", "event_code"),
+        "PumpBOff": ("timestamp", "event_code"),
+        "PumpBOn": ("timestamp", "event_code"),
+        "Shift": ("timestamp", "event_code"),
+    }
+    expected_temporal_alignment_keys = (
+        "event_1",
+        "event_11",
+        "event_21",
+        "event_12",
+        "event_22",
+        "event_50",
+        "event_51",
+        "event_52",
+    )
     event_names = {
-        "001": "lick",
-        "011": "pump_a_on",
-        "021": "pump_a_off",
-        "012": "pump_b_on",
-        "022": "pump_b_off",
-        "050": "concentration_low",
-        "051": "concentration_high",
-        "052": "shift",
+        "event_1": "lick",
+        "event_11": "pump_a_on",
+        "event_21": "pump_a_off",
+        "event_12": "pump_b_on",
+        "event_22": "pump_b_off",
+        "event_50": "concentration_low",
+        "event_51": "concentration_high",
+        "event_52": "shift",
     }
 
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "event_type_in_column_laubach_lab" / "ExampleFile2",
         session_header={"Start Date": "09/25/15", "Subject": "ML03"},
-        events_variable="A",
+        # The codes the legend names, in the legend's order.
+        event_extraction_configuration={
+            "event": {
+                "event_source": "A",
+                "separation": {"by_payload_fields": ["event_code"], "select": [1, 11, 21, 12, 22, 50, 51, 52]},
+            }
+        },
         # The program clocks at 2 ms, so the integer part of each value is in 500ths of a second.
         time_unit=0.002,
     )
@@ -351,15 +391,26 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
         metadata = self.interface.get_metadata()
         event_types = metadata["Events"]["medpc"]["event_types"]
 
-        # One event type per code found in the packed array, keyed by the code's digits as the file writes
-        # them, in the order the codes first occur.
+        # One event type per selected code, keyed by the entry name and the code, in the order of `select`.
         assert metadata["NWBFile"]["session_start_time"] == datetime(2015, 9, 25, 10, 38, 46)
         assert metadata["Subject"]["subject_id"] == "ML03"
         assert metadata["NWBFile"]["protocol"] == "Lick_CShift_FI30_Box123"
         assert metadata["NWBFile"]["experiment_description"] == "value switching"
 
-        assert list(event_types) == ["001", "011", "051", "021", "052", "012", "050", "022"]
-        assert event_types["011"] == {"event_name": "011"}
+        assert list(event_types) == [
+            "event_1",
+            "event_11",
+            "event_21",
+            "event_12",
+            "event_22",
+            "event_50",
+            "event_51",
+            "event_52",
+        ]
+        assert event_types["event_11"] == {
+            "event_name": "event_11",
+            "columns": {"event_code": {"column_name": "event_code"}},
+        }
 
     def test_add_to_nwbfile(self, setup_interface):
         metadata = self.edit_metadata(self.interface.get_metadata())
@@ -381,7 +432,8 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
 
         # The first line of the array is 10602.001, which is code 1 at tick 10602, i.e. 21.204 s.
         licks = nwbfile.get_events_table("Lick")
-        assert licks.colnames == ("timestamp",)
+        assert licks.colnames == ("timestamp", "event_code")
+        assert list(licks["event_code"][:3]) == [1, 1, 1]
         assert np.allclose(licks["timestamp"][:3], [21.204, 21.8, 57.526])
 
     def test_the_wrong_resolution_is_caught_by_the_session_length(self):
@@ -402,8 +454,10 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
             "read as it was written, this is a layout NeuroConv does not support yet: please open an issue "
             "at https://github.com/catalystneuro/neuroconv/issues with the program and a sample file."
         )
+        # The codes are listed in `select`, so the array is first read when the events are.
+        interface = MedPCPackedEventsInterface(**interface_kwargs)
         with pytest.raises(ValueError, match=re.escape(expected_message)):
-            MedPCPackedEventsInterface(**interface_kwargs)
+            interface.get_event_times("event_1")
 
     def test_round_trip(self, setup_interface, tmp_path):
         metadata = self.edit_metadata(self.interface.get_metadata())
@@ -434,15 +488,50 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
         "Code036": 72,
         "Code041": 106,
     }
-    expected_temporal_alignment_keys = ("036", "034", "004", "029", "041", "001", "030", "002", "012", "032")
+    expected_columns_per_table = {
+        "Code001": ("timestamp", "event_code"),
+        "Code002": ("timestamp", "event_code"),
+        "Code004": ("timestamp", "event_code"),
+        "Code012": ("timestamp", "event_code"),
+        "Code029": ("timestamp", "event_code"),
+        "Code030": ("timestamp", "event_code"),
+        "Code032": ("timestamp", "event_code"),
+        "Code034": ("timestamp", "event_code"),
+        "Code036": ("timestamp", "event_code"),
+        "Code041": ("timestamp", "event_code"),
+    }
+    expected_temporal_alignment_keys = (
+        "event_36",
+        "event_34",
+        "event_4",
+        "event_29",
+        "event_41",
+        "event_1",
+        "event_30",
+        "event_2",
+        "event_12",
+        "event_32",
+    )
     event_names = {
-        code: f"code_{code}" for code in ("036", "034", "004", "029", "041", "001", "030", "032", "002", "012")
+        "event_36": "code_036",
+        "event_34": "code_034",
+        "event_4": "code_004",
+        "event_29": "code_029",
+        "event_41": "code_041",
+        "event_1": "code_001",
+        "event_30": "code_030",
+        "event_2": "code_002",
+        "event_12": "code_012",
+        "event_32": "code_032",
     }
 
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "event_type_in_column_laubach_lab" / "ExampleFile1",
         session_header={"Start Date": "09/17/15", "Subject": "EX01"},
-        events_variable="A",
+        # No legend names the codes, so every code found is written.
+        event_extraction_configuration={
+            "event": {"event_source": "A", "separation": {"by_payload_fields": ["event_code"], "select": "all"}}
+        },
         time_unit=0.002,
     )
 
@@ -450,15 +539,26 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
         metadata = self.interface.get_metadata()
         event_types = metadata["Events"]["medpc"]["event_types"]
 
-        # A code the legend does not name is still read; it takes its digits as both its identifier and its
-        # name, so the file is read completely and the user renames what they recognize.
+        # A code the legend does not name is still read, so the file is read completely and the user renames
+        # what they recognize.
         assert metadata["NWBFile"]["session_start_time"] == datetime(2015, 9, 17, 14, 23, 8)
         assert metadata["Subject"]["subject_id"] == "EX01"
         assert metadata["NWBFile"]["protocol"] == "Switch30-l(8-2)"
         assert metadata["NWBFile"]["experiment_description"] == "MedParse Ex"
 
-        assert set(event_types) == {"036", "034", "004", "029", "041", "001", "030", "032", "002", "012"}
-        assert event_types["029"] == {"event_name": "029"}
+        assert set(event_types) == {
+            "event_36",
+            "event_34",
+            "event_4",
+            "event_29",
+            "event_41",
+            "event_1",
+            "event_30",
+            "event_32",
+            "event_2",
+            "event_12",
+        }
+        assert event_types["event_29"]["event_name"] == "event_29"
 
     def test_add_to_nwbfile(self, setup_interface):
         metadata = self.edit_metadata(self.interface.get_metadata())
@@ -533,6 +633,73 @@ def test_both_configurations_raise():
         )
 
 
+def test_deprecated_events_variable_keeps_the_code_identifiers():
+    with pytest.warns(FutureWarning, match="'events_variable' is deprecated and will be removed in v0.13.0"):
+        interface = MedPCPackedEventsInterface(
+            file_path=MEDPC_DATA_PATH / "event_type_in_column_laubach_lab" / "ExampleFile2",
+            session_header={"Start Date": "09/25/15", "Subject": "ML03"},
+            events_variable="A",
+            time_unit=0.002,
+        )
+    nwbfile = mock_NWBFile()
+    interface.add_to_nwbfile(nwbfile=nwbfile)
+
+    # One event type per code found, named by the code's digits as the file prints them.
+    expected_event_type_source_ids = ["001", "011", "051", "021", "052", "012", "050", "022"]
+    event_type_source_ids = interface.get_event_type_source_ids()
+    assert event_type_source_ids == expected_event_type_source_ids
+
+    expected_columns = ("timestamp",)
+    columns = nwbfile.events["001"].colnames
+    assert columns == expected_columns
+
+
+def test_packed_separation_by_another_field_raises():
+    with pytest.raises(ValueError, match="a packed MedPC event carries one field, 'event_code'"):
+        MedPCPackedEventsInterface(
+            file_path=MEDPC_DATA_PATH / "event_type_in_column_laubach_lab" / "ExampleFile2",
+            session_header={"Start Date": "09/25/15", "Subject": "ML03"},
+            event_extraction_configuration={
+                "event": {"event_source": "A", "separation": {"by_payload_fields": ["code"], "select": "all"}}
+            },
+            time_unit=0.002,
+        )
+
+
+class TestPackedEventsInOneTable(EventsInterfaceTestMixin):
+    """Every event of a packed array written as one table, with each event's code in an `event_code` column."""
+
+    data_interface_cls = MedPCPackedEventsInterface
+    expected_event_sources = ("A", "B", "T")
+    expected_rows_per_table = {"Event": 1800}
+    expected_columns_per_table = {"Event": ("timestamp", "event_code")}
+    expected_temporal_alignment_keys = ("event",)
+
+    interface_kwargs = dict(
+        file_path=MEDPC_DATA_PATH / "event_type_in_column_laubach_lab" / "ExampleFile2",
+        session_header={"Start Date": "09/25/15", "Subject": "ML03"},
+        event_extraction_configuration={"event": {"event_source": "A"}},
+        time_unit=0.002,
+    )
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        events = nwbfile.events["Event"]
+
+        # The first values of array A are 10602.001, 10602.011, 10602.051, 10852.021 and 10900.001: a tick of
+        # 2 ms before the point and the code after it.
+        expected_first_timestamps = [21.204, 21.204, 21.204, 21.704, 21.8]
+        first_timestamps = events["timestamp"][:5]
+        assert np.allclose(first_timestamps, expected_first_timestamps)
+
+        expected_first_event_codes = [1, 11, 51, 21, 1]
+        first_event_codes = list(events["event_code"][:5])
+        assert first_event_codes == expected_first_event_codes
+
+        nwbfile.read_io.close()
+
+
 class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
     """A packed-code file whose codes are not all the same width: `.1`, `.11` and `.987` sit in one array and
     print as three decimals apiece. The deposited MSN program states the unit, so the times can be checked
@@ -555,41 +722,58 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
         "SessionEnd": 1,
         "SessionStart": 1,
     }
+    expected_columns_per_table = {
+        "ATrialOffset": ("timestamp", "event_code"),
+        "AxTrialOffset": ("timestamp", "event_code"),
+        "AxTrialOnset": ("timestamp", "event_code"),
+        "DrlOnset": ("timestamp", "event_code"),
+        "DrlReinforcer": ("timestamp", "event_code"),
+        "FoodCupEntry": ("timestamp", "event_code"),
+        "FoodCupExit": ("timestamp", "event_code"),
+        "FoodDelivery": ("timestamp", "event_code"),
+        "LeverPress": ("timestamp", "event_code"),
+        "PciToDrlTransition": ("timestamp", "event_code"),
+        "PreCsPeriod": ("timestamp", "event_code"),
+        "SessionEnd": ("timestamp", "event_code"),
+        "SessionStart": ("timestamp", "event_code"),
+    }
     expected_temporal_alignment_keys = (
-        "999",
-        "987",
-        "100",
-        "110",
-        "400",
-        "240",
-        "300",
-        "200",
-        "998",
-        "531",
-        "307",
-        "218",
-        "155",
+        "event_999",
+        "event_987",
+        "event_100",
+        "event_110",
+        "event_400",
+        "event_240",
+        "event_300",
+        "event_200",
+        "event_998",
+        "event_531",
+        "event_307",
+        "event_218",
+        "event_155",
     )
     event_names = {
-        "999": "session_start",
-        "987": "pre_cs_period",
-        "100": "food_cup_entry",
-        "110": "food_cup_exit",
-        "400": "ax_trial_offset",
-        "240": "ax_trial_onset",
-        "300": "a_trial_offset",
-        "200": "food_delivery",
-        "998": "pci_to_drl_transition",
-        "531": "drl_onset",
-        "307": "lever_press",
-        "218": "drl_reinforcer",
-        "155": "session_end",
+        "event_999": "session_start",
+        "event_987": "pre_cs_period",
+        "event_100": "food_cup_entry",
+        "event_110": "food_cup_exit",
+        "event_400": "ax_trial_offset",
+        "event_240": "ax_trial_onset",
+        "event_300": "a_trial_offset",
+        "event_200": "food_delivery",
+        "event_998": "pci_to_drl_transition",
+        "event_531": "drl_onset",
+        "event_307": "lever_press",
+        "event_218": "drl_reinforcer",
+        "event_155": "session_end",
     }
 
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "variable_width_event_codes" / "R6_inh_s13.txt",
         session_header={"Start Date": "05/08/21", "Experiment": "D BOX 6 SUBJ 6"},
-        events_variable="J",
+        event_extraction_configuration={
+            "event": {"event_source": "J", "separation": {"by_payload_fields": ["event_code"], "select": "all"}}
+        },
         # The program says so twice: `\H = TIME IN HUNDREDTHS OF A SECOND`, and `.02": ADD H; ADD H`, which
         # advances H by two every twentieth of a second.
         time_unit="centiseconds",
@@ -606,22 +790,21 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
         assert metadata["Subject"].get("subject_id") is None
         assert metadata["NWBFile"]["experiment_description"] == "D BOX 6 SUBJ 6"
 
-        # Thirteen codes of one, two and three digits, each zero-padded to the three decimals DISKFORMAT
-        # prints, in the order they first occur.
+        # Thirteen codes of one, two and three digits, in the order they first occur.
         assert list(event_types) == [
-            "999",
-            "987",
-            "100",
-            "110",
-            "400",
-            "240",
-            "300",
-            "200",
-            "998",
-            "531",
-            "307",
-            "218",
-            "155",
+            "event_999",
+            "event_987",
+            "event_100",
+            "event_110",
+            "event_400",
+            "event_240",
+            "event_300",
+            "event_200",
+            "event_998",
+            "event_531",
+            "event_307",
+            "event_218",
+            "event_155",
         ]
 
     def test_add_to_nwbfile(self, setup_interface):
@@ -685,15 +868,18 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("C", "W", "Y")
     expected_rows_per_table = {"LeverPress": 141}
-    expected_temporal_alignment_keys = ("1",)
-    event_names = {"1": "lever_press"}
+    expected_columns_per_table = {"LeverPress": ("timestamp", "event_code")}
+    expected_temporal_alignment_keys = ("event_1",)
+    event_names = {"event_1": "lever_press"}
 
     interface_kwargs = dict(
         file_path=MEDPC_DATA_PATH / "relative_mode" / "!2025-09-06_09h25m.Subject H4",
         # The hour is space-padded in the header, "Start Time:  9:25:32", which is how MED-PC writes a
         # single digit; the session is still selected by the value rather than by the whole line.
         session_header={"Start Date": "09/06/25", "Subject": "H4"},
-        events_variable="C",
+        event_extraction_configuration={
+            "event": {"event_source": "C", "separation": {"by_payload_fields": ["event_code"], "select": "all"}}
+        },
         # No program was deposited, so the unit cannot be read from the source that wrote it. Seconds is ruled
         # out across the deposit, since the intervals would then span several times the session, and both
         # deciseconds and centiseconds fit. Nothing below turns on which of the two is right.
@@ -707,9 +893,8 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 9, 6, 9, 25, 32)
         assert metadata["Subject"]["subject_id"] == "H4"
         assert metadata["NWBFile"]["protocol"] == "SubFLI"
-        # One code, `.1`, so the array holds a single event type; the identifier is one digit wide because
-        # DISKFORMAT prints one decimal.
-        assert list(metadata["Events"]["medpc"]["event_types"]) == ["1"]
+        # One code, `.1`, so the array holds a single event type.
+        assert list(metadata["Events"]["medpc"]["event_types"]) == ["event_1"]
 
     def test_add_to_nwbfile(self, setup_interface):
         metadata = self.edit_metadata(self.interface.get_metadata())
@@ -852,7 +1037,11 @@ class TestEncodingEdgeCases:
             "a sample file."
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
-            MedPCPackedEventsInterface(file_path=path, session_header=self.SESSION_HEADER, events_variable="A")
+            MedPCPackedEventsInterface(
+                file_path=path,
+                session_header=self.SESSION_HEADER,
+                event_extraction_configuration={"event": {"event_source": "A"}},
+            ).get_event_times("event")
 
     def test_events_grouped_by_type_are_not_read_as_backwards(self, tmp_path):
         # A program may write every event of one type before the next, so the pooled array is not sorted even
@@ -861,10 +1050,16 @@ class TestEncodingEdgeCases:
         path = tmp_path / "grouped.txt"
         self.write_medpc_file(path, {"B": [1.1, 2.1, 3.1, 1.2, 2.2]})
 
-        interface = MedPCPackedEventsInterface(file_path=path, session_header=self.SESSION_HEADER, events_variable="B")
+        interface = MedPCPackedEventsInterface(
+            file_path=path,
+            session_header=self.SESSION_HEADER,
+            event_extraction_configuration={
+                "event": {"event_source": "B", "separation": {"by_payload_fields": ["event_code"], "select": "all"}}
+            },
+        )
 
-        assert np.allclose(interface.get_event_times("100"), [1.0, 2.0, 3.0])
-        assert np.allclose(interface.get_event_times("200"), [1.0, 2.0])
+        assert np.allclose(interface.get_event_times("event_100"), [1.0, 2.0, 3.0])
+        assert np.allclose(interface.get_event_times("event_200"), [1.0, 2.0])
 
     def test_interleaved_events_out_of_order_are_caught(self, tmp_path):
         # The counterpart of the grouped case. Here the types alternate, so the program was writing events as
@@ -886,7 +1081,11 @@ class TestEncodingEdgeCases:
             "https://github.com/catalystneuro/neuroconv/issues with the program and a sample file."
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
-            MedPCPackedEventsInterface(file_path=path, session_header=self.SESSION_HEADER, events_variable="B")
+            MedPCPackedEventsInterface(
+                file_path=path,
+                session_header=self.SESSION_HEADER,
+                event_extraction_configuration={"event": {"event_source": "B"}},
+            ).get_event_times("event")
 
     def test_a_resolution_of_zero_raises(self, tmp_path):
         path = tmp_path / "zero_rate.txt"

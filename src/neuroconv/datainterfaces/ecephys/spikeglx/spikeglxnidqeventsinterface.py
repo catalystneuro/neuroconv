@@ -77,8 +77,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             ``"XA1"``. An entry on the word picks one of its lines in ``detection={"lines": [n], ...}``,
             where a line is its bit position. An entry on an analog channel cuts it into a line with
             ``signal_conditioning={"binarize": c}``. ``on_change`` says which changes are events. If None
-            (default), every line of the word is read as a high pulse and the analog channels are skipped.
-            ``{}`` writes no events.
+            (default), every line of the word with events is read as a high pulse and the analog channels are
+            skipped. ``{}`` writes no events.
         detection_configuration : dict, optional
             The deprecated shape, keyed by the signal, which the parent passes on after warning. It is
             translated to an ``event_extraction_configuration`` with the same event type identifiers.
@@ -142,7 +142,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 warnings.warn(_NEO_ADDRESSING_DEPRECATION, FutureWarning, stacklevel=4)
             # `{}` wrote no events in the released shape as well, so it stays `{}`.
             event_extraction_configuration = self._translate_detection_configuration(normalized) if normalized else {}
-        if event_extraction_configuration is None:
+        default_configuration = event_extraction_configuration is None
+        if default_configuration:
             event_extraction_configuration = self._get_default_event_extraction_configuration()
 
         # `{}` is the one configuration that names no event type, and it means "keep the analog channels,
@@ -168,7 +169,23 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                     f"file did not record. Recorded lines: {descriptor['bits']}."
                 )
         self._event_extraction_configuration = configuration
+
+        events_data_dict = None
+        if default_configuration:
+            # With no configuration a line gets a table only when it has events, so the lines are read here.
+            self._events_data_dict = None
+            events_data_dict = {
+                event_type_source_id: events
+                for event_type_source_id, events in self._get_events_data_dict().items()
+                if len(events.timestamps)
+            }
+            self._event_extraction_configuration = {
+                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+            }
+
         super().__init__(folder_path=folder_path, verbose=verbose)
+        # The base class empties the cache, so the events of a default run are kept instead of read again.
+        self._events_data_dict = events_data_dict
 
     def get_event_type_source_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing; none for ``{}``."""
@@ -237,6 +254,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
 
     def _get_default_event_extraction_configuration(self) -> dict:
         """Every line of every digital word as its own high pulse; analog skipped.
+
+        The constructor then keeps only the lines with events, so a line that never toggles gets no table.
 
         Lossless for independent lines (the common case: each carries its own TTL), and every transition
         is preserved, so a code is still reconstructable from the per-bit tables afterwards. It is the

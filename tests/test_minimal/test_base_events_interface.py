@@ -18,6 +18,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
     expected_rows_per_table = {"Events": 4}
+    expected_columns_per_table = {"Events": ("timestamp",)}
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -344,10 +345,14 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         value_to_meaning = dict(zip(meanings_table["value"][:], meanings_table["meaning"][:]))
         assert value_to_meaning["GO"] == "A go outcome."
 
+        # The event_description of a type alone on its table becomes the table's description.
+        expected_description = "Trial choices."
+        description = events.description
+        assert description == expected_description
+
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is
-        # CamelCased, but a raw source id that already carries casing is kept verbatim rather than mangled
-        # (to_camel_case("PtAB") would give "Ptab").
+        # CamelCased, and a raw source id that already carries casing keeps it.
         interface = MockEventsInterface(event_payload="timestamps only")
 
         snake = interface.get_metadata()
@@ -1029,8 +1034,36 @@ class TestEventDetection:
         nwbfile = interface.create_nwbfile()
         expected_timestamps = [0.10, 0.40]
         table = nwbfile.get_events_table("Rises")
-        assert table.colnames == ("timestamp",)
+        assert table.colnames == ("timestamp", "line_index", "line_change")
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_indices = [0, 0]
+        np.testing.assert_array_equal(table["line_index"][:], expected_line_indices)
+
+        expected_line_changes = ["rising", "rising"]
+        assert list(table["line_change"][:]) == expected_line_changes
+
+    def test_either_onset_writes_the_direction_of_each_change(self):
+        """With ``"either"``, every change of line 0 is an event (*), and ``line_change`` says which way it went.
+
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events              *    *         *         *
+        """
+        configuration = {
+            "changes": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "either"}}}
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Changes")
+
+        expected_timestamps = [0.10, 0.15, 0.40, 0.45]
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_changes = ["rising", "falling", "rising", "falling"]
+        assert list(table["line_change"][:]) == expected_line_changes
 
 
 class TestEventSeparation:

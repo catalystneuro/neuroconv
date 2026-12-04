@@ -185,7 +185,7 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
         electrode_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
-        electrode_name_suffix = "Abf1GapfreeBogusEpisodeCount10vm"
+        electrode_name_suffix = "Abf1GapfreeBogusEpisodeCount10Vm"
 
         # No stimulus configured -> exactly the response entry, no `_stimulus`.
         expected_series_metadata = {
@@ -204,14 +204,14 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
-        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10vm"]
+        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10Vm"]
         assert response.rate == 1000.0  # single segment -> uniform rate in Hz, not timestamps
         assert response.timestamps is None
         assert len(nwbfile.stimulus) == 0
         # No telegraph model -> the interface named no amplifier, so the electrode is on the placeholder device.
         # NWB requires the electrode to link one, so the link the metadata no longer states is still written.
         assert list(nwbfile.devices) == ["PlaceholderIntracellularDevice"]
-        electrode = nwbfile.icephys_electrodes["IntracellularElectrodeAbf1GapfreeBogusEpisodeCount10vm"]
+        electrode = nwbfile.icephys_electrodes["IntracellularElectrodeAbf1GapfreeBogusEpisodeCount10Vm"]
         assert electrode.device is nwbfile.devices["PlaceholderIntracellularDevice"]
         intracellular_recordings = nwbfile.intracellular_recordings
         assert len(intracellular_recordings) == 1

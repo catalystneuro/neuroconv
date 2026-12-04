@@ -6,7 +6,7 @@ import numpy as np
 from pydantic import FilePath, validate_call
 
 from ..baseimagingextractorinterface import BaseImagingExtractorInterface
-from ....utils import DeepDict, get_json_schema_from_method_signature
+from ....utils import DeepDict, get_json_schema_from_method_signature, to_camel_case
 
 
 class ThorImagingInterface(BaseImagingExtractorInterface):
@@ -134,7 +134,7 @@ class ThorImagingInterface(BaseImagingExtractorInterface):
         width_um = float(lsm["@widthUM"])
         height_um = float(lsm["@heightUM"])
 
-        ChannelName = _to_camel_case(self.channel_name)
+        ChannelName = to_camel_case(self.channel_name) if self.channel_name else "Default"
 
         if use_new_metadata_format:
             # Keyed by the microscope rather than by this interface, since one ThorLabs system images
@@ -190,23 +190,3 @@ class ThorImagingInterface(BaseImagingExtractorInterface):
             metadata["Ophys"]["TwoPhotonSeries"] = [two_photon_series_metadata]
 
         return metadata
-
-
-def _to_camel_case(s: str) -> str:
-    """
-    Convert a string to CamelCase.
-
-    Parameters
-    ----------
-    s : str
-        Input string, potentially with underscores
-
-    Returns
-    -------
-    str
-        CamelCase string, or "Default" if input is empty
-    """
-    if not s:
-        return "Default"
-    parts = s.split("_")
-    return parts[0] + "".join(word.title() for word in parts[1:])

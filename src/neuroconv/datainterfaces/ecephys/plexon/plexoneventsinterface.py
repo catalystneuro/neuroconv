@@ -67,9 +67,11 @@ class PlexonEventsInterface(BaseEventsInterface):
         -------
         list of str
             Recorded channel names or their numerical fallbacks. Includes
-            channels without occurrences as well as deferred keyboard and recording-control channels.
+            channels without occurrences and leaves out the keyboard and recording-control channels,
+            which are not supported.
         """
-        return list(_read_plx_event_sources(file_path))
+        sources = _read_plx_event_sources(file_path)
+        return [source for source, channel in sources.items() if channel not in _DEFERRED_CHANNELS]
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:

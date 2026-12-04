@@ -94,8 +94,11 @@ event type after it.
          0:    10602.001    10602.011    10602.051    10852.021    10900.001
 
 Use :py:class:`~neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface.MedPCPackedEventsInterface`.
-``time_unit`` states what one stored value is worth, since the file does not record it, and every code in the
-variable becomes an event type named after its digits, so a code you do not name is still read.
+``time_unit`` states what one stored value is worth, since the file does not record it. An entry naming the variable
+writes every event into one table, with the code of each event in an ``event_code`` column: ``.011`` in the file is
+code 11. To write one table per code instead, add
+``"separation": {"by_payload_fields": ["event_code"], "select": [1, 11, 21]}`` to the entry, or ``"select": "all"``
+for every code found.
 
 .. code-block:: python
 
@@ -105,7 +108,7 @@ variable becomes an event type named after its digits, so a code you do not name
     >>> packed_interface = MedPCPackedEventsInterface(
     ...     file_path=file_path,
     ...     session_header={"Start Date": "09/25/15", "Subject": "ML03"},
-    ...     events_variable="A",  # the variable this program packs its events into
+    ...     event_extraction_configuration={"pump_and_lick_events": {"event_source": "A"}},
     ...     time_unit=0.002,  # a 2 ms system, so each stored tick is worth 0.002 s
     ...     # A wrong unit still decodes, so the times read are checked against the session length the
     ...     # header states and for running backwards
@@ -141,15 +144,13 @@ A MedPC file carries no descriptions at all, so they are yours to write, and the
     >>> event_types["left_nose_poke"]["event_description"] = "Left nose poke times."
     >>> event_types["port_entry"]["event_description"] = "Time spent in the reward port."
 
-A packed file is the same, except that an event type is keyed by its code.
+In a packed file, what each code means is stated on the ``event_code`` column.
 
 .. code-block:: python
 
     >>> metadata = packed_interface.get_metadata()
-    >>> event_types = metadata["Events"]["medpc"]["event_types"]
-    >>> event_types["001"]["event_name"] = "lick"
-    >>> event_types["011"]["event_name"] = "pump_a_on"
-    >>> event_types["021"]["event_name"] = "pump_a_off"
+    >>> columns = metadata["Events"]["medpc"]["event_types"]["pump_and_lick_events"]["columns"]
+    >>> columns["event_code"]["column_categories"] = {"labels": {1: "lick", 11: "pump_a_on", 21: "pump_a_off"}}
 
 A payload column also arrives named after its variable, and what its values mean is stated here too.
 
