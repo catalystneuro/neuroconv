@@ -25,6 +25,7 @@ class TestDefaultAnnotations(EventsInterfaceTestMixin):
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("EDFAnnotations",)
     expected_rows_per_table = {"EDFAnnotations": 4}
+    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation")}
 
 
 class TestSeparatedAnnotations(EventsInterfaceTestMixin):
@@ -39,7 +40,12 @@ class TestSeparatedAnnotations(EventsInterfaceTestMixin):
     }
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("markers_XLSpike", "markers_Clip Note", "markers_XLEvent")
-    expected_rows_per_table = {"MarkersXlspike": 2, "MarkersClip note": 1, "MarkersXlevent": 1}
+    expected_rows_per_table = {"MarkersXLSpike": 2, "MarkersClip Note": 1, "MarkersXLEvent": 1}
+    expected_columns_per_table = {
+        "MarkersClip Note": ("timestamp", "annotation"),
+        "MarkersXLEvent": ("timestamp", "annotation"),
+        "MarkersXLSpike": ("timestamp", "annotation"),
+    }
 
 
 def test_edf_subsecond_annotations_roundtrip(tmp_path):
@@ -163,7 +169,7 @@ def test_edf_annotation_selection_roundtrip_through_converter(tmp_path):
     )
     # The configuration key and each selected text, XLSpike and absent, give the table names. The file holds two
     # XLSpike annotations, with the onsets in seconds that pyedflib reads, and none with the text absent.
-    expected_table_names = {"MarkersXlspike", "MarkersAbsent"}
+    expected_table_names = {"MarkersXLSpike", "MarkersAbsent"}
     expected_xlspike_timestamps = [1.9511719, 583.5722656]
     expected_xlspike_annotations = ["XLSpike", "XLSpike"]
     expected_number_of_absent_events = 0
@@ -173,8 +179,8 @@ def test_edf_annotation_selection_roundtrip_through_converter(tmp_path):
     with NWBHDF5IO(path=output_path) as io:
         events = io.read().events
         table_names = set(events)
-        xlspike_timestamps = events["MarkersXlspike"]["timestamp"][:]
-        xlspike_annotations = list(events["MarkersXlspike"]["annotation"][:])
+        xlspike_timestamps = events["MarkersXLSpike"]["timestamp"][:]
+        xlspike_annotations = list(events["MarkersXLSpike"]["annotation"][:])
         absent_annotation_dtype_kind = events["MarkersAbsent"]["annotation"].data.dtype.kind
         assert table_names == expected_table_names
         np.testing.assert_allclose(xlspike_timestamps, expected_xlspike_timestamps)
