@@ -25,6 +25,13 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCArrayEventsInterface
     expected_event_sources = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "N", "T", "U", "X", "Y")
+    expected_rows_per_table = {
+        "LeftNosePokeTimes": 114,
+        "LeftRewardTimes": 49,
+        "PortEntries": 175,
+        "RightNosePokeTimes": 27,
+        "RightRewardTimes": 0,
+    }
     expected_temporal_alignment_keys = ("A", "B", "C", "D", "G")
 
     event_names = {
@@ -176,6 +183,14 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCArrayEventsInterface
     expected_event_sources = ("A", "C", "G", "H", "I", "K", "M", "N", "P", "Q", "R", "S", "V", "W")
+    expected_rows_per_table = {
+        "CsPresentation": 30,
+        "EthanolLaserTriggerOff": 0,
+        "LickEndEthanol": 906,
+        "LickEndWater": 12,
+        "LickStartEthanol": 906,
+        "LickStartWater": 12,
+    }
     expected_temporal_alignment_keys = ("P", "N", "Q", "R", "S", "H")
     event_names = {
         "P": "lick_start_ethanol",
@@ -302,6 +317,16 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "B", "T")
+    expected_rows_per_table = {
+        "ConcentrationHigh": 6,
+        "ConcentrationLow": 6,
+        "Lick": 1127,
+        "PumpAOff": 117,
+        "PumpAOn": 113,
+        "PumpBOff": 211,
+        "PumpBOn": 208,
+        "Shift": 12,
+    }
     expected_temporal_alignment_keys = ("001", "011", "051", "021", "052", "012", "050", "022")
     event_names = {
         "001": "lick",
@@ -397,6 +422,18 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "B")
+    expected_rows_per_table = {
+        "Code001": 1447,
+        "Code002": 56,
+        "Code004": 69,
+        "Code012": 2,
+        "Code029": 106,
+        "Code030": 71,
+        "Code032": 53,
+        "Code034": 54,
+        "Code036": 72,
+        "Code041": 106,
+    }
     expected_temporal_alignment_keys = ("036", "034", "004", "029", "041", "001", "030", "002", "012", "032")
     event_names = {
         code: f"code_{code}" for code in ("036", "034", "004", "029", "041", "001", "030", "032", "002", "012")
@@ -503,6 +540,21 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("A", "C", "J", "L", "M", "N", "O", "P", "V", "Y", "Z")
+    expected_rows_per_table = {
+        "ATrialOffset": 16,
+        "AxTrialOffset": 16,
+        "AxTrialOnset": 16,
+        "DrlOnset": 1,
+        "DrlReinforcer": 54,
+        "FoodCupEntry": 170,
+        "FoodCupExit": 170,
+        "FoodDelivery": 32,
+        "LeverPress": 121,
+        "PciToDrlTransition": 1,
+        "PreCsPeriod": 32,
+        "SessionEnd": 1,
+        "SessionStart": 1,
+    }
     expected_temporal_alignment_keys = (
         "999",
         "987",
@@ -632,6 +684,7 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
 
     data_interface_cls = MedPCPackedEventsInterface
     expected_event_sources = ("C", "W", "Y")
+    expected_rows_per_table = {"LeverPress": 141}
     expected_temporal_alignment_keys = ("1",)
     event_names = {"1": "lever_press"}
 
