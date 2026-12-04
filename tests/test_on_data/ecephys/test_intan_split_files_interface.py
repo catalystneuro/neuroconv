@@ -85,10 +85,8 @@ class TestIntanDigitalInterfaceSplit:
         # 6016 samples long). Hardcoded rather than assembled from per-chunk reads, which would only
         # compare the reader against itself.
         edges = (539, 2041, 3543, 5046, 6548, 8050, 9553, 11055, 12558, 14060, 15562, 17065, 18567, 20069, 21572, 23075)
-        # The joined read declares the lines the header does, the two enabled but idle ones included,
-        # since the inventory comes off the concatenated extractor rather than off the file the
-        # interface was pointed at.
-        expected_events_per_line = {"DIGITAL-IN-12": 0, "DIGITAL-IN-13": 0, "DIGITAL-IN-14": len(edges)}
+        # The two enabled but idle lines get no table in a default run, so only the camera's line is written.
+        expected_events_per_line = {"DIGITAL-IN-14": len(edges)}
 
         first_file = sorted(DIGITAL_SPLIT_FOLDER.glob("*.rhd"))[0]
         interface = IntanDigitalInterface(file_path=first_file, saved_files_are_split=True)
@@ -122,9 +120,13 @@ class TestIntanDigitalInterfaceSplit:
         interface = IntanDigitalInterface(
             file_path=first_file,
             saved_files_are_split=True,
-            detection_configuration={
-                line: [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "low_period"}]
-                for line in expected_events_per_line
+            event_extraction_configuration={
+                name: {
+                    "event_source": "digital_inputs",
+                    "detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
+                }
+                # This recording's software names its lines from 0, so the name and the position agree.
+                for name, line in (("DIGITAL-IN-12", 12), ("DIGITAL-IN-13", 13), ("DIGITAL-IN-14", 14))
             },
         )
         nwbfile = mock_NWBFile()

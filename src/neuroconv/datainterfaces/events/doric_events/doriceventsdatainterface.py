@@ -10,33 +10,31 @@ from pydantic import FilePath, validate_call
 from neuroconv.utils import DeepDict
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import (
-    _get_event_type_source_ids,
-    _resolve_detection_plan,
-    _validate_detection_configuration,
-)
-from ....tools.signal_processing import (
-    _condition_signal,
-    _detect_events,
-    _samples_to_seconds,
-)
+from ....tools.events import _translate_detection_configuration
+from ....tools.signal_processing import _detect_occurrences
 
 
-def _doric_event_source_name(line_name: str) -> str:
-    if re.fullmatch(r"(?:DigitalCh|DIO|DI--O-|DI/O-)\d+", line_name, flags=re.IGNORECASE):
-        return "DigitalIO"
-    return line_name
+def _doric_line_address(line_name: str) -> tuple[str, int]:
+    """Return the source that reads a Doric digital line and the line's position on it.
+
+    The numbered lines form one port, ``DigitalIO``. Doric numbers them from 1 and a position counts from 0,
+    so ``DigitalCh1`` is line 0. A line Doric names on its own (``Camera1``) is a source with one line.
+    """
+    match = re.fullmatch(r"(?:DigitalCh|DIO|DI--O-|DI/O-)(\d+)", line_name, flags=re.IGNORECASE)
+    if match:
+        return "DigitalIO", int(match.group(1)) - 1
+    return line_name, 0
 
 
 class DoricEventsInterface(BaseEventsInterface):
     """Convert discrete events (digital IO) from Doric Neuroscience Studio ``.doric`` files to NWB.
 
     A ``.doric`` file records digital IO lines (e.g. a camera-exposure TTL, a behavior trigger) as
-    sampled ``0``/``1`` traces. Each line is a *signal*, and the events derived
-    from it are set by ``detection_configuration``: one entry per signal holding a list of detection
-    specs, since a signal can yield more than one event type. Each event type is written as its own
-    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a
-    ``high_period`` (each rising edge is an event onset, its duration the span to the next falling edge).
+    sampled ``0``/``1`` traces. The numbered lines (``DigitalCh1``, ``DIO01``, ``DI--O-1``) form one source,
+    ``DigitalIO``, and a line Doric names on its own (``Camera1``) is a source with one line. The events
+    derived from a line are set by ``event_extraction_configuration``. Each event type is written as its own
+    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a high pulse
+    (each rising edge is an event onset, its duration the span to the next falling edge).
     A line that never toggles still yields its event type, written as a zero-row table, since the type
     existed in the recording and nothing fired. ``session_start_time`` is read from the file's
     ``Created`` attribute when present.
@@ -59,6 +57,7 @@ class DoricEventsInterface(BaseEventsInterface):
         self,
         file_path: FilePath,
         *,
+        event_extraction_configuration: dict[str, dict] | None = None,
         detection_configuration: dict | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
@@ -69,21 +68,21 @@ class DoricEventsInterface(BaseEventsInterface):
         ----------
         file_path : FilePath
             Path to the ``.doric`` HDF5 file.
+        event_extraction_configuration : dict, optional
+            Entries keyed by the event type identifier. Each entry names a source in ``event_source``, picks one of
+            its lines in ``detection={"lines": [line], ...}`` and says which changes are events with
+            ``on_change``, for example ``{"camera": {"event_source": "Camera1", "detection": {"lines": [0],
+            "on_change": {"onset": "rising"}}}}``. A numbered line is counted from 0 on ``DigitalIO``, so
+            ``DigitalCh1`` is line 0, and a line Doric names on its own is line 0 of its source.
+            ``get_available_event_sources`` lists the sources in a file.
+
+            If None (default), every line becomes an event type named after the line in the file
+            (``DigitalCh1``), read from each rising change to the next falling change, so each event is one
+            high pulse with its duration. This assumes an active-high line.
         detection_configuration : dict, optional
-            Which digital lines to read and how, keyed by the line's ``signal_source_id`` (its
-            ``DigitalIO`` dataset key, e.g. ``{"Camera1": [{"signal_conditioning": {"binarize":
-            "midpoint"}, "detection": "high_period"}]}``). Each value
-            is a **list** of detection specs, one per event type derived from that line, since a line can
-            yield more than one. A spec's ``detection`` is one of ``"rising"`` / ``"falling"`` (a point
-            event at each edge) or ``"high_period"`` / ``"low_period"`` (a durative event, onset at one
-            edge and duration to the next opposite edge), and it is required. ``signal_conditioning`` is
-            required too and says how the signal becomes a line: a ``.doric`` line is already
-            ``0``/``1``, so it takes ``{"binarize": "midpoint"}``, whose cut falls strictly between the
-            two levels whatever they are. An optional
-            ``event_name`` replaces the derived identifier and pins it against later edits. If None
-            (default), every digital line in the file is read as a ``high_period``, lossless for an
-            active-high line; use ``"low_period"`` for an active-low one. When given, only the named
-            lines are read.
+            Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
+            The released shape, keyed by the line's name, is translated to an
+            ``event_extraction_configuration`` with the same event type identifiers.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"doric_events"`` is used.
@@ -91,49 +90,76 @@ class DoricEventsInterface(BaseEventsInterface):
             Whether to print status messages, default = False.
         """
         self.metadata_key = metadata_key or "doric_events"
-        # available_signals: signal_source_id (the line's dataset key, e.g. "Camera1" or "DI--O-1") -> its
-        # {kind, data_path, time_path} descriptor. Every discovered signal is a digital line, already a
-        # 0/1 signal, and kind "line" is what lets the validator reject a bit carve on one.
-        self._available_signals = self._get_available_signals(file_path)
-        if detection_configuration is None:
-            # The default, used only when the caller passes none: read every discovered line as a
-            # "high_period", the lossless durative reading (onset at the rising edge, duration to the
-            # falling edge, for an active-high line). The "midpoint" cut is what a line takes: it falls
-            # strictly between the two levels whatever they are, so it needs no knowledge of the file.
-            detection_configuration = {
-                signal_source_id: [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "high_period"}]
-                for signal_source_id in self._available_signals
+        # source -> {line position: (line name, its data and time paths)}.
+        self._source_lines = self._get_source_lines(file_path)
+        line_addresses = {
+            line_name: (source, line)
+            for source, lines in self._source_lines.items()
+            for line, (line_name, _) in lines.items()
+        }
+
+        if detection_configuration is not None:
+            if event_extraction_configuration is not None:
+                raise ValueError(
+                    "Pass 'event_extraction_configuration' or the deprecated 'detection_configuration', not both."
+                )
+            warnings.warn(
+                "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+                "Use 'event_extraction_configuration' instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
+        if event_extraction_configuration is None:
+            event_extraction_configuration = {
+                line_name: {
+                    "event_source": source,
+                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                }
+                for line_name, (source, line) in line_addresses.items()
             }
-        # One construction-time check, on the default as well as on a caller-supplied configuration: the
-        # default is machine-built but its inputs are not, so it too can resolve two event types to the
-        # same identifier. Validation covers structure and identifier resolution (rules 4 and 5) alike.
-        _validate_detection_configuration(detection_configuration, self._available_signals)
-        self._detection_configuration = detection_configuration
+
+        available_sources = {source: {"supported_operations": ["detection"]} for source in self._source_lines}
+        configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
+        for entry_name, entry in configuration.items():
+            source = entry["event_source"]
+            line = entry["detection"]["lines"][0]
+            if line not in self._source_lines[source]:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} reads line {line} of {source!r}, which the file did "
+                    f"not record. Recorded lines: {sorted(self._source_lines[source])}."
+                )
+        self._event_extraction_configuration = configuration
         super().__init__(
             file_path=file_path,
-            detection_configuration=detection_configuration,
+            event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
 
     def get_event_type_source_ids(self) -> list[str]:
-        """The event types the configuration resolves to, read from nothing."""
-        return _get_event_type_source_ids(self._detection_configuration)
+        """The event types the configuration names, read from nothing."""
+        return list(self._event_extraction_configuration)
 
     @classmethod
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
         """Group numbered lines into a port and retain the console's individually named signals."""
-        signals = cls._get_signal_paths(file_path)
-        groups = {group for group, line in signals}
-        sources = {}
-        for group, line in signals:
-            name = _doric_event_source_name(line)
-            source = f"{group}/{name}" if len(groups) > 1 else name
-            sources[source] = None
-        return list(sources)
+        return list(cls._get_source_lines(file_path))
 
     @classmethod
-    def _get_available_signals(cls, file_path) -> dict[str, dict]:
-        return {line: paths for (group, line), paths in cls._get_signal_paths(file_path).items()}
+    def _get_source_lines(cls, file_path) -> dict[str, dict[int, tuple[str, dict]]]:
+        """Return ``source -> {line position: (line name, paths)}`` for every digital line in the file.
+
+        A file with several recording groups prefixes each source with its group.
+        """
+        signals = cls._get_signal_paths(file_path)
+        groups = {group for group, line_name in signals}
+        source_lines = {}
+        for (group, line_name), paths in signals.items():
+            source, line = _doric_line_address(line_name)
+            if len(groups) > 1:
+                source = f"{group}/{source}"
+            source_lines.setdefault(source, {})[line] = (line_name, paths)
+        return source_lines
 
     @staticmethod
     def _get_signal_paths(file_path) -> dict[tuple[str, str], dict]:
@@ -265,51 +291,35 @@ class DoricEventsInterface(BaseEventsInterface):
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
-        """Build the internal event representation by edge-detecting each selected line, cached.
+        """Read the line of each entry, detect its events and emit one :class:`_EventsData`, cached.
 
-        Each entry of the resolved plan becomes one :class:`_EventsData` keyed by its
-        ``event_type_source_id``: its signal's trace is read per the spec's ``detection`` into onset
-        frames and, for a durative reading, offset frames. Both are then indexed into that signal's
-        ``Time`` dataset, so a duration is the elapsed clock time between the two edges rather than a
-        frame count times an assumed sampling period. An event type with no event (a constant line, or
-        one that never opens) keeps its entry with empty timestamps, which the writer renders as a
-        zero-row table.
-
-        A ``.doric`` line is already a ``0``/``1`` signal, so its cut is the derived midpoint, which
-        lands between the two levels and hands detection back the same line.
+        Onset and offset samples are indexed into the line's ``Time`` dataset, so a duration is the elapsed
+        clock time between the two changes. An event type with no event (a constant line, or one that never
+        opens) keeps its entry with empty timestamps, which the writer renders as a zero-row table.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
 
         import h5py
 
-        # Built here rather than held on the interface: the configuration is the source of truth, and the
-        # plan is pure and cheap to rebuild. Grouped by signal, so a signal is read once however many
-        # event types it yields.
-        detection_plan = _resolve_detection_plan(self._detection_configuration)
-
         events_data_dict = {}
         with h5py.File(self.source_data["file_path"], "r") as f:
-            for signal_source_id, detection_specs in detection_plan.items():
-                paths = self._available_signals[signal_source_id]
-                data = np.asarray(f[paths["data_path"]][:], dtype="float64")
-                time = np.asarray(f[paths["time_path"]][:], dtype="float64")
-                for event_type_source_id, spec in detection_specs:
-                    # A .doric digital line is already 0/1, so its cut is the derived midpoint, which
-                    # lands between the two levels and hands detection back the same line.
-                    conditioned = _condition_signal(data, spec["signal_conditioning"])
-                    onset_samples, offset_samples = _detect_events(conditioned, spec["detection"])
-                    onsets, durations = _samples_to_seconds(
-                        onset_samples=onset_samples,
-                        offset_samples=offset_samples,
-                        timestamps=time,
-                        event_time_convention=spec.get("event_time_convention", "sample_after_transition"),
-                    )
-                    events_data_dict[event_type_source_id] = _EventsData(
-                        event_type_source_id=event_type_source_id,
-                        timestamps=onsets,
-                        durations=durations,
-                    )
+            for event_type_source_id, entry in self._event_extraction_configuration.items():
+                line = entry["detection"]["lines"][0]
+                _, paths = self._source_lines[entry["event_source"]][line]
+                # Doric stores each line as its own 0/1 dataset. Placing it back at its position on the
+                # source lets the entry address the line as it would in a word.
+                word = np.asarray(f[paths["data_path"]][:]).astype("uint64") << line
+                onsets, durations = _detect_occurrences(
+                    entry=entry,
+                    trace=word,
+                    timestamps=np.asarray(f[paths["time_path"]][:], dtype="float64"),
+                )
+                events_data_dict[event_type_source_id] = _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=onsets,
+                    durations=durations,
+                )
 
         self._events_data_dict = events_data_dict
         return self._events_data_dict

@@ -21,6 +21,7 @@ lines, which needs both of them to fire on the same frame and so is asserted aga
 """
 
 import json
+import re
 from datetime import datetime
 
 import numpy as np
@@ -102,6 +103,7 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
+    expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -148,6 +150,7 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
+    expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -194,6 +197,7 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
+    expected_rows_per_table = {"Digital1": 2, "Digital2": 2}
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -252,11 +256,11 @@ class TestPyPhotometryEventsReadings:
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
 
     def test_rising_detection_is_onset_only(self):
-        """detection='rising' reads point events: onset timestamps and no duration column."""
+        """An onset with no end reads point events: onset timestamps and no duration column."""
         interface = PyPhotometryEventsInterface(
             file_path=self.file_path,
-            detection_configuration={
-                "digital_1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
+            event_extraction_configuration={
+                "digital_1": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
             },
         )
         nwbfile = mock_NWBFile()
@@ -270,8 +274,11 @@ class TestPyPhotometryEventsReadings:
         """Naming a line derives only that line; the idle one is not written at all."""
         interface = PyPhotometryEventsInterface(
             file_path=self.file_path,
-            detection_configuration={
-                "digital_1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "high_period"}]
+            event_extraction_configuration={
+                "digital_1": {
+                    "event_source": "digital",
+                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                }
             },
         )
         nwbfile = mock_NWBFile()
@@ -281,13 +288,36 @@ class TestPyPhotometryEventsReadings:
 
     def test_naming_a_line_the_file_does_not_have_is_refused(self):
         """How many lines a file carries depends on its mode, so this is a mistake worth naming."""
-        with pytest.raises(ValueError, match=r"names 'digital_3'.*\['digital_1', 'digital_2'\]"):
-            PyPhotometryEventsInterface(
-                file_path=self.file_path,
-                detection_configuration={
-                    "digital_3": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
-                },
+        configuration = {
+            "digital_3": {"event_source": "digital", "detection": {"lines": [2], "on_change": {"onset": "rising"}}}
+        }
+        expected_error = (
+            "Event extraction entry 'digital_3' reads line 2 of 'digital', which the file did not record. "
+            "Recorded lines: [0, 1]."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            PyPhotometryEventsInterface(file_path=self.file_path, event_extraction_configuration=configuration)
+
+    def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
+        """The released shape still works: it warns, and its event type keeps the identifier it had."""
+        detection_configuration = {
+            "digital_1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
+        }
+        expected_warning = (
+            "'detection_configuration' is deprecated and will be removed in v0.13.0. "
+            "Use 'event_extraction_configuration' instead."
+        )
+        with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
+            interface = PyPhotometryEventsInterface(
+                file_path=self.file_path, detection_configuration=detection_configuration
             )
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+
+        pulses = nwbfile.get_events_table("Digital1")
+        assert set(nwbfile.events.keys()) == {"Digital1"}
+        assert pulses.colnames == ("timestamp",)
+        assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", [488, 493, 497, 501, 506]))
 
     def test_each_line_starts_when_its_analog_input_does(self, tmp_path):
         """The second line of a strobed recording starts one tick of the sampling timer after the first.
