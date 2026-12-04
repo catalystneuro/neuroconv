@@ -20,6 +20,24 @@ class TestAxonEventsInterface(EventsInterfaceTestMixin):
     expected_event_sources = ("tags",)
     # time_and_comment.abf holds one time tag and one comment tag.
     expected_rows_per_table = {"TimeAndCommentAxonEventsTagsTime": 1, "TimeAndCommentAxonEventsTagsComment": 1}
+    expected_columns_per_table = {
+        "TimeAndCommentAxonEventsTagsComment": (
+            "timestamp",
+            "tag_type",
+            "comment",
+            "voice_tag_or_annotation_index",
+            "annotation",
+            "sweep_index",
+        ),
+        "TimeAndCommentAxonEventsTagsTime": (
+            "timestamp",
+            "tag_type",
+            "comment",
+            "voice_tag_or_annotation_index",
+            "annotation",
+            "sweep_index",
+        ),
+    }
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
