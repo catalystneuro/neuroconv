@@ -189,7 +189,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
 
         # Identity-in-header: each digital column name is its own event type. The column name is kept as
         # the event_type_source_id, but the human-facing event_name drops the "/" (an NWB object name
-        # cannot contain a slash), so "DI/O-1" seeds a table named "DIO1". Only lines that carry at
+        # cannot contain a slash), so "DI/O-1" seeds a table named "DIO-1". Only lines that carry at
         # least one event appear. Derived from the configuration rather than from the events or the plan,
         # so metadata costs no data read and does not depend on a plan existing: whether a line happened
         # to fire does not change which event types the configuration asked for.

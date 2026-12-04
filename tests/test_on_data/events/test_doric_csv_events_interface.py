@@ -24,7 +24,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
 
     data_interface_cls = DoricCSVEventsInterface
     expected_event_sources = ("DigitalIO",)
-    expected_rows_per_table = {"DIO1": 3}
+    expected_rows_per_table = {"DIO-1": 3}
     expected_temporal_alignment_keys = ("DI/O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -54,7 +54,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        events_table = nwbfile.get_events_table("DIO1")  # "DIO-1" CamelCased
+        events_table = nwbfile.get_events_table("DIO-1")  # "DI/O-1" with the slash dropped
         assert events_table.colnames == ("timestamp", "duration")
 
         expected_timestamps = [15.9069085, 30.8718085, 45.8699085]  # three pulses (rising edges)
@@ -74,7 +74,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        events_table = nwbfile.get_events_table("DIO1")
+        events_table = nwbfile.get_events_table("DIO-1")
         assert events_table.colnames == ("timestamp",)
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])
 
@@ -90,7 +90,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        events_table = nwbfile.get_events_table("DIO1")
-        assert set(nwbfile.events.keys()) == {"DIO1"}
+        events_table = nwbfile.get_events_table("DIO-1")
+        assert set(nwbfile.events.keys()) == {"DIO-1"}
         assert events_table.colnames == ("timestamp",)
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])

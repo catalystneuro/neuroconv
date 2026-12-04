@@ -23,10 +23,9 @@ def test_to_camel_case_keeps_the_casing_after_the_first_letter():
     assert to_camel_case("miniscopeV4") == "MiniscopeV4"  # a device name
 
 
-def test_to_camel_case_splits_on_spaces_slashes_and_colons():
-    assert to_camel_case("lever press") == "LeverPress"
-    assert to_camel_case("Foraging/Caching") == "ForagingCaching"
-    assert to_camel_case("Trial:Start") == "TrialStart"
+def test_to_camel_case_splits_only_on_underscores():
+    assert to_camel_case("cell1-001") == "Cell1-001"
+    assert to_camel_case("Lever Press") == "Lever Press"
 
 
 def test_small_bytes():

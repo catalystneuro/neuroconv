@@ -40,7 +40,7 @@ def to_snake_case(name: str) -> str:
 
 
 def to_camel_case(name: str) -> str:
-    """Convert a string with underscores, hyphens, spaces, ``/`` or ``:`` to CamelCase.
+    """Convert a string with underscores to CamelCase.
 
     Uppercases the first letter of each part and keeps the rest of it as written, so acronyms and
     names that already carry casing are preserved.
@@ -48,7 +48,7 @@ def to_camel_case(name: str) -> str:
     Parameters
     ----------
     name : str
-        String with underscores, hyphens, spaces, ``/`` or ``:`` to convert.
+        String with underscores to convert.
 
     Returns
     -------
@@ -63,15 +63,10 @@ def to_camel_case(name: str) -> str:
     'HPCMiniscope1'
     >>> to_camel_case("simple_name")
     'SimpleName'
-    >>> to_camel_case("my-device-name")
-    'MyDeviceName'
     >>> to_camel_case("miniscopeV4")
     'MiniscopeV4'
-    >>> to_camel_case("lever press")
-    'LeverPress'
     """
-    parts = re.split(r"[_\-\s/:]+", name)
-    return "".join(part[:1].upper() + part[1:] for part in parts)
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_"))
 
 
 def human_readable_size(size_bytes: int, binary: bool = False) -> str:
