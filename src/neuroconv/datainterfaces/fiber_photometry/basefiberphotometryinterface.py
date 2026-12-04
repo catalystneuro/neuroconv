@@ -63,6 +63,7 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
         stream_names : str or list of str
             The input stream(s) — atomic source signals (e.g. TDT stores) — whose samples are
             column-stacked into this interface's single ``FiberPhotometryResponseSeries``.
+            Streams must share identical timestamps.
         metadata_key : str, optional
             Key under ``metadata["FiberPhotometry"]`` holding this interface's response-series
             metadata. When ``None`` (default), it is generated from ``stream_names`` (e.g. stream
@@ -354,11 +355,25 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
     # NWB conversion
     # ------------------------------------------------------------------
 
+    def _validate_stream_timestamps(self) -> None:
+        """Require all streams in the response series to share one time axis."""
+        if len(self.stream_names) > 1:
+            reference_stream, *other_streams = self.stream_names
+            reference_timestamps = self._get_stream_timestamps(stream_name=reference_stream)
+            for stream_name in other_streams:
+                stream_timestamps = self._get_stream_timestamps(stream_name=stream_name)
+                if not np.array_equal(reference_timestamps, stream_timestamps):
+                    raise ValueError(
+                        f"Timestamps for stream {stream_name!r} do not match stream {reference_stream!r}. "
+                        "Use separate interfaces sharing one FiberPhotometryTable for streams with different timestamps."
+                    )
+
     def _read_response_data(self) -> np.ndarray:
         """Read and column-stack this interface's stream(s) into one time-major data array.
 
         ``stream_indices`` (if set) selects which columns of the stacked array to keep.
         """
+        self._validate_stream_timestamps()
         arrays = []
         for stream_name in self.stream_names:
             data = np.asarray(self._get_stream_data(stream_name=stream_name))
@@ -512,6 +527,14 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
         fiber_photometry_metadata = metadata["FiberPhotometry"]
         self._validate_metadata(fiber_photometry_metadata)
         series_metadata = fiber_photometry_metadata[self.metadata_key]
+
+        def stub(array: np.ndarray) -> np.ndarray:
+            return array[: min(stub_samples, len(array))] if stub_test else array
+
+        data = stub(self._read_response_data())
+        timestamps = stub(self.temporal_alignment[self.metadata_key].get_times())
+        timing_kwargs = self._timing_kwargs_from_timestamps(timestamps, always_write_timestamps)
+
         self._add_commanded_voltage_series(
             nwbfile=nwbfile,
             metadata=metadata,
@@ -519,9 +542,6 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
             stub_samples=stub_samples,
             always_write_timestamps=always_write_timestamps,
         )
-
-        def stub(array: np.ndarray) -> np.ndarray:
-            return array[: min(stub_samples, len(array))] if stub_test else array
 
         # The shared provenance chain (devices, indicators, table) is written only when
         # the user supplies it; ``_validate_metadata`` guarantees the table and this series' table region are
@@ -545,10 +565,6 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
             )
 
         # Add this interface's single response series.
-        data = stub(self._read_response_data())
-        timestamps = stub(self.temporal_alignment[self.metadata_key].get_times())
-        timing_kwargs = self._timing_kwargs_from_timestamps(timestamps, always_write_timestamps)
-
         response_series = FiberPhotometryResponseSeries(
             name=series_metadata["name"],
             description=series_metadata.get("description", ""),

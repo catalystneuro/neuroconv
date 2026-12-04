@@ -109,6 +109,10 @@ class MultiFileCSVFiberPhotometryInterface(CSVFiberPhotometryInterface):
         )
         self._assert_files_aligned(timestamps_column)
 
+    def _validate_stream_timestamps(self) -> None:
+        """Accept secondary files that share the first file's time axis by row count."""
+        self._assert_files_aligned(self.source_data["timestamps_column"])
+
     def _assert_files_aligned(self, timestamps_column: str | int) -> None:
         """Assert that every secondary file shares the first file's timebase length.
 
