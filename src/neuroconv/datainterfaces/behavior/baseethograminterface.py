@@ -173,4 +173,5 @@ class BaseEthogramInterface(BaseDataInterface):
             source_pose=entry_arguments["source_pose"],
             source_video=entry_arguments["source_video"],
             source_events=source_events,
+            extend_bouts=entry_arguments["extend_bouts"],
         )

@@ -833,31 +833,36 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
 
         # Finalize: re-sort the table chronologically (stable, so equal timestamps keep insertion
         # order). Works while the columns are in-memory lists.
-        n = len(table.id)
-        order = list(np.argsort(np.asarray(table["timestamp"].data), kind="stable"))
-        if order != list(range(n)):
-            # A ragged column is two datasets, cumulative offsets and the values they slice, and a
-            # row is a span of the second rather than an element of it. Permuting the offsets would
-            # be meaningless and would leave them describing values that had not moved, so its rows
-            # are read out, reordered, and the pair rebuilt from them.
-            ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
-            sliced_by_index = {id(column.target) for column in ragged_columns}
-            for column in ragged_columns:
-                rows = [list(column[row_index]) for row_index in range(n)]
-                reordered = [rows[index] for index in order]
-                column.target.data[:] = [value for row in reordered for value in row]
-                offsets, running_total = [], 0
-                for row in reordered:
-                    running_total += len(row)
-                    offsets.append(running_total)
-                column.data[:] = offsets
-            for column in table.columns:
-                # A ragged column's values are not one per row, and are rebuilt above; its offsets
-                # happen to be one per row and must not be permuted as if they were values.
-                if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
-                    continue
-                if len(column.data) == n:
-                    column.data[:] = [column.data[index] for index in order]
+        _sort_table_rows(table, column_name="timestamp")
+
+
+def _sort_table_rows(table, *, column_name: str) -> None:
+    """Reorder the rows of an in-memory table by ``column_name``, stably, so equal values keep insertion order."""
+    n = len(table.id)
+    order = list(np.argsort(np.asarray(table[column_name].data), kind="stable"))
+    if order != list(range(n)):
+        # A ragged column is two datasets, cumulative offsets and the values they slice, and a
+        # row is a span of the second rather than an element of it. Permuting the offsets would
+        # be meaningless and would leave them describing values that had not moved, so its rows
+        # are read out, reordered, and the pair rebuilt from them.
+        ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
+        sliced_by_index = {id(column.target) for column in ragged_columns}
+        for column in ragged_columns:
+            rows = [list(column[row_index]) for row_index in range(n)]
+            reordered = [rows[index] for index in order]
+            column.target.data[:] = [value for row in reordered for value in row]
+            offsets, running_total = [], 0
+            for row in reordered:
+                running_total += len(row)
+                offsets.append(running_total)
+            column.data[:] = offsets
+        for column in table.columns:
+            # A ragged column's values are not one per row, and are rebuilt above; its offsets
+            # happen to be one per row and must not be permuted as if they were values.
+            if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
+                continue
+            if len(column.data) == n:
+                column.data[:] = [column.data[index] for index in order]
 
 
 def _append_events_to_table(
