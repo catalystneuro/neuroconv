@@ -1,11 +1,13 @@
 from pathlib import Path
 
-import numpy as np
 from pydantic import FilePath, validate_call
 
 from ._abf_tag_reader import read_abf_tags
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools.events import _separate_events
+
+# An empty comment or annotation is a tag with no text.
+_MISSING_VALUES = {"comment": "", "annotation": ""}
 
 
 class AxonEventsInterface(BaseEventsInterface):
@@ -75,16 +77,14 @@ class AxonEventsInterface(BaseEventsInterface):
             configuration = {"tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}}
         events_by_entry = {
             entry_name: _EventsData(
-                event_type_source_id=entry_name, timestamps=tags["time_in_seconds"], payload=payload
+                event_type_source_id=entry_name,
+                timestamps=tags["time_in_seconds"],
+                payload=payload,
+                missing_values=_MISSING_VALUES,
             )
             for entry_name in configuration
         }
         events = _separate_events(configuration, events_by_entry)
-        # The columns hold an empty text where the split sees no value.
-        for event_type in events.values():
-            for field in ("comment", "annotation"):
-                values = event_type.payload[field]
-                event_type.payload[field] = np.where(values == None, "", values).astype(object)  # noqa: E711
         self._events_data_dict = events
         return events
 
