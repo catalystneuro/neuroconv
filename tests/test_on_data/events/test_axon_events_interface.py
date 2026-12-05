@@ -10,6 +10,7 @@ except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
 TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
+_TAG_COLUMNS = ("timestamp", "tag_type", "comment", "voice_tag_or_annotation_index", "annotation", "sweep_index")
 
 
 class TestAxonEventsInterface(EventsInterfaceTestMixin):
@@ -37,6 +38,96 @@ class TestAxonEventsInterface(EventsInterfaceTestMixin):
             "sweep_index",
         ),
     }
+
+
+class TestABF1Tags(EventsInterfaceTestMixin):
+    """The ABF1 tag layout, with two comment tags between sweeps."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "abf1.abf"}
+    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"Abf1AxonEventsTagsComment": 2}
+    expected_columns_per_table = {"Abf1AxonEventsTagsComment": _TAG_COLUMNS}
+
+
+class TestABF2Tags(EventsInterfaceTestMixin):
+    """The ABF2 tag layout, with the same two comment tags as ``abf1.abf``."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
+    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"Abf2AxonEventsTagsComment": 2}
+    expected_columns_per_table = {"Abf2AxonEventsTagsComment": _TAG_COLUMNS}
+
+
+class TestExternalTags(EventsInterfaceTestMixin):
+    """Sixteen external tags, triggered by an external signal."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
+    expected_temporal_alignment_keys = ("tags_external",)
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"ExternalAxonEventsTagsExternal": 16}
+    expected_columns_per_table = {"ExternalAxonEventsTagsExternal": _TAG_COLUMNS}
+
+
+class TestVoiceCompressedTags(EventsInterfaceTestMixin):
+    """A time tag and a voice tag whose audio is compressed."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "voice_compressed.abf"}
+    expected_temporal_alignment_keys = ("tags_time", "tags_voice")
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"VoiceCompressedAxonEventsTagsTime": 1, "VoiceCompressedAxonEventsTagsVoice": 1}
+    expected_columns_per_table = {
+        "VoiceCompressedAxonEventsTagsTime": _TAG_COLUMNS,
+        "VoiceCompressedAxonEventsTagsVoice": _TAG_COLUMNS,
+    }
+
+
+class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
+    """One time, comment, voice and annotation tag."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf"}
+    expected_temporal_alignment_keys = ("tags_time", "tags_comment", "tags_voice", "tags_annotation")
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {
+        "AnnotationAndVoiceUncompressedAxonEventsTagsTime": 1,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsComment": 1,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsVoice": 1,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsAnnotation": 1,
+    }
+    expected_columns_per_table = {
+        "AnnotationAndVoiceUncompressedAxonEventsTagsTime": _TAG_COLUMNS,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsComment": _TAG_COLUMNS,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsVoice": _TAG_COLUMNS,
+        "AnnotationAndVoiceUncompressedAxonEventsTagsAnnotation": _TAG_COLUMNS,
+    }
+
+
+class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
+    """Episodic stimulation with a comment tag inside a sweep."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
+    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"EpisodicInsideSweepAxonEventsTagsComment": 1}
+    expected_columns_per_table = {"EpisodicInsideSweepAxonEventsTagsComment": _TAG_COLUMNS}
+
+
+class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
+    """A comment tag whose time counts samples of two interleaved channels."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "time_in_samples_two_channels.abf"}
+    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"TimeInSamplesTwoChannelsAxonEventsTagsComment": 1}
+    expected_columns_per_table = {"TimeInSamplesTwoChannelsAxonEventsTagsComment": _TAG_COLUMNS}
 
 
 def test_untagged_file_round_trip(tmp_path):
