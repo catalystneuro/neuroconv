@@ -29,7 +29,7 @@ class AxonEventsInterface(BaseEventsInterface):
     ):
         """Read tags from one file, optionally separating them by recorded payload fields.
 
-        The default writes one event table for each tag type present in the file.
+        The default writes every tag of the file to one event table, ``tags``, with its type in ``tag_type``.
 
         Parameters
         ----------
@@ -74,7 +74,7 @@ class AxonEventsInterface(BaseEventsInterface):
         }
         configuration = self._configuration
         if configuration is None:
-            configuration = {"tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}}
+            configuration = {"tags": {}} if len(tags) > 0 else {}
         events_by_entry = {
             entry_name: _EventsData(
                 event_type_source_id=entry_name,

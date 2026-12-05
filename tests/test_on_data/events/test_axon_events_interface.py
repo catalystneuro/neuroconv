@@ -12,31 +12,15 @@ TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
 _TAG_COLUMNS = ("timestamp", "tag_type", "comment", "voice_tag_or_annotation_index", "annotation", "sweep_index")
 
 
-class TestAxonEventsInterface(EventsInterfaceTestMixin):
+class TestTimeAndCommentTags(EventsInterfaceTestMixin):
+    """A time tag and a comment tag."""
+
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
-    expected_temporal_alignment_keys = ("tags_time", "tags_comment")
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # time_and_comment.abf holds one time tag and one comment tag.
-    expected_rows_per_table = {"TagsTime": 1, "TagsComment": 1}
-    expected_columns_per_table = {
-        "TagsComment": (
-            "timestamp",
-            "tag_type",
-            "comment",
-            "voice_tag_or_annotation_index",
-            "annotation",
-            "sweep_index",
-        ),
-        "TagsTime": (
-            "timestamp",
-            "tag_type",
-            "comment",
-            "voice_tag_or_annotation_index",
-            "annotation",
-            "sweep_index",
-        ),
-    }
+    expected_rows_per_table = {"Tags": 2}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestABF1Tags(EventsInterfaceTestMixin):
@@ -44,10 +28,10 @@ class TestABF1Tags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "abf1.abf"}
-    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsComment": 2}
-    expected_columns_per_table = {"TagsComment": _TAG_COLUMNS}
+    expected_rows_per_table = {"Tags": 2}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestABF2Tags(EventsInterfaceTestMixin):
@@ -55,10 +39,10 @@ class TestABF2Tags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
-    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsComment": 2}
-    expected_columns_per_table = {"TagsComment": _TAG_COLUMNS}
+    expected_rows_per_table = {"Tags": 2}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestExternalTags(EventsInterfaceTestMixin):
@@ -66,10 +50,10 @@ class TestExternalTags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
-    expected_temporal_alignment_keys = ("tags_external",)
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsExternal": 16}
-    expected_columns_per_table = {"TagsExternal": _TAG_COLUMNS}
+    expected_rows_per_table = {"Tags": 16}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestVoiceCompressedTags(EventsInterfaceTestMixin):
@@ -77,13 +61,10 @@ class TestVoiceCompressedTags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "voice_compressed.abf"}
-    expected_temporal_alignment_keys = ("tags_time", "tags_voice")
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsTime": 1, "TagsVoice": 1}
-    expected_columns_per_table = {
-        "TagsTime": _TAG_COLUMNS,
-        "TagsVoice": _TAG_COLUMNS,
-    }
+    expected_rows_per_table = {"Tags": 2}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
@@ -91,20 +72,10 @@ class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf"}
-    expected_temporal_alignment_keys = ("tags_time", "tags_comment", "tags_voice", "tags_annotation")
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {
-        "TagsTime": 1,
-        "TagsComment": 1,
-        "TagsVoice": 1,
-        "TagsAnnotation": 1,
-    }
-    expected_columns_per_table = {
-        "TagsTime": _TAG_COLUMNS,
-        "TagsComment": _TAG_COLUMNS,
-        "TagsVoice": _TAG_COLUMNS,
-        "TagsAnnotation": _TAG_COLUMNS,
-    }
+    expected_rows_per_table = {"Tags": 4}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
@@ -112,10 +83,10 @@ class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
-    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsComment": 1}
-    expected_columns_per_table = {"TagsComment": _TAG_COLUMNS}
+    expected_rows_per_table = {"Tags": 1}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
 class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
@@ -123,10 +94,31 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "time_in_samples_two_channels.abf"}
-    expected_temporal_alignment_keys = ("tags_comment",)
+    expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsComment": 1}
-    expected_columns_per_table = {"TagsComment": _TAG_COLUMNS}
+    expected_rows_per_table = {"Tags": 1}
+    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+
+
+class TestTagsSeparatedByType(EventsInterfaceTestMixin):
+    """Separating by ``tag_type`` with ``"all"`` gives one table per type in the file."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {
+        "file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf",
+        "event_extraction_configuration": {
+            "tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}
+        },
+    }
+    expected_temporal_alignment_keys = ("tags_time", "tags_comment", "tags_voice", "tags_annotation")
+    expected_event_sources = ("tags",)
+    expected_rows_per_table = {"TagsTime": 1, "TagsComment": 1, "TagsVoice": 1, "TagsAnnotation": 1}
+    expected_columns_per_table = {
+        "TagsTime": _TAG_COLUMNS,
+        "TagsComment": _TAG_COLUMNS,
+        "TagsVoice": _TAG_COLUMNS,
+        "TagsAnnotation": _TAG_COLUMNS,
+    }
 
 
 def test_untagged_file_round_trip(tmp_path):

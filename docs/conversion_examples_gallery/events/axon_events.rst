@@ -2,9 +2,8 @@ Axon tags
 ---------
 
 Use :py:class:`~neuroconv.datainterfaces.AxonEventsInterface` once per file to write the tags
-recorded during acquisition, including tags between sweeps. Each tag type present in the file
-gets its own events table. Each row carries the event ``timestamp`` in seconds and the
-``tag_type`` as text. An annotation tag can have both a short ``comment`` and a separate
+recorded during acquisition, including tags between sweeps. All tags go in one events table,
+``tags``. Each row carries the event ``timestamp`` in seconds and the ``tag_type`` as text. An annotation tag can have both a short ``comment`` and a separate
 ``annotation`` text.
 
 .. code-block:: python
@@ -13,7 +12,7 @@ gets its own events table. Each row carries the event ``timestamp`` in seconds a
     >>> file_path = f"{ECEPHY_DATA_PATH}/axon/intracellular_data/tags/time_and_comment.abf"
     >>> interface = AxonEventsInterface(file_path=file_path)
     >>> interface.get_event_type_source_ids()
-    ['tags_time', 'tags_comment']
+    ['tags']
     >>> interface.run_conversion(nwbfile_path=f"{path_to_save_nwbfile}")
 
 To select only comment tags, specify the type by name. An explicitly requested type with no
