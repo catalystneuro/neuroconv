@@ -33,8 +33,8 @@ class DoricEventsInterface(BaseEventsInterface):
     sampled ``0``/``1`` traces. The numbered lines (``DigitalCh1``, ``DIO01``, ``DI--O-1``) form one source,
     ``DigitalIO``, and a line Doric names on its own (``Camera1``) is a source with one line. The events
     derived from a line are set by ``event_extraction_configuration``. Each event type is written as its own
-    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a high pulse
-    (each rising edge is an event onset, its duration the span to the next falling edge).
+    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line gives one row per change, with
+    ``line_change`` saying whether the line rose or fell.
     A line that never toggles gets no table, so a default run reads every line when the interface is
     constructed. ``session_start_time`` is read from the file's ``Created`` attribute when present.
 
@@ -76,8 +76,7 @@ class DoricEventsInterface(BaseEventsInterface):
             ``get_available_event_sources`` lists the sources in a file.
 
             If None (default), every line with events becomes an event type named after the line in the file
-            (``DigitalCh1``), read from each rising change to the next falling change, so each event is one
-            high pulse with its duration. This assumes an active-high line.
+            (``DigitalCh1``), with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's name, is translated to an
@@ -116,7 +115,7 @@ class DoricEventsInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 line_name: {
                     "event_source": source,
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for line_name, (source, line) in line_addresses.items()
             }

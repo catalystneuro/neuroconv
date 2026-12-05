@@ -56,7 +56,7 @@ digital lines that ride in the same words.
     >>> converter.run_conversion(nwbfile_path=f"{path_to_save_nwbfile}", metadata=metadata, overwrite=True)
 
 Every signal shares one ``FiberPhotometryTable``, and each digital line with events is written as its own
-``EventsTable``, one high pulse per event unless told otherwise. Passing ``event_extraction_configuration``
+``EventsTable``, one row per change of the line unless told otherwise. Passing ``event_extraction_configuration``
 hands it to the events interface, which documents it and which the
 :doc:`pyPhotometry events page <../events/pyphotometry_events>` covers; naming only some of the lines
 there is also how the rest are left out.

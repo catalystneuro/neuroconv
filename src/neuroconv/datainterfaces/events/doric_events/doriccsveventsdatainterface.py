@@ -21,8 +21,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
     ``Digital I/O``) are sampled ``0``/``1`` traces on the shared ``Time(s)`` clock. The numbered lines
     (``DI/O-1``) form one source, ``DigitalIO``, as in :class:`.DoricEventsInterface`, and the events
     derived from a line are set by ``event_extraction_configuration``. Each event type is written as its own
-    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a high pulse (each
-    rising edge is an event onset, its duration the span to the next falling edge). A line that never toggles gets no
+    ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line gives one row per change, with
+    ``line_change`` saying whether the line rose or fell. A line that never toggles gets no
     table, so a default run reads every line when the interface is constructed.
 
     This reads the DoricStudio CSV export only; the ``.doric`` HDF5 layouts are handled by
@@ -58,9 +58,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             "on_change": {"onset": "rising"}}}}``. A numbered line is counted from 0 on ``DigitalIO``, so
             ``DI/O-1`` is line 0. ``get_available_event_sources`` lists the sources in a file.
 
-            If None (default), every line with events becomes an event type named after its column (``DI/O-1``), read
-            from each rising change to the next falling change, so each event is one high pulse with its
-            duration. This assumes an active-high line.
+            If None (default), every line with events becomes an event type named after its column (``DI/O-1``),
+            with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the column name, is translated to an
@@ -100,7 +99,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 column_name: {
                     "event_source": source,
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for column_name, (source, line) in line_addresses.items()
             }

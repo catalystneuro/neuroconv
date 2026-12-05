@@ -34,10 +34,11 @@ class IntanDigitalInterface(BaseEventsInterface):
     in an older file and ``DIGITAL-IN-01`` in a newer one.
 
     By default every line the header exposes becomes its own event type, named after the line in the
-    header and read as a **high pulse**: the event's timestamp is the rising (0->1) edge and its duration
-    is the span to the falling (1->0) edge. A line that was recorded but never toggles gets no table, so a
-    default run reads every line when the interface is constructed. The high-pulse reading assumes an **active-high** line (idles low, pulses high); for an active-low device (idles
-    high, pulses low), configure ``{"onset": "falling", "end": "rising"}``.
+    header, with **one row per change** of the line: each row's timestamp is the change and its
+    ``line_change`` says whether the line rose or fell. A line that was recorded but never toggles gets no
+    table, so a default run reads every line when the interface is constructed. To read a line as pulses
+    with a duration, configure ``{"onset": "rising", "end": "falling"}`` for an active-high line (idles low,
+    pulses high) or ``{"onset": "falling", "end": "rising"}`` for an active-low one.
 
     Recordings saved with Intan RHX's "new save file every N minutes" option are supported via
     ``saved_files_are_split``, which concatenates the rotated siblings in ``file_path.parent`` in
@@ -78,8 +79,7 @@ class IntanDigitalInterface(BaseEventsInterface):
             both line 0. ``get_available_event_sources`` lists the ports in a file.
 
             If None (default), every recorded line with events becomes an event type named after the line
-            in the header (``DIGITAL-IN-01``), read from each rising change to the next falling change, so
-            each event is one high pulse with its duration. This assumes an active-high line.
+            in the header (``DIGITAL-IN-01``), with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's header name, is translated to an
@@ -141,7 +141,7 @@ class IntanDigitalInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 channel_id: {
                     "event_source": port,
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for port, lines in self._port_lines.items()
                 for line, channel_id in lines.items()
