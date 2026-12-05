@@ -4,15 +4,8 @@ from pathlib import Path
 
 import numpy as np
 from pydantic import FilePath, validate_call
-from pynwb import NWBFile
 
-from .._pose_metadata_template import _get_skeleton_template_entry
-from ..baseposeestimationinterface import BasePoseEstimationInterface
-from ....tools.nwb_helpers._metadata_and_file_helpers import (
-    _get_device_model_template_entry,
-    _get_device_template_entry,
-)
-from ....tools.pose_estimation import _add_multi_camera_pose_estimation_to_nwbfile
+from ..basemulticameraposeestimationinterface import BaseMultiCameraPoseEstimationInterface
 from ....utils import DeepDict, to_camel_case, to_snake_case
 
 
@@ -34,10 +27,6 @@ def _loadmat(file_path: Path, **kwargs):
             f"'{file_path}' is a MATLAB v7.3 (HDF5-based) .mat file. DANNCE/sDANNCE write their prediction "
             "files as MATLAB v5/v7 through scipy, so this is not a prediction file."
         ) from error
-
-
-# How many samples ``add_to_nwbfile(stub_test=True)`` writes.
-_STUB_SAMPLES = 100
 
 
 class _TimingWarning(UserWarning):
@@ -114,7 +103,7 @@ def _get_calibration_from_dannce_params(params: dict) -> dict:
     )
 
 
-class DANNCEInterface(BasePoseEstimationInterface):
+class DANNCEInterface(BaseMultiCameraPoseEstimationInterface):
     """
     Data interface for DANNCE and social DANNCE (sDANNCE) 3D pose estimation datasets.
 
@@ -677,8 +666,17 @@ class DANNCEInterface(BasePoseEstimationInterface):
             for landmark_index, landmark in enumerate(self._landmark_names)
         }
 
-    def _get_camera_pose_estimation_metadata_key(self, camera_name: str) -> str:
-        return f"{self.metadata_key}_{camera_name}_pose_estimation"
+    def _get_cameras(self) -> dict[str, dict]:
+        calibrations = self._camera_calibrations or {}
+        fields = ("intrinsic_matrix", "rotation_matrix", "translation_vector", "distortion_coefficients")
+        return {
+            camera_name: {
+                field: calibrations[camera_name][field]
+                for field in fields
+                if camera_name in calibrations and calibrations[camera_name].get(field) is not None
+            }
+            for camera_name in self._camera_names
+        }
 
     def get_metadata(self) -> DeepDict:
         """Build the camera devices and the pose registries, with no free text.
@@ -688,39 +686,12 @@ class DANNCEInterface(BasePoseEstimationInterface):
         ``Device``, and its source video once ``source_video_metadata_key`` is set, under the
         ``MultiCameraPoseEstimation`` container.
         """
-        metadata = self._get_base_metadata()
+        metadata = super().get_metadata()
         metadata_key = self.metadata_key
 
-        for camera_name in self._camera_names:
-            device_entry = {"name": camera_name}
-            calibration = (self._camera_calibrations or {}).get(camera_name)
-            if calibration is not None:
-                # Non-generic device type written the unified way: ``type`` names the concrete class
-                # (resolved via ``neuroconv.tools.nwb_helpers._device_types``) and the calibration
-                # fields ride alongside it as constructor kwargs. Editing this entry -- or adding
-                # ``type="CalibratedCamera"`` to a camera that has none -- before the write is how the
-                # calibration is overridden or supplied.
-                device_entry["type"] = "CalibratedCamera"
-                for field in ("intrinsic_matrix", "rotation_matrix", "translation_vector", "distortion_coefficients"):
-                    if calibration.get(field) is not None:
-                        device_entry[field] = calibration[field]
-            metadata["Devices"][camera_name] = device_entry
-
-        metadata["Pose"]["Skeletons"][metadata_key] = {
-            "name": f"Skeleton{self._container_name}",
-            "nodes": list(self._landmark_names),
-        }
+        metadata["Pose"]["Skeletons"][metadata_key]["name"] = f"Skeleton{self._container_name}"
         if self.subject_name is not None:
             metadata["Pose"]["Skeletons"][metadata_key]["subject"] = self.subject_name
-
-        pose_estimation_metadata_keys = []
-        for camera_name in self._camera_names:
-            camera_metadata_key = self._get_camera_pose_estimation_metadata_key(camera_name)
-            metadata["Pose"]["PoseEstimations"][camera_metadata_key] = {
-                "name": f"{camera_name}PoseEstimation",
-                "device_metadata_key": camera_name,
-            }
-            pose_estimation_metadata_keys.append(camera_metadata_key)
 
         # DANNCE triangulates in the units of its calibration, which DANNCE/Label3D rigs calibrate in
         # millimeters, and its confidence is the peak of the 3D probability map.
@@ -732,118 +703,10 @@ class DANNCEInterface(BasePoseEstimationInterface):
                 "confidence_definition": "Maximum probability from the 3D probability volume.",
             }
 
-        metadata["Pose"]["MultiCameraPoseEstimations"][metadata_key] = {
-            "name": self._container_name,
-            "source_software": "DANNCE",
-            "skeleton_metadata_key": metadata_key,
-            "pose_estimation_metadata_keys": pose_estimation_metadata_keys,
-            "PoseEstimationSeries": series_metadata,
-        }
+        metadata["Pose"]["MultiCameraPoseEstimations"][metadata_key].update(
+            name=self._container_name,
+            source_software="DANNCE",
+            PoseEstimationSeries=series_metadata,
+        )
 
         return metadata
-
-    def get_metadata_template(self) -> DeepDict:
-        """Return the container, skeleton, per-camera children and cameras this interface can write, with
-        the blanks marked.
-
-        The multi-camera counterpart of :meth:`BasePoseEstimationInterface.get_metadata_template`: one
-        ``MultiCameraPoseEstimation`` container and one skeleton under this interface's
-        ``metadata_key``, one per-camera ``PoseEstimation`` child per camera, and one camera ``Device``
-        per child, all already cross-referenced. Fill in the blanks and pass the result to
-        ``add_to_nwbfile`` or ``run_conversion``.
-
-        Not every blank can stay blank. Each series' ``description`` and ``reference_frame`` have to be
-        filled, since ndx-pose requires both, and the ``camera_model`` entry needs a ``name`` and a
-        ``manufacturer``; to go without a camera model, delete that entry and the
-        ``device_model_metadata_key`` pointing at it. Any other field left blank is skipped rather than
-        written.
-        """
-        metadata_key = self.metadata_key
-        device_model_metadata_key = "camera_model"
-
-        camera_entries = {
-            self._get_camera_pose_estimation_metadata_key(camera_name): dict(
-                name=None, device_metadata_key=camera_name, source_video_metadata_key=None
-            )
-            for camera_name in self._camera_names
-        }
-        series_template = {
-            landmark: dict(name=None, description=None, unit=None, reference_frame=None, confidence_definition=None)
-            for landmark in self._landmark_names
-        }
-        template = DeepDict(
-            dict(
-                DeviceModels={device_model_metadata_key: _get_device_model_template_entry()},
-                Devices={
-                    camera_name: _get_device_template_entry(device_model_metadata_key=device_model_metadata_key)
-                    for camera_name in self._camera_names
-                },
-                Pose=dict(
-                    Skeletons={metadata_key: _get_skeleton_template_entry(keypoint_names=self._landmark_names)},
-                    PoseEstimations=camera_entries,
-                    MultiCameraPoseEstimations={
-                        metadata_key: dict(
-                            name=None,
-                            description=None,
-                            source_software=None,
-                            source_software_version=None,
-                            scorer=None,
-                            skeleton_metadata_key=metadata_key,
-                            pose_estimation_metadata_keys=list(camera_entries),
-                            PoseEstimationSeries=series_template,
-                        )
-                    },
-                ),
-            )
-        )
-
-        # Whatever the source recorded wins over the template, as in the base class.
-        template.deep_update(self.get_metadata())
-        return template
-
-    def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict | None = None, *, stub_test: bool = False) -> None:
-        """
-        Add DANNCE pose estimation data to an NWB file.
-
-        The metadata given reaches the writer as written rather than merged over this interface's
-        defaults, as in :meth:`BasePoseEstimationInterface.add_to_nwbfile`.
-
-        Parameters
-        ----------
-        nwbfile : NWBFile
-            The NWB file to add the pose estimation data to.
-        metadata : dict, optional
-            Metadata dictionary. When ``None``, ``get_metadata()`` is used.
-        stub_test : bool, default: False
-            If True, write only the first ``_STUB_SAMPLES`` (100) samples to the NWB file for quick smoke testing.
-            The interface's internal data arrays are not mutated.
-
-        Notes
-        -----
-        Camera calibration is written by marking a camera's ``metadata["Devices"]`` entry with
-        ``type="CalibratedCamera"`` plus its calibration fields (``intrinsic_matrix``,
-        ``rotation_matrix``, ``translation_vector``, ``distortion_coefficients``); that entry is then
-        built as an ``ndx_pose.CalibratedCamera`` instead of a plain ``Device``. Passing
-        ``calibration_path`` at construction fills these in automatically. A camera whose Device is
-        already in the ``NWBFile`` (e.g. one written by a video interface, or by another animal's
-        interface instance) is reused unchanged. Each camera's source video is linked by setting
-        ``source_video_metadata_key`` on its entry in ``metadata["Pose"]["PoseEstimations"]``, which
-        names the video's entry in ``metadata["Behavior"]["ExternalVideos"]``; the video has to be
-        written first.
-        """
-        keypoint_data = self._get_keypoint_data()
-        timestamps = self._get_timestamps()
-        if stub_test:
-            # The pose times are already in memory, so the stub is a slice of the aligned times.
-            keypoint_data = {
-                landmark: (positions[:_STUB_SAMPLES], confidence[:_STUB_SAMPLES])
-                for landmark, (positions, confidence) in keypoint_data.items()
-            }
-            timestamps = timestamps[:_STUB_SAMPLES]
-        _add_multi_camera_pose_estimation_to_nwbfile(
-            nwbfile=nwbfile,
-            keypoint_data=keypoint_data,
-            timestamps=timestamps,
-            metadata=metadata if metadata is not None else self.get_metadata(),
-            metadata_key=self.metadata_key,
-        )
