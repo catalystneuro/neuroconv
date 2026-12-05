@@ -68,7 +68,9 @@ def _read_annotations(file_path: Path) -> tuple[datetime, np.ndarray, np.ndarray
                                 annotations.append(text.decode("utf-8"))
 
     start_time = _read_start_time(fixed_header) + timedelta(seconds=float(recording_offset))
-    return start_time, np.asarray(timestamps), np.asarray(durations), np.asarray(annotations, dtype=str)
+    timestamps = np.asarray(timestamps)
+    order = np.argsort(timestamps, kind="stable")
+    return start_time, timestamps[order], np.asarray(durations)[order], np.asarray(annotations, dtype=str)[order]
 
 
 def _read_start_time(fixed_header: bytes) -> datetime:

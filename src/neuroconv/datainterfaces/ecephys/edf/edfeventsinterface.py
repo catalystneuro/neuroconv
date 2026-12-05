@@ -9,6 +9,7 @@ from ....tools.events import _separate_events
 from ....utils import DeepDict
 
 _ANNOTATIONS_SOURCE = "annotations"
+_ANNOTATION_DESCRIPTION = "The text of the annotation, as written in the annotation signal of the file."
 
 
 class EDFEventsInterface(BaseEventsInterface):
@@ -52,6 +53,9 @@ class EDFEventsInterface(BaseEventsInterface):
             Whether to print status messages.
         """
         self.metadata_key = metadata_key or Path(file_path).stem
+        self._session_start_time, self._timestamps, self._durations, self._annotations = _read_annotations(file_path)
+        if len(self._timestamps) == 0:
+            raise ValueError(f"'{Path(file_path).name}' holds no annotations.")
         configuration = self._resolve_event_sources(
             event_extraction_configuration, {_ANNOTATIONS_SOURCE: {"supported_operations": ["separation"]}}
         )
@@ -75,23 +79,21 @@ class EDFEventsInterface(BaseEventsInterface):
     @classmethod
     @validate_call
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
-        """List the event sources of an EDF+ or BDF+ file, which is always ``["annotations"]``."""
-        return [_ANNOTATIONS_SOURCE]
+        """List the event sources of an EDF+ or BDF+ file: ``["annotations"]`` when it holds annotations, else empty."""
+        _, timestamps, _, _ = _read_annotations(file_path)
+        return [_ANNOTATIONS_SOURCE] if len(timestamps) > 0 else []
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
             return self._events_data_dict
 
-        self._session_start_time, timestamps, durations, annotations = _read_annotations(self.source_data["file_path"])
-        order = np.argsort(timestamps, kind="stable")
-        timestamps, durations, annotations = timestamps[order], durations[order], annotations[order]
         configuration = self._event_extraction_configuration
         events_by_entry = {
             entry_name: _EventsData(
                 event_type_source_id=entry_name,
-                timestamps=timestamps,
-                durations=durations,
-                payload={"annotation": annotations},
+                timestamps=self._timestamps,
+                durations=self._durations,
+                payload={"annotation": self._annotations},
             )
             for entry_name in configuration
         }
@@ -108,5 +110,8 @@ class EDFEventsInterface(BaseEventsInterface):
         metadata["NWBFile"]["session_start_time"] = self._session_start_time
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for source_id in self.get_event_type_source_ids():
-            event_types[source_id] = {"event_name": source_id, "columns": {"annotation": {"column_name": "annotation"}}}
+            event_types[source_id] = {
+                "event_name": source_id,
+                "columns": {"annotation": {"column_name": "annotation", "description": _ANNOTATION_DESCRIPTION}},
+            }
         return metadata

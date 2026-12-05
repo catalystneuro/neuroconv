@@ -58,6 +58,7 @@ def test_edf_subsecond_annotations_roundtrip(tmp_path):
     # recording, and the text.
     expected_timestamps = [1.9511719, 3.4921875, 290.5019531, 583.5722656]
     expected_annotations = ["XLSpike", "Clip Note", "XLEvent", "XLSpike"]
+    expected_annotation_description = "The text of the annotation, as written in the annotation signal of the file."
     interface = EDFEventsInterface(file_path=_EVENTS_PATH / "test_subsecond.edf")
     session_start_time = interface.get_metadata()["NWBFile"]["session_start_time"]
     assert session_start_time == expected_session_start_time
@@ -70,10 +71,12 @@ def test_edf_subsecond_annotations_roundtrip(tmp_path):
         table = nwbfile.events["EDFAnnotations"]
         timestamps = table["timestamp"][:]
         annotations = list(table["annotation"][:])
+        annotation_description = table["annotation"].description
         assert table_names == expected_table_names
         assert table.colnames == expected_columns
         np.testing.assert_allclose(timestamps, expected_timestamps)
         assert annotations == expected_annotations
+        assert annotation_description == expected_annotation_description
 
 
 def test_edf_mixed_durations_and_shared_timestamps_roundtrip(tmp_path):
@@ -254,3 +257,15 @@ def test_edf_discontinuous_annotations_preserve_full_text(tmp_path):
         assert annotations == expected_annotations
         np.testing.assert_array_equal(timestamps, expected_timestamps)
         np.testing.assert_array_equal(durations, expected_durations)
+
+
+def test_edf_without_annotations_lists_no_sources():
+    # edf+C.edf has an annotation signal that holds only the time of each data record, and no annotation text.
+    expected_sources = []
+    sources = EDFEventsInterface.get_available_event_sources(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
+    assert sources == expected_sources
+
+
+def test_edf_without_annotations_raises():
+    with pytest.raises(ValueError, match="'edf\\+C.edf' holds no annotations."):
+        EDFEventsInterface(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
