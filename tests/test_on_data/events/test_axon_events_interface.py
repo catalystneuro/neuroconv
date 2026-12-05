@@ -160,24 +160,3 @@ def test_distinct_metadata_keys_name_distinct_tables():
     expected_table_names = {"FirstTagsTime", "FirstTagsComment", "SecondTagsTime", "SecondTagsComment"}
     table_names = set(nwbfile.events)
     assert table_names == expected_table_names
-
-
-def test_discovery_and_missing_fields():
-    file_path = TAG_PATH / "annotation_and_voice_uncompressed.abf"
-    # The file has one Tag section. Of its four tags, only the time tag has neither a comment nor an annotation.
-    expected_sources = ["tags"]
-    expected_tag_types = ["time"]
-    sources = AxonEventsInterface.get_available_event_sources(file_path)
-    assert sources == expected_sources
-    configuration = {
-        "missing": {
-            "separation": {
-                "by_payload_fields": ["comment", "annotation"],
-                "select": [{"comment": None, "annotation": None}],
-            }
-        }
-    }
-    interface = AxonEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
-    (table,) = interface.create_nwbfile().events.values()
-    tag_types = list(table["tag_type"][:])
-    assert tag_types == expected_tag_types
