@@ -145,7 +145,7 @@ class TestGuppyConverterPyPhotometry:
             assert nwbfile.acquisition["FiberPhotometryResponseSeriesControl"].starting_time == pytest.approx(1 / 260)
 
             camera_frames = nwbfile.get_events_table("CameraFrames")
-            assert camera_frames.colnames == ("timestamp",)
+            assert camera_frames.colnames == ("timestamp", "line_index", "line_change")
             assert len(camera_frames) == 37
             np.testing.assert_allclose(
                 camera_frames["timestamp"][:5], np.array([488, 493, 497, 501, 506]) / 130, rtol=1e-12

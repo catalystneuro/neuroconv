@@ -17,7 +17,7 @@ Convert pyPhotometry Events data to NWB
 
 Use :py:class:`~neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface`.
 Each line is edge-detected and written as one ``pynwb.event.EventsTable`` into ``nwbfile.events``; by
-default each event is one high pulse (onset at the rising edge, duration to the falling edge). Lines are
+default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. Lines are
 named the way pyPhotometry's own reader names them, and ``session_start_time`` comes from the header.
 
 .. code-block:: python
@@ -28,10 +28,10 @@ named the way pyPhotometry's own reader names them, and ``session_start_time`` c
 
     >>> interface = PyPhotometryEventsInterface(file_path=file_path, verbose=False)
 
-    >>> # Every digital line the file carries becomes an event type, named after its digital input.
+    >>> # Every digital line with events becomes an event type, named after its digital input.
     >>> metadata = interface.get_metadata()
     >>> list(metadata["Events"]["pyphotometry_events"]["event_types"])
-    ['digital_1', 'digital_2']
+    ['digital_1']
 
     >>> # The recording start time is in the file's header, so it does not have to be supplied.
     >>> metadata["NWBFile"]["session_start_time"]
@@ -43,8 +43,8 @@ named the way pyPhotometry's own reader names them, and ``session_start_time`` c
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> interface.run_conversion(nwbfile_path=path_to_save_nwbfile, metadata=metadata, overwrite=True)
 
-A line that never toggles is written as a zero-row table rather than dropped, since the type existed in
-the recording and nothing fired. To read only some of the lines, or to read one of them differently, pass
+A line that never toggles gets no table, so the default reads the lines when the interface is
+constructed. To read only some of the lines, or to read one of them differently, pass
 an ``event_extraction_configuration``. The lines form one source, ``digital``, on which a line is counted
 from 0, so ``digital_1`` is line 0.
 

@@ -162,6 +162,17 @@ class TestBORISVersion1_6(BORISTestMixin):
     data_interface_cls = BORISInterface
     expected_event_sources = ("media observation", "live observation")
     expected_rows_per_table = {"MediaObservation": 4}
+    expected_columns_per_table = {
+        "MediaObservation": (
+            "timestamp",
+            "event_type",
+            "subject",
+            "comment",
+            "modifier_forage_1",
+            "modifier_groom_1",
+            "duration",
+        ),
+    }
     expected_temporal_alignment_keys = ("forage", "rest", "groom", "call")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -179,15 +190,6 @@ class TestBORISVersion1_6(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("MediaObservation")
         assert len(events_table.id) == 4
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_forage_1",
-            "modifier_groom_1",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 4
         bouts = behavior_module["MediaObservationBouts"]
@@ -228,6 +230,17 @@ class TestBORISVersion4_0(BORISTestMixin):
     data_interface_cls = BORISInterface
     expected_event_sources = ("media observation", "live observation")
     expected_rows_per_table = {"MediaObservation": 5}
+    expected_columns_per_table = {
+        "MediaObservation": (
+            "timestamp",
+            "event_type",
+            "subject",
+            "comment",
+            "modifier_walk_1",
+            "modifier_peck_1",
+            "duration",
+        ),
+    }
     expected_temporal_alignment_keys = ("walk", "stand", "drink", "peck", "vigilance")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -269,15 +282,6 @@ class TestBORISVersion4_0(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("MediaObservation")
         assert len(events_table.id) == 5
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_walk_1",
-            "modifier_peck_1",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["MediaObservationBouts"].to_dataframe()) == 3
@@ -317,6 +321,9 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
         "zzz",
     )
     expected_rows_per_table = {"Test1": 6}
+    expected_columns_per_table = {
+        "Test1": ("timestamp", "event_type", "subject", "comment", "modifier_walk_1", "duration"),
+    }
     expected_temporal_alignment_keys = (
         "groom",
         "run",
@@ -379,14 +386,6 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("Test1")
         assert len(events_table.id) == 6
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_walk_1",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 11
         assert len(behavior_module["Test1Bouts"].to_dataframe()) == 3
@@ -398,6 +397,20 @@ class TestBORISModifierSlots(BORISTestMixin):
     data_interface_cls = BORISInterface
     expected_event_sources = ("1", "paola", "aa")
     expected_rows_per_table = {"Observation1": 4}
+    expected_columns_per_table = {
+        "Observation1": (
+            "timestamp",
+            "event_type",
+            "subject",
+            "comment",
+            "modifier_many_modifiers_set_1",
+            "modifier_2_sets_set_1",
+            "modifier_2_sets_set_2",
+            "modifier_multiple_modif_set_1",
+            "modifier_numeric_numeric_modif",
+            "duration",
+        ),
+    }
     expected_temporal_alignment_keys = (
         "p",
         "a",
@@ -455,18 +468,6 @@ class TestBORISModifierSlots(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("Observation1")
         assert len(events_table.id) == 4
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_many_modifiers_set_1",
-            "modifier_2_sets_set_1",
-            "modifier_2_sets_set_2",
-            "modifier_multiple_modif_set_1",
-            "modifier_numeric_numeric_modif",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 9
         # Nothing durative was scored, so there is no interval table to write.
@@ -550,6 +551,7 @@ class TestBORISMultiSubject(BORISTestMixin):
         "observation without events",
     )
     expected_rows_per_table = {"Observation1": 4}
+    expected_columns_per_table = {"Observation1": ("timestamp", "event_type", "subject", "comment", "duration")}
     expected_temporal_alignment_keys = ("p", "s", "q", "r", "m")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -591,13 +593,6 @@ class TestBORISMultiSubject(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("Observation1")
         assert len(events_table.id) == 4
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["Observation1Bouts"].to_dataframe()) == 4
@@ -618,6 +613,9 @@ class TestBORISUntidyModifiers(BORISTestMixin):
     data_interface_cls = BORISInterface
     expected_event_sources = ("test1 live",)
     expected_rows_per_table = {"Test1Live": 4}
+    expected_columns_per_table = {
+        "Test1Live": ("timestamp", "event_type", "subject", "comment", "modifier_p_test_1", "modifier_p_test_2"),
+    }
     expected_temporal_alignment_keys = ("p", "r")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -653,14 +651,6 @@ class TestBORISUntidyModifiers(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("Test1Live")
         assert len(events_table.id) == 4
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_p_test_1",
-            "modifier_p_test_2",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 2
         # Nothing durative was scored, so there is no interval table to write.
@@ -696,6 +686,17 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
     data_interface_cls = BORISInterface
     expected_event_sources = ("positive offset", "negative offset", "removed behaviors")
     expected_rows_per_table = {"PositiveOffset": 6}
+    expected_columns_per_table = {
+        "PositiveOffset": (
+            "timestamp",
+            "event_type",
+            "subject",
+            "comment",
+            "stop_comment",
+            "modifier_foraging_1",
+            "duration",
+        ),
+    }
     expected_temporal_alignment_keys = (
         "Foraging/Caching",
         "Exploración",
@@ -720,15 +721,6 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
 
         events_table = nwbfile.get_events_table("PositiveOffset")
         assert len(events_table.id) == 6
-        assert tuple(events_table.colnames) == (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "stop_comment",
-            "modifier_foraging_1",
-            "duration",
-        )
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["PositiveOffsetBouts"].to_dataframe()) == 1

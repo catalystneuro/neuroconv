@@ -18,6 +18,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
     expected_rows_per_table = {"Events": 4}
+    expected_columns_per_table = {"Events": ("timestamp",)}
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -343,6 +344,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         meanings_table = events.meanings_tables["choice_meanings"]
         value_to_meaning = dict(zip(meanings_table["value"][:], meanings_table["meaning"][:]))
         assert value_to_meaning["GO"] == "A go outcome."
+
+        # The event_description of a type alone on its table becomes the table's description.
+        expected_description = "Trial choices."
+        description = events.description
+        assert description == expected_description
 
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is
@@ -673,8 +679,29 @@ class TestEventDetection:
 
         nwbfile = interface.create_nwbfile()
         table = nwbfile.get_events_table("Camera")
-        assert table.colnames == ("timestamp",)
         np.testing.assert_allclose(table["timestamp"][:], [0.3])
+
+        # The line read is the line written, and the direction of the change is written even when the entry fixes it.
+        expected_columns = ("timestamp", "line_index", "line_change")
+        assert table.colnames == expected_columns
+        assert list(table["line_index"][:]) == [1]
+        assert list(table["line_change"][:]) == ["rising"]
+
+    def test_either_onset_on_a_sampled_line_writes_the_direction_of_each_change(self):
+        """With ``"either"``, line 1 rises at 0.3 s and falls at 0.8 s, and ``line_change`` says which is which."""
+        configuration = {
+            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "either"}}}
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Camera")
+
+        expected_timestamps = [0.3, 0.8]
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_changes = ["rising", "falling"]
+        assert list(table["line_change"][:]) == expected_line_changes
 
     def test_onset_and_end_give_an_event_with_duration(self):
         configuration = {
@@ -704,6 +731,10 @@ class TestEventDetection:
         table = nwbfile.get_events_table("Photodiode")
         np.testing.assert_allclose(table["timestamp"][:], [0.2, 0.6])
         np.testing.assert_allclose(table["duration"][:], [0.2, 0.2])
+
+        # A line cut out of an analog signal has no position, so no line_index is written.
+        expected_columns = ("timestamp", "line_change", "duration")
+        assert table.colnames == expected_columns
 
     @pytest.mark.parametrize(
         "timestamp_estimate, expected_timestamps",

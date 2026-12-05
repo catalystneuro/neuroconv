@@ -13,7 +13,6 @@ from .mock_interfaces import (
     MockEthogramInterface,
     MockAudioInterface,
     MockExternalVideoInterface,
-    MockSignalEncodedEventsInterface,
     MockFiberPhotometryInterface,
     MockIcephysInterface,
     MockSpikeGLXNIDQInterface,

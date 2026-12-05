@@ -446,8 +446,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
     distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
-    ``None`` and written as ``missing`` in the identifier.
+    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
+    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -484,7 +484,9 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                     value = events.payload[field][index]
                     value = value.item() if isinstance(value, np.generic) else value
                     # Every NaN is one key, held as None, since NaN is not equal to itself.
-                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
+                    is_nan = isinstance(value, float) and np.isnan(value)
+                    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+                    values.append(None if is_nan or is_declared_missing else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
             selection = separation["select"]
@@ -547,6 +549,22 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                 payload={field: field_values[indices] for field, field_values in events.payload.items()},
             )
     return events_by_identifier
+
+
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
 
 
 def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:

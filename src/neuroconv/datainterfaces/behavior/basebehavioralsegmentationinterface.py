@@ -1,6 +1,7 @@
 from abc import abstractmethod
 
 import numpy as np
+from pynwb.file import NWBFile
 
 from .baseethograminterface import BaseEthogramInterface
 from ..._temporal_alignment import _TemporalAlignment
@@ -47,7 +48,7 @@ class BaseBehavioralSegmentationInterface(BaseEthogramInterface):
             for label in np.unique(self._get_labels())
         ]
 
-    def _get_bouts(self) -> dict:
+    def _get_bouts(self, nwbfile: NWBFile, metadata: dict) -> dict:
         runs = _run_length_encode_labels(self._get_labels(), self.temporal_alignment[self.metadata_key].get_times())
         return dict(
             start_times=[start_time for start_time, _, _ in runs],

@@ -16,7 +16,7 @@ from ...datainterfaces.behavior.audio.audiointerface import AudioInterface
 from ...datainterfaces.behavior.basebehavioralsegmentationinterface import (
     BaseBehavioralSegmentationInterface,
 )
-from ...datainterfaces.behavior.baseethograminterface import BaseEthogramInterface
+from ...datainterfaces.behavior.baseethogrameventsinterface import BaseEthogramEventsInterface
 from ...datainterfaces.behavior.baseposeestimationinterface import (
     BasePoseEstimationInterface,
 )
@@ -407,20 +407,21 @@ class MockEventsInterface(BaseEventsInterface):
                         "description": "The code formed by the selected lines of digital_port.",
                     },
                 }
-            elif "line_index" in payload and "line_change" in payload:
-                # The line changes as the source holds them, before any detection.
-                columns = {
-                    "line_index": {
+            elif "line_change" in payload:
+                # The line changes as the source holds them, or as on_change detects them. A line cut out of an
+                # analog signal has no position.
+                columns = {}
+                if "line_index" in payload:
+                    columns["line_index"] = {
                         "column_name": "line_index",
                         "description": "The position of the line of each edge, counted from 0.",
-                    },
-                    "line_change": {
-                        "column_name": "line_change",
-                        "description": "Whether each edge is rising or falling.",
-                    },
+                    }
+                columns["line_change"] = {
+                    "column_name": "line_change",
+                    "description": "Whether each edge is rising or falling.",
                 }
             elif self._event_payload == "timestamps only" or not payload:
-                # No value column at all. Occurrences detected on_change on a sampled source carry no payload.
+                # No value column at all.
                 columns = {}
             elif self._event_payload == "single value":
                 # One categorical column declaring labels and meanings: display labels plus a MeaningsTable.
@@ -572,10 +573,12 @@ class MockEventsInterface(BaseEventsInterface):
                     durations=durations,
                     payload={"lines_code": lines_codes},
                 )
-            timestamps, durations = _detect_occurrences(
+            timestamps, durations, payload = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
-            return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
+            return _EventsData(
+                event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations, payload=payload
+            )
 
         duration = 0.05 if self._event_extent == "event with duration" else None
         index = self._source_indices[source_name]
@@ -610,7 +613,7 @@ class MockEventsInterface(BaseEventsInterface):
         )
 
 
-class MockSignalEncodedEventsInterface(BaseEventsInterface):
+class _MockSignalEncodedEventsInterface(BaseEventsInterface):
     """A mock **signal-encoded** events interface: a synthetic digital word, real derivation machinery.
 
     Where :class:`MockEventsInterface` hands the writer finished event records, this one starts a step
@@ -985,7 +988,7 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
         return metadata
 
 
-class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
+class MockEthogramInterface(BaseEthogramEventsInterface):
     """
     A mock manual scorer, for testing purposes: an events interface whose occurrences are written as an
     ``EthogramEvents`` with its catalogue and the bouts derived from its closed states.
@@ -1018,6 +1021,10 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
         self.metadata_key = metadata_key or "mock_ethogram"
         super().__init__(verbose=verbose)
 
+    @classmethod
+    def get_available_event_sources(cls) -> list[str]:
+        return []
+
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -1038,9 +1045,6 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
             dict(behavior="Grooming", definition="The subject grooms.", behavior_type="state"),
             dict(behavior="Glancing", definition="The subject glances at the object.", behavior_type="point"),
         ]
-
-    def _get_ethogram_events(self) -> dict[str, _EventsData]:
-        return self._get_aligned_events_data_dict()
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
