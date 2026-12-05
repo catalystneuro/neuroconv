@@ -9,6 +9,7 @@ from neuroconv.tools.testing import (
     MockEthogramInterface,
 )
 from neuroconv.tools.testing.data_interface_mixins import (
+    EthogramEventsInterfaceTestMixin,
     EthogramInterfaceTestMixin,
     _get_metadata_for_writing,
 )
@@ -61,10 +62,13 @@ class TestMockBehavioralSegmentationInterface(EthogramInterfaceTestMixin):
             self.interface.add_to_nwbfile(nwbfile=mock_NWBFile(), metadata=metadata)
 
 
-class TestMockEthogramInterface(EthogramInterfaceTestMixin):
+class TestMockEthogramInterface(EthogramEventsInterfaceTestMixin):
     data_interface_cls = MockEthogramInterface
     interface_kwargs = dict()
     expected_temporal_alignment_keys = ("Walking", "Grooming", "Glancing")
+    expected_event_sources = ()
+    expected_rows_per_table = {"MockEthogramEvents": 7}
+    expected_columns_per_table = {"MockEthogramEvents": ("timestamp", "label", "duration")}
 
     def test_events_are_an_ethogram_record(self, setup_interface):
         nwbfile = mock_NWBFile()
