@@ -1205,6 +1205,23 @@ class TestEventSeparation:
         np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
         np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
 
+    def test_declared_missing_value_gets_the_missing_event_type(self):
+        # The side of events 3 and 4 is "right", declared here as the value that stands for a missing one.
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
+        }
+        interface = MockEventsInterface(
+            num_events=6,
+            event_payload="multi value",
+            event_extraction_configuration=configuration,
+            missing_values={"side": "right"},
+        )
+
+        nwbfile = interface.create_nwbfile()
+        assert set(nwbfile.events) == {"ChoicesLeft", "ChoicesMissing"}
+        table = nwbfile.get_events_table("ChoicesMissing")
+        np.testing.assert_allclose(table["timestamp"][:], [0.3, 0.4])
+
     def test_none_selects_the_missing_value_of_a_pair(self):
         selected_pair = {"outcome": 0, "amplitude": None}
         configuration = {
