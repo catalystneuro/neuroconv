@@ -588,11 +588,11 @@ class TestLinesPatternFromBitChangesCapture(EventsInterfaceTestMixin):
         assert second_to_last_lines_pattern == expected_second_to_last_lines_pattern
 
 
-class TestLinesPatternFromWordStrobeCapture(EventsInterfaceTestMixin):
-    """With the port captured on a word strobe, each packet also carries the state of the 16 lines as text.
+class TestNoLinesPatternFromRisingEdgeCapture(EventsInterfaceTestMixin):
+    """With the port captured on rising edges, the packets carry no lines_pattern.
 
-    A spec 3.0 file that Central recorded with the port in "16-bit on word strobe", where a packet holds the state
-    of the port at the moment the strobe pin rose.
+    A spec 3.0 file that Central recorded with the port in "16-bit on rising edge", where a packet holds the lines
+    that rose and not the state of the port, so its value read as the state of the 16 lines would be wrong.
     """
 
     data_interface_cls = BlackrockEventsInterface
@@ -601,28 +601,17 @@ class TestLinesPatternFromWordStrobeCapture(EventsInterfaceTestMixin):
         / "blackrock"
         / "version_3_0"
         / "events"
-        / "digital_input_16_bit_on_word_strobe"
-        / "digital_input_16_bit_on_word_strobe.nev",
-        digital_inputs_capture_mode="16-bit on word strobe",
+        / "digital_input_16_bit_on_rising_edge"
+        / "digital_input_16_bit_on_rising_edge.nev",
+        digital_inputs_capture_mode="16-bit on rising edge",
     )
     expected_temporal_alignment_keys = ("digital_inputs", "comments")
     expected_event_sources = ("digital_inputs", "comments")
-    expected_rows_per_table = {"DigitalInputs": 190, "Comments": 2}
+    expected_rows_per_table = {"DigitalInputs": 95, "Comments": 2}
     expected_columns_per_table = {
-        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason", "lines_pattern"),
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
         "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
     }
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        packets = nwbfile.events["DigitalInputs"]
-
-        # The words of the first two packets are 65533 and 65535: line 1 low and every other line high, then
-        # every line high.
-        expected_first_lines_patterns = ["1111111111111101", "1111111111111111"]
-        first_lines_patterns = list(packets["lines_pattern"][:][:2])
-        assert first_lines_patterns == expected_first_lines_patterns
 
 
 class TestBlackrockEventsInterfaceEdgeCases:
