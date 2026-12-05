@@ -1686,12 +1686,16 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        bouts = behavior_module[bouts_entry["name"]]
+        bouts = behavior_module[table_entry["name"]]
         catalogue = behavior_module[catalogue_entry["name"]]
-        assert bouts.description == bouts_entry["description"]
+        assert bouts.description == table_entry["description"]
         assert bouts.labeling_method == bouts_entry["labeling_method"]
         assert bouts.ethogram.name == catalogue_entry["name"]
         assert catalogue.description == catalogue_entry["description"]
@@ -1703,12 +1707,12 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
-        bouts_entry.update(
-            name="CustomBouts",
-            description="Custom bouts description.",
-            annotator="A. Scorer",
-            labeling_method="curated",
-        )
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
+        table_entry.update(name="CustomBouts", description="Custom bouts description.")
+        bouts_entry.update(annotator="A. Scorer", labeling_method="curated")
         catalogue_entry.update(name="CustomEthogram", description="Custom catalogue description.")
 
         nwbfile = mock_NWBFile()
