@@ -316,6 +316,7 @@ class MockEventsInterface(BaseEventsInterface):
             "timestamps only", "single value", "single value variable length", "multi value"
         ] = "timestamps only",
         event_extraction_configuration: dict | None = None,
+        missing_values: dict | None = None,
         verbose: bool = False,
     ):
         """Initialize a mock events interface.
@@ -354,6 +355,9 @@ class MockEventsInterface(BaseEventsInterface):
             "analog" source a sampled magnitude, so both are read through ``detection``. The
             "line_changes" source holds the timestamped changes of two lines, as Open Ephys records them, also
             read through ``detection``. These four are excluded from the default output.
+        missing_values : dict, optional
+            The value that stands for a missing value in a payload field, keyed by field, as a reader declares it
+            for a field that cannot hold ``None`` or NaN. Applies to the occurrences of every event type.
         verbose : bool, optional
             Whether to print status messages, by default False.
         """
@@ -361,6 +365,7 @@ class MockEventsInterface(BaseEventsInterface):
         self._num_events = num_events
         self._event_extent = event_extent
         self._event_payload = event_payload
+        self._missing_values = missing_values or {}
         available_sources = self._get_event_source_info(num_event_types)
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._event_extraction_configuration = configuration
@@ -610,6 +615,7 @@ class MockEventsInterface(BaseEventsInterface):
             timestamps=timestamps,
             durations=durations,
             payload=payload,
+            missing_values=self._missing_values,
         )
 
 
