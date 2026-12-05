@@ -1,6 +1,5 @@
-"""Read the pose-3d CSV and the ``calibration.toml`` that Anipose writes."""
+"""Read the pose-3d CSV that Anipose writes."""
 
-import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -55,48 +54,3 @@ def _read_pose_3d(file_path: Path) -> dict:
         scores=scores,  # (n_frames, n_keypoints)
         transform=transform,
     )
-
-
-def _rodrigues_to_rotation_matrix(rotation_vector: np.ndarray) -> np.ndarray:
-    """Return the rotation matrix of a Rodrigues vector, as ``cv2.Rodrigues`` computes it."""
-    rotation_vector = np.asarray(rotation_vector, dtype="float64").ravel()
-    angle = np.linalg.norm(rotation_vector)
-    if angle == 0:
-        return np.eye(3)
-    axis = rotation_vector / angle
-    cross_product_matrix = np.array([[0.0, -axis[2], axis[1]], [axis[2], 0.0, -axis[0]], [-axis[1], axis[0], 0.0]])
-    return np.cos(angle) * np.eye(3) + (1 - np.cos(angle)) * np.outer(axis, axis) + np.sin(angle) * cross_product_matrix
-
-
-def _read_calibration(file_path: Path) -> dict[str, dict]:
-    """Return ``{camera name: CalibratedCamera fields}`` for the cameras of a ``calibration.toml``, in file order.
-
-    The file has one table per camera and, when aniposelib wrote it, a ``[metadata]`` table. The order is the order
-    of the tables in the file: aniposelib's own ``CameraGroup.load`` sorts the table names as strings, which puts
-    ``cam_10`` before ``cam_2`` on rigs of eleven or more cameras. The rotation is stored as a Rodrigues vector and
-    returned as a matrix. The image ``size`` has no field in ``CalibratedCamera`` and is not returned.
-    """
-    with open(file_path, "rb") as file:
-        content = tomllib.load(file)
-
-    cameras = {}
-    for table_name, table in content.items():
-        if not isinstance(table, dict) or "matrix" not in table:
-            continue  # the [metadata] table
-        fields = dict(
-            intrinsic_matrix=np.asarray(table["matrix"], dtype="float64"),
-            rotation_matrix=_rodrigues_to_rotation_matrix(table["rotation"]),
-            translation_vector=np.asarray(table["translation"], dtype="float64"),
-            distortion_coefficients=np.asarray(table["distortions"], dtype="float64"),
-        )
-        # The fisheye model reads its four coefficients differently from the first four of the pinhole model, and
-        # CalibratedCamera has no field for the lens model.
-        if table.get("fisheye", False):
-            fields["description"] = (
-                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
-            )
-        cameras[str(table.get("name", table_name))] = fields
-
-    if not cameras:
-        raise ValueError(f"'{file_path}' has no camera tables. Expected a calibration.toml written for Anipose.")
-    return cameras

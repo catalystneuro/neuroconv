@@ -29,9 +29,6 @@ class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestM
         file_path=str(
             ANIPOSE_DATA_PATH / "triangulation" / "optimization_reflected_axes" / "Fly 1_0" / "pose-3d" / FLY_FILE_NAME
         ),
-        calibration_file_path=str(
-            ANIPOSE_DATA_PATH / "triangulation" / "optimization_reflected_axes" / "Calibration" / "calibration.toml"
-        ),
         sampling_rate=300.0,
     )
     save_directory = OUTPUT_PATH
@@ -71,7 +68,6 @@ class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestM
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    expected_camera_names = ["A", "B", "C", "D", "E", "F"]
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -89,16 +85,8 @@ class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestM
     )
 
     def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
-
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container_entry["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.expected_camera_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -145,14 +133,6 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
             / "pose-3d"
             / "2019_04_15_session1_event013_.csv"
         ),
-        calibration_file_path=str(
-            ANIPOSE_DATA_PATH
-            / "triangulation"
-            / "optimization_without_axes"
-            / "2019_04_15"
-            / "calibration"
-            / "calibration.toml"
-        ),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -173,7 +153,6 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    expected_camera_names = ["1", "2"]
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesHandD"
@@ -184,16 +163,8 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
     expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
 
     def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
-
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container_entry["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.expected_camera_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -240,13 +211,6 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
             / "pose-3d"
             / FLY_FILE_NAME
         ),
-        calibration_file_path=str(
-            ANIPOSE_DATA_PATH
-            / "triangulation"
-            / "ransac_non_orthogonal_axes_version_1_1_24"
-            / "Calibration"
-            / "calibration.toml"
-        ),
         sampling_rate=300.0,
     )
     save_directory = OUTPUT_PATH
@@ -286,7 +250,6 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    expected_camera_names = ["A", "B", "C", "D", "E", "F"]
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -304,16 +267,8 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
     )
 
     def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
-
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container_entry["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.expected_camera_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -353,7 +308,6 @@ class TestAniposeInterfacePlainTriangulation(PoseEstimationInterfaceTestMixin):
     data_interface_cls = AniposeInterface
     interface_kwargs = dict(
         file_path=str(MOUSE_SESSION_PATH / "pose-3d" / MOUSE_FILE_NAME),
-        calibration_file_path=str(MOUSE_SESSION_PATH / "calibration" / "calibration.toml"),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -362,7 +316,6 @@ class TestAniposeInterfacePlainTriangulation(PoseEstimationInterfaceTestMixin):
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
-    expected_camera_names = ["cam1", "cam2"]
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -375,16 +328,8 @@ class TestAniposeInterfacePlainTriangulation(PoseEstimationInterfaceTestMixin):
     expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
 
     def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
-
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container_entry["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.expected_camera_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -457,9 +402,9 @@ class TestAniposeInterfaceFiltered3D(PoseEstimationInterfaceTestMixin):
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
 
-        # No calibration is given, so the container lists no camera and no per-camera entry exists
-        pose_estimation_metadata_keys = container_entry.get("pose_estimation_metadata_keys")
-        assert pose_estimation_metadata_keys is None
+        # The container lists no camera and no per-camera entry exists
+        pose_estimation_metadata_keys = container_entry["pose_estimation_metadata_keys"]
+        assert pose_estimation_metadata_keys == []
 
         camera_pose_estimation_entries = dict(metadata["Pose"]["PoseEstimations"])
         assert camera_pose_estimation_entries == {}
@@ -504,15 +449,6 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
             / "pose-3d"
             / MOUSE_FILE_NAME
         ),
-        calibration_file_path=str(
-            ANIPOSE_DATA_PATH
-            / "binary_data_layout"
-            / "without_transform_columns_version_0_5_2"
-            / "020920_preDTreaches_day2"
-            / "JiDT12"
-            / "calibration"
-            / "calibration.toml"
-        ),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -521,7 +457,6 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
-    expected_camera_names = ["cam1", "cam2"]
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -532,16 +467,8 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
     expected_reference_frame = "unknown"
 
     def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
         keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
         assert keypoint_names == self.expected_keypoint_names
-
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container_entry["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.expected_camera_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -642,7 +569,7 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
         series_keypoint_names = list(container_entry["PoseEstimationSeries"])
         assert series_keypoint_names == self.expected_keypoint_names
 
-        # No calibration is given, so no per-camera entry exists
+        # No per-camera entry exists
         camera_pose_estimation_entries = dict(metadata["Pose"]["PoseEstimations"])
         assert camera_pose_estimation_entries == {}
 
@@ -667,101 +594,3 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
         first_confidence = series.confidence[0]
         assert first_confidence == self.expected_first_confidence
         nwbfile.read_io.close()
-
-
-class TestAniposeCalibrationFiles:
-    """The calibration files on gin without pose files of their own, read beside the paper mouse's pose-3d CSV."""
-
-    file_path = MOUSE_SESSION_PATH / "pose-3d" / MOUSE_FILE_NAME
-
-    def test_fisheye_cameras_say_so_in_their_description(self):
-        calibration_file_path = (
-            ANIPOSE_DATA_PATH / "acquisition_setup" / "fisheye_five_cameras" / "calibration" / "calibration.toml"
-        )
-        interface = AniposeInterface(
-            file_path=self.file_path, calibration_file_path=calibration_file_path, sampling_rate=200.0
-        )
-        devices = interface.get_metadata()["Devices"]
-
-        expected_camera_names = [
-            "CAMERA_192_168_10_14",
-            "CAMERA_192_168_10_18",
-            "CAMERA_192_168_10_20",
-            "CAMERA_192_168_10_32",
-            "CAMERA_192_168_10_38",
-        ]
-        camera_names = list(devices)
-        assert camera_names == expected_camera_names
-
-        expected_descriptions = [
-            "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4.",
-            "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4.",
-            "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4.",
-            "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4.",
-            "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4.",
-        ]
-        descriptions = [device["description"] for device in devices.values()]
-        assert descriptions == expected_descriptions
-
-        # The `dist` list of each camera in the calibration file holds k1 to k4
-        expected_numbers_of_distortion_coefficients = [4, 4, 4, 4, 4]
-        numbers_of_distortion_coefficients = [len(device["distortion_coefficients"]) for device in devices.values()]
-        assert numbers_of_distortion_coefficients == expected_numbers_of_distortion_coefficients
-
-    def test_twelve_cameras_keep_the_order_of_the_file(self):
-        calibration_file_path = (
-            ANIPOSE_DATA_PATH / "acquisition_setup" / "twelve_cameras" / "calibration" / "calibration.toml"
-        )
-        interface = AniposeInterface(
-            file_path=self.file_path, calibration_file_path=calibration_file_path, sampling_rate=200.0
-        )
-        devices = interface.get_metadata()["Devices"]
-
-        # The tables cam_0 to cam_11 in file order, not sorted as strings (cam_0, cam_1, cam_10, ...)
-        expected_camera_names = [
-            "cam088",
-            "cam091",
-            "cam574",
-            "cam581",
-            "cam592",
-            "cam593",
-            "cam678",
-            "cam680",
-            "cam712",
-            "cam746",
-            "cam898",
-            "cam899",
-        ]
-        camera_names = list(devices)
-        assert camera_names == expected_camera_names
-
-    def test_matlab_written_calibration(self):
-        calibration_file_path = (
-            ANIPOSE_DATA_PATH
-            / "calibration_writer"
-            / "matlab_without_metadata_table"
-            / "calibration"
-            / "calibration.toml"
-        )
-        interface = AniposeInterface(
-            file_path=self.file_path, calibration_file_path=calibration_file_path, sampling_rate=200.0
-        )
-        devices = interface.get_metadata()["Devices"]
-
-        expected_camera_names = ["1", "2", "3", "4", "5", "6", "7", "8"]
-        camera_names = list(devices)
-        assert camera_names == expected_camera_names
-
-        # Camera "1": `matrix` of the calibration file, with its skew term
-        expected_first_intrinsic_matrix = [
-            [1532.121059, 0.001715, 621.975895],
-            [0.0, 1531.009154, 371.073227],
-            [0.0, 0.0, 1.0],
-        ]
-        first_intrinsic_matrix = devices["1"]["intrinsic_matrix"]
-        assert_array_equal(first_intrinsic_matrix, expected_first_intrinsic_matrix)
-
-        # Camera "1": `translation` of the calibration file, in metres
-        expected_first_translation_vector = [-0.274234, 0.845163, 5.908844]
-        first_translation_vector = devices["1"]["translation_vector"]
-        assert_array_equal(first_translation_vector, expected_first_translation_vector)
