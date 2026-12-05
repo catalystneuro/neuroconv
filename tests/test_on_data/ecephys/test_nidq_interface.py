@@ -34,17 +34,17 @@ def test_nidq_digital_data(tmp_path):
     nwbfile = read_nwb(nwbfile_path)
     # Events land in the dedicated /events group, not in acquisition.
     assert len(nwbfile.acquisition) == 0
-    expected_table_names = {"XD0Bit0HighPeriod"}
+    expected_table_names = {"XD0Bit0"}
     assert set(nwbfile.events.keys()) == expected_table_names
 
-    fired = nwbfile.events["XD0Bit0HighPeriod"]
-    assert fired.colnames == ("timestamp", "line_index", "line_change", "duration")
-    assert len(fired) == 163  # 326 edges read as 163 high periods
+    fired = nwbfile.events["XD0Bit0"]
+    assert fired.colnames == ("timestamp", "line_index", "line_change")
+    assert len(fired) == 326  # one row per edge
 
     # Timestamps are on the recording's own clock, which starts at the stream's t_start rather than at
     # zero, so the events sit on the same axis as an analog series written from the same board.
-    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.9944, 13.9944], atol=1e-4)
-    np.testing.assert_allclose(fired["duration"][:3], [0.5, 0.5, 0.5], atol=1e-4)
+    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.4944, 12.9944], atol=1e-4)
+    assert list(fired["line_change"][:3]) == ["rising", "falling", "rising"]
 
 
 def test_nidq_digital_channel_groups_is_deprecated(tmp_path):

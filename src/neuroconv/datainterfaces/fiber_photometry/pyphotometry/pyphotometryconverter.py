@@ -66,7 +66,7 @@ class PyPhotometryConverter(ConverterPipe):
         event_extraction_configuration : dict, optional
             Forwarded to :class:`.PyPhotometryEventsInterface`, which documents it. It names the lines to
             read as well as how to read them, so it is also how a line is left out. When None (default)
-            every line the file carries with events is read as a high pulse.
+            every line the file carries with events gives one row per change.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
         verbose : bool, default: False
