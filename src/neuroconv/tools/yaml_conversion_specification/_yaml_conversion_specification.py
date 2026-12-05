@@ -167,7 +167,7 @@ def run_conversion_from_yaml(
                 raise ValueError(f"No source paths matched path_expansion for experiment '{experiment_name}'.")
             for session in expanded_sessions:
                 # Custom path fields can group sources but are not NWB metadata.
-                session["metadata"].pop("extras", None)
+                session.get("metadata", {}).pop("extras", None)
             sessions.extend(expanded_sessions)
         for session in sessions:
             file_counter += 1
@@ -191,7 +191,7 @@ def run_conversion_from_yaml(
                 message = (
                     "The 'upload_to_dandiset' prompt was found in the YAML specification, "
                     "but the 'session_id' was not found for session with info block: "
-                    f"\n\n {json.dumps(obj=session, indent=2)}\n\n"
+                    f"\n\n {json.dumps(obj=session, indent=2, default=str)}\n\n"
                     "File intended for DANDI upload must include a session ID."
                 )
                 raise ValueError(message)
