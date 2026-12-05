@@ -1,19 +1,19 @@
 import numpy as np
 from pynwb.file import NWBFile
 
-from .baseethograminterface import BaseEthogramInterface
+from .baseethograminterface import _BaseEthogramInterface
 from ..events.baseeventsinterface import BaseEventsInterface
 
 __all__ = ["BaseEthogramEventsInterface"]
 
 
-class BaseEthogramEventsInterface(BaseEthogramInterface, BaseEventsInterface):
+class BaseEthogramEventsInterface(_BaseEthogramInterface, BaseEventsInterface):
     """Base class for interfaces of a list of scored behaviors: point events and states, which may overlap and leave
     gaps, as a manual scorer writes them.
 
     The scored occurrences are the interface's events, written as an ``ndx-ethogram`` ``EthogramEvents`` described
     by a typed ``EventTables`` entry. The bouts are derived from their closed states and linked to the record
-    through ``source_events``, beside the catalogue of :class:`BaseEthogramInterface`. A subclass supplies the
+    through ``source_events``, beside the catalogue of :class:`_BaseEthogramInterface`. A subclass supplies the
     events as an events interface does and the catalogue rows, and fills the entries in ``get_metadata``.
     """
 
