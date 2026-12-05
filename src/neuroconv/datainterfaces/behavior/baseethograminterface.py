@@ -36,7 +36,8 @@ class BaseEthogramInterface(BaseDataInterface):
     @abstractmethod
     def _get_bouts(self, nwbfile: NWBFile, metadata: dict) -> dict:
         """Return the bouts as ``start_times``, ``stop_times`` and ``labels``, one entry per bout, plus
-        ``source_events`` when they are the closed states of an ``EthogramEvents`` in the file.
+        ``source_events`` when they are the closed states of an ``EthogramEvents`` in the file, and optionally
+        ``bout_columns``, extra per-bout columns as ``_add_ethogram_bouts_to_nwbfile`` takes them.
 
         Called after the catalogue is added to ``nwbfile``, with the metadata being written.
         """

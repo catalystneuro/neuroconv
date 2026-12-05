@@ -25,6 +25,10 @@ _COLUMN_DESCRIPTIONS = {
     "insertion_reason": (
         "Why the packet was written: the data lines of the digital input changed, or its strobe pin rose."
     ),
+    "lines_pattern": (
+        "The state of the 16 lines of the digital input port in this packet, in binary, line 15 first, 1 for high "
+        "and 0 for low."
+    ),
     "lines_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
     "line_index": "The position of the line that changed, counted from 0.",
     "line_change": "The direction of the change of the line at the event's timestamp.",
@@ -70,6 +74,8 @@ _CaptureMode = Literal[
     "8-bit strobe / 8-bit bit falling edge",
 ]
 _EDGE_CAPTURE_MODES = {"16-bit on rising edge": "rising", "16-bit on falling edge": "falling"}
+# The capture modes where a packet holds the state of all 16 lines of the port.
+_FULL_WORD_CAPTURE_MODES = ("16-bit on bit changes", "16-bit on word strobe")
 
 
 class BlackrockEventsInterface(BaseEventsInterface):
@@ -133,7 +139,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
             strobe"``, ``"16-bit on bit changes"``, ``"16-bit on rising edge"``, ``"16-bit on falling edge"``,
             ``"8-bit strobe / 8-bit bit changes"``, ``"8-bit strobe / 8-bit bit rising edge"`` or ``"8-bit
             strobe / 8-bit bit falling edge"``. The event file does not record it. Required only when an entry
-            uses ``detection``.
+            uses ``detection``. With ``"16-bit on bit changes"`` or ``"16-bit on word strobe"`` the packets of the
+            port also carry ``lines_pattern``, their value as the state of the 16 lines.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"blackrock_events"`` is used.
@@ -291,6 +298,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
         if source == "digital_inputs":
             packets = self._events.digital_events
             payload = dict(unparsed_data=packets["value"], insertion_reason=packets["insertion_reason"])
+            if self._digital_inputs_capture_mode in _FULL_WORD_CAPTURE_MODES:
+                payload["lines_pattern"] = np.asarray([format(int(value), "016b") for value in packets["value"]])
         elif source == "serial_input":
             packets = self._events.serial_events
             payload = dict(unparsed_data=packets["value"])

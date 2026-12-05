@@ -40,16 +40,39 @@ class BaseEthogramEventsInterface(BaseEthogramInterface, BaseEventsInterface):
         # has no extent, and a state nobody closed has no stop time.
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         behavior_types = {row["behavior"]: row.get("behavior_type") for row in self._get_behaviors()}
+        closed_by_event_type = {
+            event_type_source_id: np.isfinite(events.durations)
+            for event_type_source_id, events in events_data.items()
+            if behavior_types.get(event_types[event_type_source_id]["event_name"]) == "state"
+            and events.durations is not None
+        }
+        # A bout carries the columns of its event that every closed state has, so the subjects of a shared table
+        # can still be told apart.
+        column_specifications = [
+            event_types[event_type_source_id].get("columns", {}) for event_type_source_id in closed_by_event_type
+        ]
+        payload_keys = [
+            payload_key
+            for payload_key in (column_specifications[0] if column_specifications else {})
+            if all(payload_key in specification for specification in column_specifications)
+        ]
         start_times, stop_times, labels = [], [], []
-        for event_type_source_id, events in events_data.items():
-            event_name = event_types[event_type_source_id]["event_name"]
-            if behavior_types.get(event_name) != "state" or events.durations is None:
-                continue
-            closed = np.isfinite(events.durations)
+        payload_values = {payload_key: [] for payload_key in payload_keys}
+        for event_type_source_id, closed in closed_by_event_type.items():
+            events = events_data[event_type_source_id]
             start_times.extend(events.timestamps[closed])
             stop_times.extend(events.timestamps[closed] + events.durations[closed])
-            labels.extend([event_name] * int(closed.sum()))
+            labels.extend([event_types[event_type_source_id]["event_name"]] * int(closed.sum()))
+            for payload_key in payload_keys:
+                payload_values[payload_key].extend(np.asarray(events.payload[payload_key])[closed])
         order = np.argsort(start_times, kind="stable")
+        bout_columns = {
+            column_specifications[0][payload_key].get("column_name", payload_key): dict(
+                description=column_specifications[0][payload_key]["description"],
+                data=[payload_values[payload_key][index] for index in order],
+            )
+            for payload_key in payload_keys
+        }
 
         # The record the behaviors route to, when they all route to one.
         source_events = None
@@ -67,4 +90,5 @@ class BaseEthogramEventsInterface(BaseEthogramInterface, BaseEventsInterface):
             stop_times=[stop_times[index] for index in order],
             labels=[labels[index] for index in order],
             source_events=source_events,
+            bout_columns=bout_columns,
         )

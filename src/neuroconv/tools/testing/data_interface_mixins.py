@@ -1502,10 +1502,20 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         assert "behavior" in nwbfile.processing
         behavior_module = nwbfile.processing["behavior"]
 
-        containers_metadata = metadata["Pose"]["PoseEstimations"]
-        assert len(containers_metadata) > 0, "The interface declares no PoseEstimation container."
+        containers_metadata = self._get_single_camera_container_entries(pose_metadata=metadata["Pose"])
+        multi_camera_containers_metadata = metadata["Pose"].get("MultiCameraPoseEstimations", {})
+        assert (
+            len(containers_metadata) + len(multi_camera_containers_metadata) > 0
+        ), "The interface declares no PoseEstimation or MultiCameraPoseEstimation container."
         for container_entry in containers_metadata.values():
             self._check_pose_estimation_container(
+                nwbfile=nwbfile,
+                behavior_module=behavior_module,
+                metadata=metadata,
+                container_entry=container_entry,
+            )
+        for container_entry in multi_camera_containers_metadata.values():
+            self._check_multi_camera_pose_estimation_container(
                 nwbfile=nwbfile,
                 behavior_module=behavior_module,
                 metadata=metadata,
@@ -1523,7 +1533,12 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         pose_metadata = metadata["Pose"]
 
-        for metadata_key, container_entry in pose_metadata["PoseEstimations"].items():
+        # A MultiCameraPoseEstimation carries the series and the skeleton the way a PoseEstimation does
+        container_entries = {
+            **self._get_single_camera_container_entries(pose_metadata=pose_metadata),
+            **pose_metadata.get("MultiCameraPoseEstimations", {}),
+        }
+        for metadata_key, container_entry in container_entries.items():
             container_entry["name"] = f"Custom{container_entry['name']}"
             container_entry["description"] = f"Custom description for {metadata_key}."
             skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
@@ -1540,7 +1555,7 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
         behavior_module = nwbfile.processing["behavior"]
-        for container_entry in pose_metadata["PoseEstimations"].values():
+        for container_entry in container_entries.values():
             container = behavior_module.data_interfaces[container_entry["name"]]
             assert container.description == container_entry["description"]
 
@@ -1554,24 +1569,83 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
                 assert series.unit == series_entry["unit"]
                 assert series.reference_frame == series_entry["reference_frame"]
 
+    @staticmethod
+    def _get_single_camera_container_entries(pose_metadata: dict) -> dict:
+        """The ``PoseEstimations`` entries written as containers of their own.
+
+        An entry that a ``MultiCameraPoseEstimations`` entry lists in ``pose_estimation_metadata_keys`` only links
+        one camera of that container and is written inside it, without series.
+        """
+        camera_metadata_keys = {
+            camera_metadata_key
+            for multi_camera_entry in pose_metadata.get("MultiCameraPoseEstimations", {}).values()
+            for camera_metadata_key in multi_camera_entry.get("pose_estimation_metadata_keys", [])
+        }
+        return {
+            metadata_key: container_entry
+            for metadata_key, container_entry in pose_metadata["PoseEstimations"].items()
+            if metadata_key not in camera_metadata_keys
+        }
+
     def _check_pose_estimation_container(self, nwbfile, behavior_module, metadata: dict, container_entry: dict):
         """One container entry, its cross-referenced device and skeleton, and one series per keypoint."""
-        from ndx_pose import PoseEstimation, PoseEstimationSeries
+        from ndx_pose import PoseEstimation
 
         container_name = container_entry["name"]
         assert container_name in behavior_module.data_interfaces
         container = behavior_module.data_interfaces[container_name]
         assert isinstance(container, PoseEstimation)
 
+        device_metadata_key = container_entry.get("device_metadata_key")
+        if device_metadata_key is not None:
+            assert metadata["Devices"][device_metadata_key]["name"] in nwbfile.devices
+
+        self._check_container_fields_skeleton_and_series(
+            behavior_module=behavior_module, metadata=metadata, container_entry=container_entry, container=container
+        )
+
+    def _check_multi_camera_pose_estimation_container(
+        self, nwbfile, behavior_module, metadata: dict, container_entry: dict
+    ):
+        """One multi-camera container entry, its skeleton and series, and one per-camera ``PoseEstimation`` per
+        listed camera, linking the camera's device with the calibration the metadata gives it."""
+        from ndx_pose import MultiCameraPoseEstimation
+
+        container_name = container_entry["name"]
+        assert container_name in behavior_module.data_interfaces
+        container = behavior_module.data_interfaces[container_name]
+        assert isinstance(container, MultiCameraPoseEstimation)
+
+        self._check_container_fields_skeleton_and_series(
+            behavior_module=behavior_module, metadata=metadata, container_entry=container_entry, container=container
+        )
+
+        camera_metadata_keys = container_entry.get("pose_estimation_metadata_keys", [])
+        assert len(container.pose_estimations) == len(camera_metadata_keys)
+        for camera_metadata_key in camera_metadata_keys:
+            camera_entry = metadata["Pose"]["PoseEstimations"][camera_metadata_key]
+            device_entry = metadata["Devices"][camera_entry["device_metadata_key"]]
+            device = container.pose_estimations[camera_entry["name"]].device
+            assert device.name == device_entry["name"]
+            assert device.name in nwbfile.devices
+            if device_entry.get("type") is not None:
+                assert type(device).__name__ == device_entry["type"]
+            # Only the calibration fields the metadata carries are checked, as for the container fields below
+            for field in ("intrinsic_matrix", "rotation_matrix", "translation_vector"):
+                if device_entry.get(field) is not None:
+                    assert_array_equal(getattr(device, field)[:], device_entry[field])
+
+    def _check_container_fields_skeleton_and_series(
+        self, behavior_module, metadata: dict, container_entry: dict, container
+    ):
+        """The fields, the skeleton and the series a ``PoseEstimation`` and a ``MultiCameraPoseEstimation`` share."""
+        from ndx_pose import PoseEstimationSeries
+
         # Only fields the metadata actually carries are checked: the rest are left to ndx-pose's defaults
         # by the writer, so asserting on them here would be asserting on the extension.
         for field in ("description", "scorer", "source_software"):
             if container_entry.get(field) is not None:
                 assert getattr(container, field) == container_entry[field]
-
-        device_metadata_key = container_entry.get("device_metadata_key")
-        if device_metadata_key is not None:
-            assert metadata["Devices"][device_metadata_key]["name"] in nwbfile.devices
 
         skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
         if skeleton_metadata_key is not None:
@@ -1612,12 +1686,16 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        bouts = behavior_module[bouts_entry["name"]]
+        bouts = behavior_module[table_entry["name"]]
         catalogue = behavior_module[catalogue_entry["name"]]
-        assert bouts.description == bouts_entry["description"]
+        assert bouts.description == table_entry["description"]
         assert bouts.labeling_method == bouts_entry["labeling_method"]
         assert bouts.ethogram.name == catalogue_entry["name"]
         assert catalogue.description == catalogue_entry["description"]
@@ -1629,12 +1707,12 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
-        bouts_entry.update(
-            name="CustomBouts",
-            description="Custom bouts description.",
-            annotator="A. Scorer",
-            labeling_method="curated",
-        )
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
+        table_entry.update(name="CustomBouts", description="Custom bouts description.")
+        bouts_entry.update(annotator="A. Scorer", labeling_method="curated")
         catalogue_entry.update(name="CustomEthogram", description="Custom catalogue description.")
 
         nwbfile = mock_NWBFile()
