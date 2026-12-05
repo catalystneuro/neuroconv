@@ -103,7 +103,7 @@ class AxonEventsInterface(BaseEventsInterface):
         for identifier in self.get_event_type_source_ids():
             columns = {field: {"column_name": field, "description": text} for field, text in descriptions.items()}
             event_types[identifier] = {
-                "event_name": f"{self.metadata_key}_{identifier}",
+                "event_name": identifier,
                 "columns": columns,
             }
         return metadata
