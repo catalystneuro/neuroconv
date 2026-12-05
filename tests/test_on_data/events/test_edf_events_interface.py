@@ -1,4 +1,3 @@
-import numpy as np
 import pytest
 
 from neuroconv.datainterfaces import EDFEventsInterface
@@ -44,12 +43,24 @@ class TestSeparatedAnnotations(EventsInterfaceTestMixin):
     }
 
 
-def test_edf_separated_type_without_durations_writes_no_duration_column():
-    # In event_edge_cases.edf, "instantaneous_no_duration_field" writes no duration and
-    # "overlapping_epoch_first" writes 4, so only the second type has a duration column.
-    interface = EDFEventsInterface(
-        file_path=_EVENTS_PATH / "event_edge_cases.edf",
-        event_extraction_configuration={
+class TestEdgeCaseAnnotations(EventsInterfaceTestMixin):
+    """The eleven annotations of a file where some give a duration and some don't are one table."""
+
+    data_interface_cls = EDFEventsInterface
+    interface_kwargs = {"file_path": _EVENTS_PATH / "event_edge_cases.edf"}
+    expected_event_sources = ("annotations",)
+    expected_temporal_alignment_keys = ("EDFAnnotations",)
+    expected_rows_per_table = {"EDFAnnotations": 11}
+    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation", "duration")}
+
+
+class TestSeparatedDurations(EventsInterfaceTestMixin):
+    """A type whose annotations give no duration has no ``duration`` column, and a type with one keeps it."""
+
+    data_interface_cls = EDFEventsInterface
+    interface_kwargs = {
+        "file_path": _EVENTS_PATH / "event_edge_cases.edf",
+        "event_extraction_configuration": {
             "edge": {
                 "separation": {
                     "by_payload_fields": ["annotation"],
@@ -57,10 +68,25 @@ def test_edf_separated_type_without_durations_writes_no_duration_column():
                 }
             }
         },
-    )
-    events = interface._get_events_data_dict()
-    assert events["edge_instantaneous_no_duration_field"].durations is None
-    np.testing.assert_array_equal(events["edge_overlapping_epoch_first"].durations, [4])
+    }
+    expected_event_sources = ("annotations",)
+    expected_temporal_alignment_keys = ("edge_instantaneous_no_duration_field", "edge_overlapping_epoch_first")
+    expected_rows_per_table = {"EdgeInstantaneousNoDurationField": 1, "EdgeOverlappingEpochFirst": 1}
+    expected_columns_per_table = {
+        "EdgeInstantaneousNoDurationField": ("timestamp", "annotation"),
+        "EdgeOverlappingEpochFirst": ("timestamp", "annotation", "duration"),
+    }
+
+
+class TestBDFAnnotations(EventsInterfaceTestMixin):
+    """The 541 annotations of a BDF+ file are one table."""
+
+    data_interface_cls = EDFEventsInterface
+    interface_kwargs = {"file_path": _EVENTS_PATH / "event_markers.bdf"}
+    expected_event_sources = ("annotations",)
+    expected_temporal_alignment_keys = ("EDFAnnotations",)
+    expected_rows_per_table = {"EDFAnnotations": 541}
+    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation", "duration")}
 
 
 def test_edf_without_annotations_lists_no_sources():
