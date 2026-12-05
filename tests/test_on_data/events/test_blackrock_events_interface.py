@@ -120,7 +120,7 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 14, "Comments": 4}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
     }
 
@@ -131,17 +131,17 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
                 "Comments made during the recording with a Blackrock acquisition system. A comment is a text that the "
                 "experimenter types in Central, Blackrock's recording software, to annotate the session. The system and "
                 "other programs can also write comments, for example notices of data loss. The timestamp of a comment "
-                "is the moment the experimenter started typing it. When the start was not recorded, the timestamp is "
-                "the moment the comment was completed."
+                "is the start recorded with it, which for a comment typed in Central is the first keystroke. When the "
+                "start was not recorded, the timestamp is the moment the comment was completed."
             ),
             "columns": {
                 "comment": {"column_name": "comment", "description": "The text of the comment."},
-                "typing_duration": {
-                    "column_name": "typing_duration",
+                "start_to_entry_duration": {
+                    "column_name": "start_to_entry_duration",
                     "description": (
-                        "The time from the start of the comment until it was completed, in seconds. For a comment "
-                        "typed in Central this is the time from the first keystroke to the press of Enter. Empty when "
-                        "the start of the comment was not recorded."
+                        "The time from the start of the comment until its entry into the recording, in seconds. "
+                        "For a comment typed in Central this is the time from the first keystroke to the press of "
+                        "Enter. Empty when the start of the comment was not recorded."
                     ),
                 },
                 "color": {
@@ -172,9 +172,9 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert comment_texts == expected_comments
 
         # The flag of each packet is 0, so its data field is a color and not a start.
-        expected_typing_durations = np.array([np.nan, np.nan, np.nan, np.nan])
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations, equal_nan=True)
+        expected_start_to_entry_durations = np.array([np.nan, np.nan, np.nan, np.nan])
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations, equal_nan=True)
 
         # The data field of each packet is 16711935, which is 0x00FF00FF.
         expected_colors = ["0x00FF00FF", "0x00FF00FF", "0x00FF00FF", "0x00FF00FF"]
@@ -182,8 +182,8 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert colors == expected_colors
 
 
-class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
-    """A spec 2.3 comment with a recorded start is written at the start, with its typing duration and no color.
+class TestCommentWithStartToEntryDurationAndNoColor(EventsInterfaceTestMixin):
+    """A spec 2.3 comment with a recorded start is written at the start, with its start to entry duration and no color.
 
     In spec 2.3 the start is stored as a timestamp. A file with one comment typed in Central and no digital input
     packets.
@@ -196,7 +196,7 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
-    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "start_to_entry_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -209,9 +209,9 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The timestamp of the packet is 776707, which is 68438 samples after the start.
-        expected_typing_durations = np.array([776707 - 708269]) / 30_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([776707 - 708269]) / 30_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
         # The packet has no color.
         expected_colors = [""]
@@ -220,7 +220,7 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
 
 
 class TestCommentInPTPTimes(EventsInterfaceTestMixin):
-    """A spec 3.0 comment with PTP times is written at its start, with its typing duration and color.
+    """A spec 3.0 comment with PTP times is written at its start, with its start to entry duration and color.
 
     The comment is two packets, one with its color and one with the time since its start, and becomes one row. A file
     with PTP timestamps in nanoseconds, one comment and no digital input packets.
@@ -238,7 +238,7 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
-    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "start_to_entry_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -256,9 +256,9 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
         timestamps = comments["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps, rtol=0, atol=1e-6)
 
-        expected_typing_durations = np.array([3531544]) / 1_000_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([3531544]) / 1_000_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
         # The data field of the packet with flag 0 is 0.
         expected_colors = ["0x00000000"]
@@ -286,7 +286,7 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 177, "Comments": 2}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
     }
 
@@ -303,20 +303,20 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
         # Each comment is two packets with one timestamp, 355816 and 505702 ticks, and the data field of the packet
         # with flag 1 is 326100 and 77602, read as the ticks from the start of the comment to the packet. For the
         # typed comment that is the time from the first key to the press of Enter. The replayed comment was copied
-        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and typing
-        # duration here are not those of the original comment.
+        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and start to
+        # entry duration here are not those of the original comment.
         expected_timestamps = np.array([355816 - 326100, 505702 - 77602]) / 30_000
         timestamps = comments["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps)
 
-        expected_typing_durations = np.array([326100, 77602]) / 30_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([326100, 77602]) / 30_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
-        # The typing duration of the typed comment agrees with the 2.567 s that the script measured.
-        expected_measured_typing_duration = 2.567
-        typed_comment_typing_duration = typing_durations[1]
-        assert np.isclose(typed_comment_typing_duration, expected_measured_typing_duration, rtol=0, atol=0.05)
+        # The start to entry duration of the typed comment agrees with the 2.567 s that the script measured.
+        expected_measured_duration = 2.567
+        typed_comment_start_to_entry_duration = start_to_entry_durations[1]
+        assert np.isclose(typed_comment_start_to_entry_duration, expected_measured_duration, rtol=0, atol=0.05)
 
         # The data field of the packet with flag 0 of each comment is 0.
         expected_colors = ["0x00000000", "0x00000000"]
@@ -344,7 +344,7 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 284, "Comments": 2}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
     }
 

@@ -29,10 +29,10 @@ _COLUMN_DESCRIPTIONS = {
     "line_index": "The position of the line that changed, counted from 0.",
     "line_change": "The direction of the change of the line at the event's timestamp.",
     "comment": "The text of the comment.",
-    "typing_duration": (
-        "The time from the start of the comment until it was completed, in seconds. For a comment typed in Central "
-        "this is the time from the first keystroke to the press of Enter. Empty when the start of the comment was "
-        "not recorded."
+    "start_to_entry_duration": (
+        "The time from the start of the comment until its entry into the recording, in seconds. For a comment typed "
+        "in Central this is the time from the first keystroke to the press of Enter. Empty when the start of the "
+        "comment was not recorded."
     ),
     "color": "The RGBA color code recorded with the comment, in hexadecimal. Empty when none was recorded.",
 }
@@ -41,9 +41,9 @@ _COLUMN_DESCRIPTIONS = {
 _COMMENTS_DESCRIPTION = (
     "Comments made during the recording with a Blackrock acquisition system. A comment is a text that the "
     "experimenter types in Central, Blackrock's recording software, to annotate the session. The system and other "
-    "programs can also write comments, for example notices of data loss. The timestamp of a comment is the moment "
-    "the experimenter started typing it. When the start was not recorded, the timestamp is the moment the comment "
-    "was completed."
+    "programs can also write comments, for example notices of data loss. The timestamp of a comment is the start "
+    "recorded with it, which for a comment typed in Central is the first keystroke. When the start was not recorded, "
+    "the timestamp is the moment the comment was completed."
 )
 
 # The words the reader gives for the insertion reason of a packet, each with its meaning. A value the file
@@ -77,8 +77,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
     one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
     (``unparsed_data``) and the ``insertion_reason`` of the packet as columns. The comments are the source
     ``comments``, written by default as their own table, one row per comment at the moment it was started, with
-    the text (``comment``), how long it took to complete (``typing_duration``) and its ``color``. The other kinds
-    of event packet in the file, such as recording events, are not read.
+    the text (``comment``), the time from its start to its entry into the recording (``start_to_entry_duration``)
+    and its ``color``. The other kinds of event packet in the file, such as recording events, are not read.
 
     The stored digital input value depends on the capture mode. It can contain the states of the port lines
     or identify the lines that changed in one direction. The interface preserves the value as stored, and reads
@@ -274,7 +274,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             packets = self._events.comments
             payload = dict(
                 comment=packets["comment"],
-                typing_duration=packets["typing_ticks"] / self._events.timestamp_resolution,
+                start_to_entry_duration=packets["start_to_entry_ticks"] / self._events.timestamp_resolution,
                 color=packets["color"],
             )
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
