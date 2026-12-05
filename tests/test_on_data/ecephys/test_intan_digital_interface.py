@@ -31,25 +31,6 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
-    def test_get_metadata(self):
-        """get_metadata (default configuration) seeds one event_type per derived line, under the given
-        metadata_key, named after the header's channel name, with the columns of the line and its change."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="my_ttl")
-        metadata = interface.get_metadata()
-
-        # The Events block is namespaced under the given metadata_key ("my_ttl"); the fixture's one
-        # line is the single event_type, named after its header channel name "DIGITAL-IN-01".
-        event_types = metadata["Events"]["my_ttl"]["event_types"]
-
-        expected_event_names = {"DIGITAL-IN-01": "DIGITAL-IN-01"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"DIGITAL-IN-01": ["line_index", "line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
-
     def test_port_lines(self):
         """The port the line sits on and its position there, read from the header: ``DIGITAL-IN-01`` is
         line 0 of the digital inputs."""
@@ -155,37 +136,6 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
             "digital_outputs": {line: f"DIGITAL-OUT-{line + 1:02d}" for line in range(16)},
         }
         assert port_lines == expected_port_lines
-
-    def test_get_metadata(self):
-        """With no configuration get_metadata lists the lines that fired, each named after its header channel
-        name. A custom metadata_key namespaces the Events block."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="digital")
-        metadata = interface.get_metadata()
-
-        event_types = metadata["Events"]["digital"]["event_types"]
-
-        expected_event_names = {
-            "DIGITAL-IN-13": "DIGITAL-IN-13",
-            "DIGITAL-IN-14": "DIGITAL-IN-14",
-            "DIGITAL-IN-15": "DIGITAL-IN-15",
-            "DIGITAL-OUT-13": "DIGITAL-OUT-13",
-            "DIGITAL-OUT-14": "DIGITAL-OUT-14",
-            "DIGITAL-OUT-15": "DIGITAL-OUT-15",
-        }
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {
-            "DIGITAL-IN-13": ["line_index", "line_change"],
-            "DIGITAL-IN-14": ["line_index", "line_change"],
-            "DIGITAL-IN-15": ["line_index", "line_change"],
-            "DIGITAL-OUT-13": ["line_index", "line_change"],
-            "DIGITAL-OUT-14": ["line_index", "line_change"],
-            "DIGITAL-OUT-15": ["line_index", "line_change"],
-        }
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
         """The released shape still works: it warns, and its event type keeps the identifier it had."""

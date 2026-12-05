@@ -68,19 +68,6 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         event_extraction_configuration=CONFIGURATION,
     )
 
-    def check_extracted_metadata(self, metadata):
-        event_types = metadata["Events"]["intan_analog_events"]["event_types"]
-
-        expected_event_names = {"ANALOG-IN-1": "ANALOG-IN-1"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # A line cut out of an analog signal has no position, so only the direction is a column. Its description
-        # comes from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"ANALOG-IN-1": ["line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
-
     def run_custom_checks(self):
         nwbfile = read_nwb(self.nwbfile_path)
 

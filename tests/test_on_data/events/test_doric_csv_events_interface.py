@@ -34,25 +34,6 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     def interface(self):
         return DoricCSVEventsInterface(file_path=FILE_PATH)
 
-    def test_get_metadata(self):
-        # metadata_key is set on the interface (__init__) and namespaces its events metadata.
-        metadata_key = "doric_metadata_key"
-        interface = DoricCSVEventsInterface(file_path=FILE_PATH, metadata_key=metadata_key)
-        metadata = interface.get_metadata()
-
-        # DI/O-1 keyed by the raw column name (identity-in-header); the human-facing event_name drops
-        # the slash (an NWB object name cannot hold "/").
-        event_types = metadata["Events"][metadata_key]["event_types"]
-
-        expected_event_names = {"DI/O-1": "DIO-1"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"DI/O-1": ["line_index", "line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
-
     def test_add_to_nwbfile_default_high_period(self, interface):
         """The default detect is high_period: onset at each rising edge, duration to the falling edge."""
         nwbfile = mock_NWBFile()

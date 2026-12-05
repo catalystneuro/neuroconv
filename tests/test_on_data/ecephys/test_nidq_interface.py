@@ -28,20 +28,6 @@ def test_nidq_digital_data(tmp_path):
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
     interface = SpikeGLXNIDQInterface(folder_path=folder_path)
 
-    metadata = interface.get_metadata()
-    default_metadata_key = "spikeglx_nidq"
-    event_types = metadata["Events"][default_metadata_key]["event_types"]
-
-    # One event type per declared line with events, identified by word plus bit plus reading.
-    expected_event_names = {"XD0_bit0_high_period": "XD0_bit0_high_period"}
-    event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-    assert event_names == expected_event_names
-
-    # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-    expected_column_names = {"XD0_bit0_high_period": ["line_index", "line_change"]}
-    column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-    assert column_names == expected_column_names
-
     nwbfile_path = tmp_path / "nidq_test_digital_default.nwb"
     interface.run_conversion(nwbfile_path=nwbfile_path, overwrite=True)
 

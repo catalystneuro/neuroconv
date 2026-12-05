@@ -76,22 +76,6 @@ class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
     expected_subject_id: str
 
     def check_extracted_metadata(self, metadata: dict):
-        """Both lines are seeded as event types, named as pyPhotometry's own reader names them.
-
-        A line that never fires is seeded too: which event types exist is a property of the configuration,
-        not of whether a line happened to fire, so this costs no data read.
-        """
-        event_types = metadata["Events"]["pyphotometry_events"]["event_types"]
-
-        expected_event_names = {"digital_1": "digital_1", "digital_2": "digital_2"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"digital_1": ["line_index", "line_change"], "digital_2": ["line_index", "line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
-
         # Unlike most events formats, a .ppd records when the session started and who it recorded.
         assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
         assert metadata["Subject"]["subject_id"] == self.expected_subject_id

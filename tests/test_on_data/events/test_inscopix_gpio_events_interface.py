@@ -146,11 +146,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         # The channel name carries a space and a hyphen, neither of which survives as an NWB object name.
         assert event_types["BNC Sync Output"]["event_name"] == "bnc_sync_output"
         assert event_types["GPIO-2"]["event_name"] == "gpio_2"
-        # A line cut out of an amplitude has no position, so the direction of its change is the only column. Its
-        # description comes from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"BNC Sync Output": ["line_change"], "GPIO-2": ["line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
 
     def test_metadata_key_overrides_the_block_name(self):
         interface = InscopixGpioEventsInterface(

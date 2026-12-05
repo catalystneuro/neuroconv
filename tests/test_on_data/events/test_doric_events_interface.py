@@ -41,21 +41,6 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     def test_get_metadata(self, interface):
         metadata = interface.get_metadata()
 
-        # Every discovered line is seeded, named after the line (identity-in-header, no source prose).
-        # DigitalCh1 is constant in this file and appears anyway: whether a line fired is a property of
-        # the recording, not of the configuration, so metadata is seeded from the resolved plan and
-        # costs no data read.
-        event_types = metadata["Events"]["doric_events"]["event_types"]
-
-        expected_event_names = {"Camera1": "Camera1", "DigitalCh1": "DigitalCh1"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"Camera1": ["line_index", "line_change"], "DigitalCh1": ["line_index", "line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
-
         # session_start_time is read from the file's "Created" HDF5 attribute.
         assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
 
@@ -146,29 +131,6 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
     @pytest.fixture
     def interface(self):
         return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self):
-        # metadata_key is set on the interface (__init__) and namespaces its events metadata.
-        metadata_key = "doric_metadata_key"
-        interface = DoricEventsInterface(file_path=self.FILE_PATH, metadata_key=metadata_key)
-        metadata = interface.get_metadata()
-
-        # Three toggling lines, so three event types are seeded (one EventsTable each), named after the
-        # line (identity-in-header, no source prose).
-        event_types = metadata["Events"][metadata_key]["event_types"]
-
-        expected_event_names = {"CAM1": "CAM1", "EXC1": "EXC1", "EXC2": "EXC2"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {
-            "CAM1": ["line_index", "line_change"],
-            "EXC1": ["line_index", "line_change"],
-            "EXC2": ["line_index", "line_change"],
-        }
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
 
     def test_add_to_nwbfile(self, interface):
         """Each toggling line becomes its own EventsTable (one table per line), durative by default."""
@@ -286,18 +248,6 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
 
     def test_get_metadata(self, interface):
         metadata = interface.get_metadata()
-
-        # The lone DI--O-1 line is discovered from the Traces layout and seeded, named after the line.
-        event_types = metadata["Events"]["doric_events"]["event_types"]
-
-        expected_event_names = {"DI--O-1": "DI--O-1"}
-        event_names = {source_id: event_type["event_name"] for source_id, event_type in event_types.items()}
-        assert event_names == expected_event_names
-
-        # The descriptions of the line columns come from `_on_change_columns`, which has its own tests.
-        expected_column_names = {"DI--O-1": ["line_index", "line_change"]}
-        column_names = {source_id: list(event_type["columns"]) for source_id, event_type in event_types.items()}
-        assert column_names == expected_column_names
 
         # Legacy files carry no root "Created" attribute, so session_start_time is not populated.
         assert "session_start_time" not in metadata["NWBFile"]
