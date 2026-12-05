@@ -41,6 +41,11 @@ Convert WhiteMatter data to NWB using :py:class:`~neuroconv.datainterfaces.eceph
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
 
 
+For a recording split across binary files, pass their paths in recording order as
+``file_path=[first_part, second_part]``. Use files with the same channel layout and
+sampling frequency. NeuroConv reads the files as one continuous recording.
+
+
 Specifying Metadata
 ~~~~~~~~~~~~~~~~~~~
 
