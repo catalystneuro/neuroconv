@@ -1,6 +1,10 @@
 Events
 ======
 
+Axon Events
+-----------
+.. automodule:: neuroconv.datainterfaces.icephys.axon.axoneventsinterface
+
 Blackrock Events
 ----------------
 .. automodule:: neuroconv.datainterfaces.events.blackrock_events.blackrockeventsdatainterface

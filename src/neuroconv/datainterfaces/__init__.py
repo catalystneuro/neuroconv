@@ -98,6 +98,7 @@ from .ecephys.xclust.xclustdatainterface import XClustSortingInterface
 # Icephys
 from .icephys.abf.abfdatainterface import AbfInterface
 from .icephys.axon.axonintracellularinterface import AxonIntracellularInterface
+from .icephys.axon.axoneventsinterface import AxonEventsInterface
 from .icephys.brukervoltagerecording.brukervoltagerecordinginterface import BrukerVoltageRecordingInterface
 
 # Ophys
@@ -286,6 +287,7 @@ interface_list = [
     ImageInterface,
     ExternalImageInterface,
     # Events
+    AxonEventsInterface,
     BlackrockEventsInterface,
     CSVEventsInterface,
     DoricCSVEventsInterface,
@@ -372,6 +374,7 @@ interfaces_by_category = dict(
         ExternalImage=ExternalImageInterface,
     ),
     events=dict(
+        AxonEvents=AxonEventsInterface,
         BlackrockEvents=BlackrockEventsInterface,
         CSVEvents=CSVEventsInterface,
         DoricCSVEvents=DoricCSVEventsInterface,
