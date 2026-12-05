@@ -348,6 +348,7 @@ class NWBConverter:
         nwbfile_path : FilePath
             Path for where to write or load (if overwrite=False) the NWBFile.
             If specified, the context will always write to this location.
+            For HDF5 output, specify a filename rather than an existing directory.
         nwbfile : NWBFile, optional
             An in-memory NWBFile object. If provided, this conversion's interfaces add their data to
             it rather than a new file being created; the file still needs `nwbfile_path` to be written.
@@ -375,7 +376,14 @@ class NWBConverter:
         """
 
         appending_to_in_memory_nwbfile = nwbfile is not None
-        file_initially_exists = Path(nwbfile_path).exists() if nwbfile_path is not None else False
+        output_path = Path(nwbfile_path) if nwbfile_path is not None else None
+        write_backend = backend or (backend_configuration.backend if backend_configuration is not None else "hdf5")
+        if not append_on_disk_nwbfile and write_backend == "hdf5" and output_path is not None and output_path.is_dir():
+            raise ValueError(
+                f"The HDF5 output path '{output_path}' is a directory. Specify an NWB filename "
+                f"such as '{output_path / 'output.nwb'}'."
+            )
+        file_initially_exists = output_path is not None and output_path.exists()
         allowed_to_modify_existing = overwrite or append_on_disk_nwbfile
 
         if file_initially_exists and not allowed_to_modify_existing:
