@@ -613,7 +613,7 @@ class MockEventsInterface(BaseEventsInterface):
         )
 
 
-class MockSignalEncodedEventsInterface(BaseEventsInterface):
+class _MockSignalEncodedEventsInterface(BaseEventsInterface):
     """A mock **signal-encoded** events interface: a synthetic digital word, real derivation machinery.
 
     Where :class:`MockEventsInterface` hands the writer finished event records, this one starts a step
