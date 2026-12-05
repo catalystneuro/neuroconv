@@ -1,13 +1,13 @@
-"""Read the digital input and comment packets of Blackrock event files (`.nev`).
+"""Read the digital input, comment and recording event packets of Blackrock event files (`.nev`).
 
 The layouts follow the Blackrock file specification documents LB-0110 revision 7.0 (file spec 3.0) and LB-0023
 revision 7.00, with the 2.x layouts as implemented by python-neo's `BlackrockRawIO`. Spec 2.0 event files share the
 spec 2.1 layout.
 
 An event file is a basic header, extended headers, and fixed-size packets. A packet starts with a timestamp and a
-packet identifier. Identifier 0 is the digital input port and 0xFFFF a comment, the only kinds of packet read
-here. Identifiers from 1 to 0x7FFF are spike packets of that electrode, and the other identifiers from 0xFFF9 up
-are video sync, button triggers, log entries, configuration changes and recording events.
+packet identifier. Identifier 0 is the digital input port, 0xFFFF a comment and 0xFFF9 a recording event, the only
+kinds of packet read here. Identifiers from 1 to 0x7FFF are spike packets of that electrode, and the other
+identifiers from 0xFFFA up are video sync, button triggers, log entries and configuration changes.
 """
 
 from dataclasses import dataclass
@@ -42,6 +42,7 @@ _NEV_BASIC_HEADER = np.dtype(
 
 _DIGITAL_PACKET_ID = 0
 _COMMENT_PACKET_ID = 0xFFFF
+_RECORDING_EVENT_PACKET_ID = 0xFFF9
 
 
 @dataclass
@@ -62,6 +63,9 @@ class _NEVEvents:
     file does not store the start), `comment` (the text), `start_to_entry_ticks` (the ticks from the start to the
     packet, not a number when the file does not store the start) and `color` (the color code of the comment in
     hexadecimal, empty when the file does not store one)."""
+    recording_events: np.ndarray
+    """Structured, one per recording event packet: `timestamp` and `reason` (the event reason of the packet as a
+    word: `start`, `stop`, `pause` or `resume`)."""
 
 
 def _read_time_origin(header: np.void) -> datetime | None:
@@ -81,7 +85,7 @@ def _read_time_origin(header: np.void) -> datetime | None:
 
 
 def read_event_file(file_path: str | Path) -> _NEVEvents:
-    """Read the headers and the digital input and comment packets of a Blackrock event file."""
+    """Read the headers and the digital input, comment and recording event packets of a Blackrock event file."""
     file_path = Path(file_path)
     file_size = file_path.stat().st_size
     if file_size < _NEV_BASIC_HEADER.itemsize:
@@ -211,6 +215,29 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
     comments["start_to_entry_ticks"] = np.where(has_start, start_to_entry_ticks, np.nan)[~is_second_of_pair]
     comments["color"] = colors[~is_second_of_pair]
 
+    # The event reason is a 16-bit number (LB-0110, table 4-13), read here into a word for what it says. A number
+    # the specification does not define keeps its number.
+    recording_event_dtype = np.dtype(
+        [
+            ("timestamp", timestamp_type),
+            ("packet_id", "<u2"),
+            ("event_reason", "<u2"),
+            ("reserved", f"V{packet_size - timestamp_size - 4}"),
+        ]
+    )
+    recording_event_packets = np.asarray(packets[(packet_ids == _RECORDING_EVENT_PACKET_ID) & ~is_continuation]).view(
+        recording_event_dtype
+    )
+    event_reason_numbers = np.asarray(recording_event_packets["event_reason"])
+    reasons = np.select(
+        [event_reason_numbers == 0, event_reason_numbers == 1, event_reason_numbers == 2, event_reason_numbers == 3],
+        ["start", "stop", "pause", "resume"],
+        default=np.char.add("unknown_", event_reason_numbers.astype(str)),
+    )
+    recording_events = np.zeros(len(recording_event_packets), dtype=[("timestamp", "<u8"), ("reason", reasons.dtype)])
+    recording_events["timestamp"] = recording_event_packets["timestamp"]
+    recording_events["reason"] = reasons
+
     return _NEVEvents(
         file_path=file_path,
         spec=spec,
@@ -220,4 +247,5 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         comment=basic_header["comment"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         digital_events=digital_events,
         comments=comments,
+        recording_events=recording_events,
     )
