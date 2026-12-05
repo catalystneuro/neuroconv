@@ -33,6 +33,10 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
     expected_rows_per_table = {"NiDaq": 160841, "Pulses": 1571}
+    expected_columns_per_table = {
+        "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["open_ephys_events"]["event_types"]
@@ -62,10 +66,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         assert number_of_tables == expected_number_of_tables
 
         table = nwbfile.events["NiDaq"]
-
-        expected_columns = ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word")
-        columns = table.colnames
-        assert columns == expected_columns
 
         # The rows of the board's states.npy, one per edge: 3143 on line 0, 1121 on line 1, 62630 on line 5
         # and 93947 on line 6.
@@ -108,10 +108,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         # The pulses of line 0: a rise paired with the fall that follows it.
         pulses = nwbfile.events["Pulses"]
 
-        expected_pulse_columns = ("timestamp", "line_index", "line_change", "full_word", "full_word_at_end", "duration")
-        pulse_columns = pulses.colnames
-        assert pulse_columns == expected_pulse_columns
-
         # Line 0 has 3143 edges in states.npy and the first is a fall, so 1571 are rises and 1572 are falls.
         # One pulse per rise, each closed by the fall that follows it.
         expected_number_of_pulses = 1571
@@ -127,25 +123,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         expected_first_pulse_durations = [0.500067, 0.500067]
         first_pulse_durations = pulses["duration"][:2]
         np.testing.assert_allclose(first_pulse_durations, expected_first_pulse_durations, atol=1e-6)
-
-        # The words in full_words.npy at the rows of each rise and of the fall that closes it.
-        pulse_full_words = pulses["full_word"][:]
-        pulse_full_words_at_end = pulses["full_word_at_end"][:]
-
-        expected_first_pulse_full_words = [67, 67]
-        first_pulse_full_words = pulse_full_words[:2]
-        np.testing.assert_array_equal(first_pulse_full_words, expected_first_pulse_full_words)
-
-        expected_first_pulse_full_words_at_end = [66, 66]
-        first_pulse_full_words_at_end = pulse_full_words_at_end[:2]
-        np.testing.assert_array_equal(first_pulse_full_words_at_end, expected_first_pulse_full_words_at_end)
-
-        # Both words are int64, so the lines that changed over a pulse can be read with a bitwise operation.
-        expected_pulse_full_word_dtype = np.dtype("int64")
-        pulse_full_word_dtype = pulse_full_words.dtype
-        pulse_full_word_at_end_dtype = pulse_full_words_at_end.dtype
-        assert pulse_full_word_dtype == expected_pulse_full_word_dtype
-        assert pulse_full_word_at_end_dtype == expected_pulse_full_word_dtype
 
 
 class TestUnclosedInterval(EventsInterfaceTestMixin):
@@ -171,6 +148,10 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeB/TTL", "ProbeC/TTL")
     expected_rows_per_table = {"NiDaq": 2173, "Pulses": 727}
+    expected_columns_per_table = {
+        "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         # Each recording writes its own sync_messages.txt, so the start time is experiment6's own, not
@@ -201,8 +182,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         number_of_falling_edges = edges.count("falling")
         assert number_of_falling_edges == expected_number_of_falling_edges
 
-        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration and
-        # its word at the end is the missing value.
+        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration.
         pulses = nwbfile.events["Pulses"]
 
         expected_number_of_pulses = 727
@@ -211,10 +191,6 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
 
         last_duration = pulses["duration"][-1]
         assert np.isnan(last_duration)
-
-        expected_last_full_word_at_end = -1
-        last_full_word_at_end = pulses["full_word_at_end"][-1]
-        assert last_full_word_at_end == expected_last_full_word_at_end
 
 
 class TestMessages(EventsInterfaceTestMixin):
@@ -228,6 +204,7 @@ class TestMessages(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("messages",)
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
     expected_rows_per_table = {"Messages": 1124}
+    expected_columns_per_table = {"Messages": ("timestamp", "sample_number", "text")}
 
     def check_extracted_metadata(self, metadata: dict):
         expected_metadata = {
@@ -254,10 +231,6 @@ class TestMessages(EventsInterfaceTestMixin):
         nwbfile = read_nwb(nwbfile_path)
 
         messages = nwbfile.events["Messages"]
-
-        expected_columns = ("timestamp", "sample_number", "text")
-        columns = messages.colnames
-        assert columns == expected_columns
 
         # The rows of text.npy and sample_numbers.npy in the MessageCenter folder.
         expected_number_of_messages = 1124
@@ -291,6 +264,17 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
     # The recording also holds `Sync_Port-129.0/TTL_1`, written by a plugin and so not a source.
     expected_event_sources = ("Message_Center-904.0/TEXT_group_1", "Rhythm_FPGA-100.0/TTL_1")
     expected_rows_per_table = {"RhythmFpga": 14}
+    expected_columns_per_table = {
+        "RhythmFpga": (
+            "timestamp",
+            "sample_number",
+            "open_ephys_state",
+            "line_index",
+            "line_change",
+            "full_word",
+            "lines_pattern",
+        ),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         # Before v0.6, sync_messages.txt counts the computer clock in ticks without a date, so the start time
@@ -308,18 +292,6 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         assert number_of_tables == expected_number_of_tables
 
         line7 = nwbfile.events["RhythmFpga"]
-
-        expected_columns = (
-            "timestamp",
-            "sample_number",
-            "open_ephys_state",
-            "line_index",
-            "line_change",
-            "full_word",
-            "lines_pattern",
-        )
-        columns = line7.colnames
-        assert columns == expected_columns
 
         # The rows of channel_states.npy in the board's folder, all of them on line 7 (state 8 or -8).
         expected_number_of_edges = 14
@@ -396,6 +368,9 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         "ProbeF-LFP/TTL",
     )
     expected_rows_per_table = {"ProbeB": 20}
+    expected_columns_per_table = {
+        "ProbeB": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+    }
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -435,6 +410,9 @@ class TestDefaultSkipsAStreamWithNoEvents(EventsInterfaceTestMixin):
     expected_event_sources = ("MessageCenter", "USB-6341/TTL")
     # The board's folder holds five edges.
     expected_rows_per_table = {"USB6341TTL": 5}
+    expected_columns_per_table = {
+        "USB6341TTL": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+    }
 
 
 class TestOpenEphysBinaryEventsInterfaceEdgeCases:

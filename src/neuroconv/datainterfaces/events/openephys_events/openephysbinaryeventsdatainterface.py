@@ -210,14 +210,6 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     "column_name": "full_word",
                     "description": "The state of the first 64 TTL lines at the moment of this event.",
                 }
-            if "full_word_at_end" in event.payload:
-                columns["full_word_at_end"] = {
-                    "column_name": "full_word_at_end",
-                    "description": (
-                        "The state of the first 64 TTL lines at the end of this event, -1 when the end was "
-                        "not recorded."
-                    ),
-                }
             if "lines_pattern" in event.payload:
                 columns["lines_pattern"] = {
                     "column_name": "lines_pattern",
@@ -269,26 +261,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                         ],
                         dtype=str,
                     )
-                if "full_word" in payload:
-                    detected_payload["full_word"] = payload["full_word"][onset_indices]
                 if end_indices is not None:
                     durations = np.full(len(onset_indices), np.nan)
                     closed = end_indices >= 0
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
-                    if "full_word" in payload:
-                        # A pulse left open has no closing word. The two words are int64 so that -1, which no
-                        # word can be, marks it and the columns can still be compared bit by bit.
-                        full_word = payload["full_word"]
-                        if full_word.size and int(full_word.max()) > np.iinfo("int64").max:
-                            raise ValueError(
-                                f"Event extraction entry {entry_name!r} pairs edges into pulses, and the recorded "
-                                f"word of {stream_name!r} uses line 64, which the int64 word columns of a pulse "
-                                "cannot hold."
-                            )
-                        detected_payload["full_word"] = detected_payload["full_word"].astype("int64")
-                        full_word_at_end = np.full(len(onset_indices), -1, dtype="int64")
-                        full_word_at_end[closed] = full_word[end_indices[closed]]
-                        detected_payload["full_word_at_end"] = full_word_at_end
                 records = _EventsData(
                     event_type_source_id=entry_name,
                     timestamps=timestamps[onset_indices],

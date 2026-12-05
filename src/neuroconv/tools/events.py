@@ -446,8 +446,8 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
     distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
-    ``None`` and written as ``missing`` in the identifier.
+    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
+    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -484,7 +484,9 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                     value = events.payload[field][index]
                     value = value.item() if isinstance(value, np.generic) else value
                     # Every NaN is one key, held as None, since NaN is not equal to itself.
-                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
+                    is_nan = isinstance(value, float) and np.isnan(value)
+                    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+                    values.append(None if is_nan or is_declared_missing else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
             selection = separation["select"]
@@ -547,6 +549,22 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                 payload={field: field_values[indices] for field, field_values in events.payload.items()},
             )
     return events_by_identifier
+
+
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
 
 
 def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
@@ -831,31 +849,36 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
 
         # Finalize: re-sort the table chronologically (stable, so equal timestamps keep insertion
         # order). Works while the columns are in-memory lists.
-        n = len(table.id)
-        order = list(np.argsort(np.asarray(table["timestamp"].data), kind="stable"))
-        if order != list(range(n)):
-            # A ragged column is two datasets, cumulative offsets and the values they slice, and a
-            # row is a span of the second rather than an element of it. Permuting the offsets would
-            # be meaningless and would leave them describing values that had not moved, so its rows
-            # are read out, reordered, and the pair rebuilt from them.
-            ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
-            sliced_by_index = {id(column.target) for column in ragged_columns}
-            for column in ragged_columns:
-                rows = [list(column[row_index]) for row_index in range(n)]
-                reordered = [rows[index] for index in order]
-                column.target.data[:] = [value for row in reordered for value in row]
-                offsets, running_total = [], 0
-                for row in reordered:
-                    running_total += len(row)
-                    offsets.append(running_total)
-                column.data[:] = offsets
-            for column in table.columns:
-                # A ragged column's values are not one per row, and are rebuilt above; its offsets
-                # happen to be one per row and must not be permuted as if they were values.
-                if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
-                    continue
-                if len(column.data) == n:
-                    column.data[:] = [column.data[index] for index in order]
+        _sort_table_rows(table, column_name="timestamp")
+
+
+def _sort_table_rows(table, *, column_name: str) -> None:
+    """Reorder the rows of an in-memory table by ``column_name``, stably, so equal values keep insertion order."""
+    n = len(table.id)
+    order = list(np.argsort(np.asarray(table[column_name].data), kind="stable"))
+    if order != list(range(n)):
+        # A ragged column is two datasets, cumulative offsets and the values they slice, and a
+        # row is a span of the second rather than an element of it. Permuting the offsets would
+        # be meaningless and would leave them describing values that had not moved, so its rows
+        # are read out, reordered, and the pair rebuilt from them.
+        ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
+        sliced_by_index = {id(column.target) for column in ragged_columns}
+        for column in ragged_columns:
+            rows = [list(column[row_index]) for row_index in range(n)]
+            reordered = [rows[index] for index in order]
+            column.target.data[:] = [value for row in reordered for value in row]
+            offsets, running_total = [], 0
+            for row in reordered:
+                running_total += len(row)
+                offsets.append(running_total)
+            column.data[:] = offsets
+        for column in table.columns:
+            # A ragged column's values are not one per row, and are rebuilt above; its offsets
+            # happen to be one per row and must not be permuted as if they were values.
+            if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
+                continue
+            if len(column.data) == n:
+                column.data[:] = [column.data[index] for index in order]
 
 
 def _append_events_to_table(

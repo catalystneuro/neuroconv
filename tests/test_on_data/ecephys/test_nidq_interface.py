@@ -28,31 +28,23 @@ def test_nidq_digital_data(tmp_path):
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
     interface = SpikeGLXNIDQInterface(folder_path=folder_path)
 
-    metadata = interface.get_metadata()
-    default_metadata_key = "spikeglx_nidq"
-    event_types = metadata["Events"][default_metadata_key]["event_types"]
-
-    # One event type per declared line with events, identified by word plus bit plus reading.
-    expected_event_types = {"XD0_bit0_high_period": {"event_name": "XD0_bit0_high_period"}}
-    assert event_types == expected_event_types
-
     nwbfile_path = tmp_path / "nidq_test_digital_default.nwb"
     interface.run_conversion(nwbfile_path=nwbfile_path, overwrite=True)
 
     nwbfile = read_nwb(nwbfile_path)
     # Events land in the dedicated /events group, not in acquisition.
     assert len(nwbfile.acquisition) == 0
-    expected_table_names = {"XD0Bit0HighPeriod"}
+    expected_table_names = {"XD0Bit0"}
     assert set(nwbfile.events.keys()) == expected_table_names
 
-    fired = nwbfile.events["XD0Bit0HighPeriod"]
-    assert fired.colnames == ("timestamp", "duration")
-    assert len(fired) == 163  # 326 edges read as 163 high periods
+    fired = nwbfile.events["XD0Bit0"]
+    assert fired.colnames == ("timestamp", "line_index", "line_change")
+    assert len(fired) == 326  # one row per edge
 
     # Timestamps are on the recording's own clock, which starts at the stream's t_start rather than at
     # zero, so the events sit on the same axis as an analog series written from the same board.
-    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.9944, 13.9944], atol=1e-4)
-    np.testing.assert_allclose(fired["duration"][:3], [0.5, 0.5, 0.5], atol=1e-4)
+    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.4944, 12.9944], atol=1e-4)
+    assert list(fired["line_change"][:3]) == ["rising", "falling", "rising"]
 
 
 def test_nidq_digital_channel_groups_is_deprecated(tmp_path):
@@ -154,7 +146,7 @@ def test_nidq_event_extraction_configuration_selects_one_line():
 
     assert set(nwbfile.events.keys()) == {"CameraFrame"}
     camera = nwbfile.events["CameraFrame"]
-    assert camera.colnames == ("timestamp",)  # a point reading carries no duration
+    assert camera.colnames == ("timestamp", "line_index", "line_change")  # a point reading carries no duration
     assert len(camera) == 163
 
 
@@ -723,9 +715,9 @@ def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
     interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
     assert set(nwbfile.events.keys()) == {"XD0Bit0Rising", "CameraExposure"}
-    assert nwbfile.events["XD0Bit0Rising"].colnames == ("timestamp",)
+    assert nwbfile.events["XD0Bit0Rising"].colnames == ("timestamp", "line_index", "line_change")
     assert len(nwbfile.events["XD0Bit0Rising"]) == 163
-    assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "duration")
+    assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "line_index", "line_change", "duration")
     assert len(nwbfile.events["CameraExposure"]) == 163
 
 

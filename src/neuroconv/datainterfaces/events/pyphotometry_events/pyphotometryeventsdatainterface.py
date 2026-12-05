@@ -9,7 +9,7 @@ from pydantic import FilePath, validate_call
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...fiber_photometry.pyphotometry._file_reader import _digital_input_count, _get_layout, _read_header, _read_ppd
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 from ....utils import DeepDict
 
@@ -26,10 +26,10 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
     The two lines form one source, ``"digital"``, and a line is addressed by its position on it, counted from
     0, so ``digital_1`` is line 0. Which events come off a line is set by ``event_extraction_configuration``.
     Each event type is written as its own ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default
-    every line is read as a high pulse (each rising edge is an event onset, its duration the span to the next
-    falling edge). A line that never toggles still yields its event type, written as a zero-row table, since
-    the type existed in the recording and nothing fired. ``session_start_time`` and ``subject_id`` are read from
-    the header's ``date_time`` and ``subject_ID``.
+    every line gives one row per change, with ``line_change`` saying whether the line rose or fell. A line
+    that never toggles gets no table, so a default run reads the lines when the interface
+    is constructed. ``session_start_time`` and ``subject_id`` are read from the header's ``date_time`` and
+    ``subject_ID``.
 
     The fluorescence in the same recording is a separate interface,
     :class:`.PyPhotometryFiberPhotometryInterface`; put both in a converter of your own to write a
@@ -63,9 +63,8 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             example ``{"camera": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset":
             "rising"}}}}``. A line is counted from 0, so ``digital_1`` is line 0.
 
-            If None (default), every line the file carries becomes an event type named after the line
-            (``digital_1``), read from each rising change to the next falling change, so each event is one
-            high pulse with its duration. This assumes an active-high line.
+            If None (default), every line the file carries with events becomes an event type named after the
+            line (``digital_1``), with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's name, is translated to an
@@ -101,11 +100,12 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
                 for line, digital_signal in self._digital_signals.items()
             }
             event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
-        if event_extraction_configuration is None:
+        default_configuration = event_extraction_configuration is None
+        if default_configuration:
             event_extraction_configuration = {
                 self._signal_source_id(digital_signal): {
                     "event_source": "digital",
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for line, digital_signal in self._digital_signals.items()
             }
@@ -120,11 +120,27 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
                     f"not record. Recorded lines: {sorted(self._digital_signals)}."
                 )
         self._event_extraction_configuration = configuration
+
+        events_data_dict = None
+        if default_configuration:
+            # With no configuration a line gets a table only when it has events, so the lines are read here.
+            self._events_data_dict = None
+            events_data_dict = {
+                event_type_source_id: events
+                for event_type_source_id, events in self._get_events_data_dict().items()
+                if len(events.timestamps)
+            }
+            self._event_extraction_configuration = {
+                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+            }
+
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
+        # The base class empties the cache, so the events of a default run are kept instead of read again.
+        self._events_data_dict = events_data_dict
 
     @classmethod
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
@@ -167,12 +183,13 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
 
         # Each event_type_source_id resolved from the configuration is its own event type, and event_name
         # (the human-facing label) defaults to that identifier. A .ppd carries no meaning for a line, not
-        # even a label, so only the name is seeded here. Derived from the configuration rather than from
-        # the events, so whether a line happened to fire does not change which event types the
-        # configuration asked for.
+        # even a label, so only the name and the columns of the change are seeded here. With a configuration
+        # the entries come from it, also for a line that never fired. With no configuration they are the lines
+        # with events, read when the interface was constructed.
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -200,11 +217,12 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             # The reader hands each line over as its own 0/1 signal. Placing it back at its position on the
             # source lets the entry address the line as it would in a word.
             word = np.asarray(digital_signal.data).astype("uint8") << line
-            onsets, durations = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
+            onsets, durations, payload = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
             events_data_dict[event_type_source_id] = _EventsData(
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

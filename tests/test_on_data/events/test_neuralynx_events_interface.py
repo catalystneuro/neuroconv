@@ -30,12 +30,15 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
     expected_rows_per_table = {"EventRecords": 5}
+    expected_columns_per_table = {
+        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
 
-        # The text states a board and a direction but no port. The descriptions are checked in TestNamedTTLValues.
-        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port_direction"]
+        # Every event type has the same six columns. The descriptions are checked in TestNamedTTLValues.
+        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         column_names = list(event_types["event_records"]["columns"])
         assert column_names == expected_column_names
 
@@ -48,10 +51,6 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         event_records = nwbfile.events["EventRecords"]
-
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string", "board", "port_direction")
-        colnames = event_records.colnames
-        assert colnames == expected_colnames
 
         # The timestamps of the records, which count microseconds, in seconds.
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
@@ -70,6 +69,11 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
         expected_boards = [0, 0, 0, 0, 0]
         boards = list(event_records["board"][:])
         assert boards == expected_boards
+
+        # The text states a board and a direction but no port.
+        expected_ports = [-1, -1, -1, -1, -1]
+        ports = list(event_records["port"][:])
+        assert ports == expected_ports
 
         expected_port_directions = ["input", "input", "input", "input", "input"]
         port_directions = list(event_records["port_direction"][:])
@@ -108,10 +112,12 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
     expected_rows_per_table = {"EventRecords": 12}
+    expected_columns_per_table = {
+        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
-        # The descriptions come from one place in the interface, so they are checked once, here, where all six
-        # columns appear. The port records state a port, so this file has the port column the Cheetah64 file lacks.
+        # The descriptions come from one place in the interface, so they are checked once, here.
         expected_columns = {
             "event_id": {
                 "column_name": "event_id",
@@ -122,11 +128,20 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
                 "description": "The value of the 16-bit TTL port written with the record, one bit per line.",
             },
             "event_string": {"column_name": "event_string", "description": "The event string of the record."},
-            "board": {"column_name": "board", "description": "The board number stated in the event string."},
-            "port": {"column_name": "port", "description": "The port number stated in the event string."},
+            "board": {
+                "column_name": "board",
+                "description": "The board number stated in the event string, -1 when the string states none.",
+            },
+            "port": {
+                "column_name": "port",
+                "description": "The port number stated in the event string, -1 when the string states none.",
+            },
             "port_direction": {
                 "column_name": "port_direction",
-                "description": "The direction, input or output, of the port as stated in the event string.",
+                "description": (
+                    "The direction, input or output, of the port as stated in the event string, empty when the "
+                    "string states none."
+                ),
             },
         }
 
@@ -179,14 +194,15 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         timestamps = event_records["timestamp"][:]
         np.testing.assert_allclose(timestamps, expected_timestamps)
 
-        # Only the port 0 records state a board and a port; the named records and the messages leave them empty.
-        expected_boards = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
-        boards = event_records["board"][:]
-        np.testing.assert_array_equal(boards, expected_boards)
+        # Only the port 0 records state a board and a port; the named records and the messages have -1, so the
+        # columns stay integers.
+        expected_boards = [-1, -1, -1, -1, 0, -1, 0, -1, -1, 0, -1, 0]
+        boards = list(event_records["board"][:])
+        assert boards == expected_boards
 
-        expected_ports = [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 0, np.nan, np.nan, 0, np.nan, 0]
-        ports = event_records["port"][:]
-        np.testing.assert_array_equal(ports, expected_ports)
+        expected_ports = [-1, -1, -1, -1, 0, -1, 0, -1, -1, 0, -1, 0]
+        ports = list(event_records["port"][:])
+        assert ports == expected_ports
 
         expected_port_directions = ["", "", "", "", "input", "", "input", "", "", "input", "", "input"]
         port_directions = list(event_records["port_direction"][:])
@@ -222,10 +238,13 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ()
     expected_rows_per_table = {"EventRecords": 5}
+    expected_columns_per_table = {
+        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
-        # No record states a board, port or port direction, so the table has none of those columns.
-        expected_column_names = ["event_id", "ttl_value", "event_string"]
+        # No record states a board, port or port direction, but every event type has the same six columns.
+        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
 
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         column_names = list(event_types["event_records"]["columns"])
@@ -252,9 +271,9 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
         event_ids = list(event_records["event_id"][:])
         assert event_ids == expected_event_ids
 
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
-        colnames = event_records.colnames
-        assert colnames == expected_colnames
+        expected_port_directions = ["", "", "", "", ""]
+        port_directions = list(event_records["port_direction"][:])
+        assert port_directions == expected_port_directions
 
 
 class TestNamedInputAsSource(EventsInterfaceTestMixin):
@@ -279,10 +298,13 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
     expected_rows_per_table = {"Stimulation": 4}
+    expected_columns_per_table = {
+        "Stimulation": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
-        # The text of a named input states no board, port or port direction, so the type has none of those columns.
-        expected_column_names = ["event_id", "ttl_value", "event_string"]
+        # The text of a named input states no board, port or port direction, but the type has the same six columns.
+        expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
 
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         column_names = list(event_types["stimulation"]["columns"])
@@ -292,11 +314,6 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         stimulation = nwbfile.events["Stimulation"]
-
-        # The text of a named input states no board, port or port direction, so the table has none of those columns.
-        expected_colnames = ("timestamp", "event_id", "ttl_value", "event_string")
-        colnames = stimulation.colnames
-        assert colnames == expected_colnames
 
         expected_event_strings = ["stimulation", "stimulation", "stimulation", "stimulation"]
         event_strings = list(stimulation["event_string"][:])
@@ -329,6 +346,9 @@ class TestPortSource(EventsInterfaceTestMixin):
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
     expected_rows_per_table = {"Port0": 50}
+    expected_columns_per_table = {
+        "Port0": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         # Cheetah did not close this file properly, but the opening time is still in the header, in the line
@@ -523,6 +543,9 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("event_records",)
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
     expected_rows_per_table = {"EventRecords": 15}
+    expected_columns_per_table = {
+        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         assert "session_start_time" not in metadata["NWBFile"]
