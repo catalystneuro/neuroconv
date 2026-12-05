@@ -42,12 +42,17 @@ class _EventsData:
         the field), kept in native dtype. Empty for a timestamp-only event type; one entry for a
         single value; several for a struct (multi-value) payload. Field names are scoped to their
         event type, so two streams may reuse the same field name.
+    missing_values : dict[str, object]
+        The value a payload field holds where the source states none, keyed by field, for a field whose
+        dtype has no missing value of its own (``-1`` in an integer field). ``separation`` treats it as
+        missing, like ``None`` and NaN.
     """
 
     event_type_source_id: str
     timestamps: np.ndarray
     durations: np.ndarray | None = None
     payload: dict[str, np.ndarray] = field(default_factory=dict)
+    missing_values: dict[str, object] = field(default_factory=dict)
 
 
 class BaseEventsInterface(BaseDataInterface):
