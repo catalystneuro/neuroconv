@@ -6,10 +6,10 @@ from pynwb.file import NWBFile
 from ...basedatainterface import BaseDataInterface
 from ...tools.nwb_helpers._metadata_and_file_helpers import _validate_metadata_key
 
-__all__ = ["BaseEthogramInterface"]
+__all__ = ["_BaseEthogramInterface"]
 
 
-class BaseEthogramInterface(BaseDataInterface):
+class _BaseEthogramInterface(BaseDataInterface):
     """Base class for interfaces writing an ``ndx-ethogram`` ``Ethogram`` catalogue and the ``EthogramBouts`` scored
     against it.
 
