@@ -25,7 +25,7 @@ class WhiteMatterRecordingInterface(BaseRecordingExtractorInterface):
         return WhiteMatterRecordingExtractor
 
     def _initialize_extractor(self, interface_kwargs: dict):
-        """Override to pop all_annotations since WhiteMatter extractor doesn't support it."""
+        """Initialize a single file or concatenate ordered parts."""
         self.extractor_kwargs = interface_kwargs.copy()
         self.extractor_kwargs.pop("verbose", None)
         self.extractor_kwargs.pop("es_key", None)
