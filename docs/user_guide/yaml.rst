@@ -84,3 +84,31 @@ or :py:class:`~neuroconv.nwbconverter.ConverterPipe`, and an analogous workflow 
 for each. Specific interfaces and converters will have additional fields, which you can see using the method
 :func:`DataInterface.get_metadata_schema() <neuroconv.basedatainterface.BaseDataInterface.get_metadata_schema>` or
 :func:`NWBConverter.get_metadata_schema() <neuroconv.nwbconverter.NWBConverter.get_metadata_schema>`.
+
+Expanding paths into sessions
+-----------------------------
+
+Use ``path_expansion`` in an experiment to discover sessions from a common
+filename pattern. Each mapping key is an interface name from
+``data_interfaces``. The mapping uses the same syntax as
+:py:class:`~neuroconv.tools.path_expansion.LocalPathExpander`.
+
+.. code-block:: yaml
+
+   data_interfaces:
+     intervals: CsvTimeIntervalsInterface
+   metadata:
+     NWBFile:
+       session_start_time: "2026-01-01T00:00:00+00:00"
+   experiments:
+     recording:
+       path_expansion:
+         intervals:
+           base_directory: recordings
+           file_path: "sub-{subject_id}_ses-{session_id}.csv"
+
+Relative base directories are resolved under the data folder. A
+``folder_path`` pattern discovers directories. Matching fields group paths
+into sessions. The fields ``subject_id``, ``session_id``, and
+``session_start_time`` are carried through as NWB metadata. An experiment can
+also supply explicitly listed ``sessions``.

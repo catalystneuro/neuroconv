@@ -19,9 +19,30 @@
       "type": "object",
       "additionalProperties": {
         "type": "object",
-        "required": ["sessions"],
+        "anyOf": [
+          {"required": ["sessions"]},
+          {"required": ["path_expansion"]}
+        ],
         "properties": {
           "metadata": {"$ref": "./metadata_schema.json#"},
+          "path_expansion": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": "object",
+              "required": ["base_directory"],
+              "anyOf": [
+                {"required": ["file_path"]},
+                {"required": ["folder_path"]}
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "base_directory": {"type": "string"},
+                "file_path": {"type": "string"},
+                "folder_path": {"type": "string"}
+              }
+            }
+          },
           "sessions": {
             "type": "array",
             "items": {
