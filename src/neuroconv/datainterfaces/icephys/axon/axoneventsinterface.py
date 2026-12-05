@@ -53,13 +53,11 @@ class AxonEventsInterface(BaseEventsInterface):
             verbose=verbose,
         )
 
-    @staticmethod
-    def get_available_event_sources(file_path: str | Path) -> list[str]:
-        """Return the file-wide source of Axon tags."""
-        with open(file_path, "rb") as file:
-            if file.read(4) not in (b"ABF ", b"ABF2"):
-                raise ValueError(f"'{file_path}' does not start with an ABF signature.")
-        return ["tags"]
+    @classmethod
+    @validate_call
+    def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
+        """List the event sources of the file: ``["tags"]`` when it holds tags, else empty."""
+        return ["tags"] if len(read_abf_tags(file_path).tags) > 0 else []
 
     def _get_events_data_dict(self):
         if self._events_data_dict is not None:

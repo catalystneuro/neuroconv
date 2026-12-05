@@ -51,6 +51,13 @@ def test_untagged_file_round_trip(tmp_path):
         assert not io.read().events
 
 
+def test_untagged_file_lists_no_sources():
+    # abf2_zero_current_clamp.abf holds no tags.
+    expected_sources = []
+    sources = AxonEventsInterface.get_available_event_sources(file_path=TAG_PATH.parent / "abf2_zero_current_clamp.abf")
+    assert sources == expected_sources
+
+
 def test_distinct_metadata_keys_name_distinct_tables():
     first = AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", metadata_key="first")
     second = AxonEventsInterface(file_path=TAG_PATH / "time_and_comment.abf", metadata_key="second")
