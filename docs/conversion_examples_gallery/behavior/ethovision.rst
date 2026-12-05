@@ -79,7 +79,7 @@ to list the valid pairs in a file.
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> interface.run_conversion(nwbfile_path=path_to_save_nwbfile, metadata=metadata, overwrite=True)
 
-The selected subject's rows are written as one :py:class:`~pynwb.event.EventsTable`, with each ``state start``
+The selected subject's rows are written as one ``ndx-ethogram`` ``EthogramEvents``, with each ``state start``
 and ``state stop`` pair as one row with a duration. The scored behaviors are catalogued in an ``ndx-ethogram``
 ``Ethogram``, and the closed state bouts are written to an ``EthogramBouts`` table, both in the ``behavior``
 processing module.

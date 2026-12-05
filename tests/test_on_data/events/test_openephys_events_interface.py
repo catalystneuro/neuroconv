@@ -35,7 +35,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     expected_rows_per_table = {"NiDaq": 160841, "Pulses": 1571}
     expected_columns_per_table = {
         "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
-        "Pulses": ("timestamp", "line_index", "line_change", "full_word", "full_word_at_end", "duration"),
+        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -124,25 +124,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         first_pulse_durations = pulses["duration"][:2]
         np.testing.assert_allclose(first_pulse_durations, expected_first_pulse_durations, atol=1e-6)
 
-        # The words in full_words.npy at the rows of each rise and of the fall that closes it.
-        pulse_full_words = pulses["full_word"][:]
-        pulse_full_words_at_end = pulses["full_word_at_end"][:]
-
-        expected_first_pulse_full_words = [67, 67]
-        first_pulse_full_words = pulse_full_words[:2]
-        np.testing.assert_array_equal(first_pulse_full_words, expected_first_pulse_full_words)
-
-        expected_first_pulse_full_words_at_end = [66, 66]
-        first_pulse_full_words_at_end = pulse_full_words_at_end[:2]
-        np.testing.assert_array_equal(first_pulse_full_words_at_end, expected_first_pulse_full_words_at_end)
-
-        # Both words are int64, so the lines that changed over a pulse can be read with a bitwise operation.
-        expected_pulse_full_word_dtype = np.dtype("int64")
-        pulse_full_word_dtype = pulse_full_words.dtype
-        pulse_full_word_at_end_dtype = pulse_full_words_at_end.dtype
-        assert pulse_full_word_dtype == expected_pulse_full_word_dtype
-        assert pulse_full_word_at_end_dtype == expected_pulse_full_word_dtype
-
 
 class TestUnclosedInterval(EventsInterfaceTestMixin):
     """An experiment whose recording stopped with a line still high, so its rising edges outnumber its
@@ -169,7 +150,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
     expected_rows_per_table = {"NiDaq": 2173, "Pulses": 727}
     expected_columns_per_table = {
         "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
-        "Pulses": ("timestamp", "line_index", "line_change", "full_word", "full_word_at_end", "duration"),
+        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -201,8 +182,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         number_of_falling_edges = edges.count("falling")
         assert number_of_falling_edges == expected_number_of_falling_edges
 
-        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration and
-        # its word at the end is the missing value.
+        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration.
         pulses = nwbfile.events["Pulses"]
 
         expected_number_of_pulses = 727
@@ -211,10 +191,6 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
 
         last_duration = pulses["duration"][-1]
         assert np.isnan(last_duration)
-
-        expected_last_full_word_at_end = -1
-        last_full_word_at_end = pulses["full_word_at_end"][-1]
-        assert last_full_word_at_end == expected_last_full_word_at_end
 
 
 class TestMessages(EventsInterfaceTestMixin):

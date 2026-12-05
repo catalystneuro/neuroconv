@@ -59,8 +59,8 @@ class _NEVEvents:
     `data_lines_changed`) and `value`, the 16-bit word of the digital input port."""
     comments: np.ndarray
     """Structured, one per comment: `timestamp` (the start of the comment, or the timestamp of its packet when the
-    file does not store the start), `comment` (the text), `typing_ticks` (the ticks from the start to the packet,
-    not a number when the file does not store the start) and `color` (the color code of the comment in
+    file does not store the start), `comment` (the text), `start_to_entry_ticks` (the ticks from the start to the
+    packet, not a number when the file does not store the start) and `color` (the color code of the comment in
     hexadecimal, empty when the file does not store one)."""
 
 
@@ -186,13 +186,13 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
     # PTP file, whose timestamps do not fit in the 4 bytes of the field.
     comment_data = comment_packets["data"].astype("<i8")
     if spec != "3.0":
-        typing_ticks = comment_timestamps - comment_data
+        start_to_entry_ticks = comment_timestamps - comment_data
     elif timestamp_resolution == 1_000_000_000:
-        typing_ticks = comment_data * 1000
+        start_to_entry_ticks = comment_data * 1000
     else:
-        typing_ticks = comment_data
-    typing_ticks = np.where(has_start, typing_ticks, 0)
-    typing_ticks[is_first_of_pair] = typing_ticks[is_second_of_pair]
+        start_to_entry_ticks = comment_data
+    start_to_entry_ticks = np.where(has_start, start_to_entry_ticks, 0)
+    start_to_entry_ticks[is_first_of_pair] = start_to_entry_ticks[is_second_of_pair]
     has_start[is_first_of_pair] = True
     colors = np.array(
         [f"0x{number:08X}" if is_color else "" for number, is_color in zip(comment_data, has_color)], dtype=str
@@ -202,13 +202,13 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         dtype=[
             ("timestamp", "<u8"),
             ("comment", comment_texts.dtype),
-            ("typing_ticks", "<f8"),
+            ("start_to_entry_ticks", "<f8"),
             ("color", colors.dtype),
         ],
     )
-    comments["timestamp"] = (comment_timestamps - typing_ticks)[~is_second_of_pair]
+    comments["timestamp"] = (comment_timestamps - start_to_entry_ticks)[~is_second_of_pair]
     comments["comment"] = comment_texts[~is_second_of_pair]
-    comments["typing_ticks"] = np.where(has_start, typing_ticks, np.nan)[~is_second_of_pair]
+    comments["start_to_entry_ticks"] = np.where(has_start, start_to_entry_ticks, np.nan)[~is_second_of_pair]
     comments["color"] = colors[~is_second_of_pair]
 
     return _NEVEvents(
