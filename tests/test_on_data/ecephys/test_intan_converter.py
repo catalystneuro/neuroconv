@@ -91,8 +91,9 @@ class TestIntanConverter:
         """A rotated session that carries a digital line: the digital stream is routed like any other.
 
         The converter used to skip it and warn, because the digital interface had no concatenation
-        path and no data to test one against. Its events are read across the whole session: sixteen
-        pulses over the four chunks, where the chunk the converter was pointed at holds four.
+        path and no data to test one against. Its events are read across the whole session: a rise and a
+        fall for each of sixteen pulses over the four chunks, where the chunk the converter was pointed at
+        holds four.
         """
         first_file = sorted(DIGITAL_SPLIT_FOLDER.glob("*.rhd"))[0]
         converter = IntanConverter(file_path=first_file, saved_files_are_split=True)
@@ -102,7 +103,7 @@ class TestIntanConverter:
         converter.add_to_nwbfile(nwbfile)
 
         assert "ElectricalSeries" in nwbfile.acquisition
-        assert len(nwbfile.events["DIGITAL-IN-14"]) == 16
+        assert len(nwbfile.events["DIGITAL-IN-14"]) == 32
 
     def test_event_extraction_configuration_is_routed_by_source(self):
         converter = IntanConverter(

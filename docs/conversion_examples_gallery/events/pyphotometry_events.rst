@@ -17,7 +17,7 @@ Convert pyPhotometry Events data to NWB
 
 Use :py:class:`~neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface`.
 Each line is edge-detected and written as one ``pynwb.event.EventsTable`` into ``nwbfile.events``; by
-default each event is one high pulse (onset at the rising edge, duration to the falling edge). Lines are
+default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. Lines are
 named the way pyPhotometry's own reader names them, and ``session_start_time`` comes from the header.
 
 .. code-block:: python

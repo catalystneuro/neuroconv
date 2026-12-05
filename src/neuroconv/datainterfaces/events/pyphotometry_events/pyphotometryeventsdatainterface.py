@@ -26,8 +26,8 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
     The two lines form one source, ``"digital"``, and a line is addressed by its position on it, counted from
     0, so ``digital_1`` is line 0. Which events come off a line is set by ``event_extraction_configuration``.
     Each event type is written as its own ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default
-    every line is read as a high pulse (each rising edge is an event onset, its duration the span to the next
-    falling edge). A line that never toggles gets no table, so a default run reads the lines when the interface
+    every line gives one row per change, with ``line_change`` saying whether the line rose or fell. A line
+    that never toggles gets no table, so a default run reads the lines when the interface
     is constructed. ``session_start_time`` and ``subject_id`` are read from the header's ``date_time`` and
     ``subject_ID``.
 
@@ -64,8 +64,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             "rising"}}}}``. A line is counted from 0, so ``digital_1`` is line 0.
 
             If None (default), every line the file carries with events becomes an event type named after the
-            line (``digital_1``), read from each rising change to the next falling change, so each event is one
-            high pulse with its duration. This assumes an active-high line.
+            line (``digital_1``), with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's name, is translated to an
@@ -106,7 +105,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 self._signal_source_id(digital_signal): {
                     "event_source": "digital",
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for line, digital_signal in self._digital_signals.items()
             }

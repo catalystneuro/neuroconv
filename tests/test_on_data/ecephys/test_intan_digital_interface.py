@@ -26,8 +26,8 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500" / "info.rhd"
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs",)
-    expected_rows_per_table = {"DIGITAL-IN-01": 1}
-    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "line_index", "line_change", "duration")}
+    expected_rows_per_table = {"DIGITAL-IN-01": 2}
+    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "line_index", "line_change")}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -40,10 +40,8 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
 
     def test_run_conversion(self, tmp_path):
         """Generic end-to-end default: a conversion writes the line to nwbfile.events as an EventsTable
-        named from the header channel, surviving a disk roundtrip. With no configuration the default
-        detection is ``high_period`` (onset at the 0->1 rise, duration to the 1->0 fall, assuming an
-        active-high line), so the table is durative; the fixture's single high pulse gives the exact onset
-        and span asserted below."""
+        named from the header channel, surviving a disk roundtrip. With no configuration each change of the
+        line is a row, so the fixture's single high pulse gives the rise and the fall asserted below."""
         interface = IntanDigitalInterface(file_path=self.FILE_PATH)
         metadata = interface.get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime.now(timezone.utc)  # Intan carries none
@@ -56,17 +54,10 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
         assert len(tables) == 1  # the word exposes one line -> one table
         table = tables[0]
         assert table.name == "DIGITAL-IN-01"  # named from the header channel
-        assert set(table.colnames) == {
-            "timestamp",
-            "line_index",
-            "line_change",
-            "duration",
-        }  # the default high_period is durative
-        assert len(table) == 1  # one high pulse -> one event
-        expected_timestamps = [0.1652]
-        expected_durations = [0.5000333333333333]
+        assert set(table.colnames) == {"timestamp", "line_index", "line_change"}
+        expected_timestamps = [0.1652, 0.6652333333333333]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
-        np.testing.assert_allclose(table["duration"][:], expected_durations)
+        assert list(table["line_change"][:]) == ["rising", "falling"]
 
 
 class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
@@ -83,20 +74,20 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs", "digital_outputs")
     expected_rows_per_table = {
-        "DIGITAL-IN-13": 3,
-        "DIGITAL-IN-14": 10,
-        "DIGITAL-IN-15": 10,
-        "DIGITAL-OUT-13": 3,
-        "DIGITAL-OUT-14": 10,
-        "DIGITAL-OUT-15": 10,
+        "DIGITAL-IN-13": 6,
+        "DIGITAL-IN-14": 20,
+        "DIGITAL-IN-15": 20,
+        "DIGITAL-OUT-13": 6,
+        "DIGITAL-OUT-14": 20,
+        "DIGITAL-OUT-15": 20,
     }
     expected_columns_per_table = {
-        "DIGITAL-IN-13": ("timestamp", "line_index", "line_change", "duration"),
-        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change", "duration"),
-        "DIGITAL-IN-15": ("timestamp", "line_index", "line_change", "duration"),
-        "DIGITAL-OUT-13": ("timestamp", "line_index", "line_change", "duration"),
-        "DIGITAL-OUT-14": ("timestamp", "line_index", "line_change", "duration"),
-        "DIGITAL-OUT-15": ("timestamp", "line_index", "line_change", "duration"),
+        "DIGITAL-IN-13": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-IN-15": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-13": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-14": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-15": ("timestamp", "line_index", "line_change"),
     }
     expected_temporal_alignment_keys = (
         "DIGITAL-IN-13",

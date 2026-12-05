@@ -150,8 +150,8 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
             ``{"camera": {"event_source": "XD0", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}}``.
             An entry on an analog channel cuts it into a line with ``signal_conditioning={"binarize": c}``,
             where ``c`` is in the stored values. If None (default), every line of the word with events becomes
-            an event type read from each rising change to the next falling change, and the analog channels
-            are skipped. ``{}`` writes no events.
+            an event type with one row per change of the line, and the analog channels are skipped. ``{}``
+            writes no events.
 
             Mutually exclusive with the deprecated ``digital_channel_groups``.
         detection_configuration : dict, optional

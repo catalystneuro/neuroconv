@@ -16,7 +16,7 @@ from ...datainterfaces.behavior.audio.audiointerface import AudioInterface
 from ...datainterfaces.behavior.basebehavioralsegmentationinterface import (
     BaseBehavioralSegmentationInterface,
 )
-from ...datainterfaces.behavior.baseethograminterface import BaseEthogramInterface
+from ...datainterfaces.behavior.baseethogrameventsinterface import BaseEthogramEventsInterface
 from ...datainterfaces.behavior.basemulticameraposeestimationinterface import (
     BaseMultiCameraPoseEstimationInterface,
 )
@@ -991,7 +991,7 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
         return metadata
 
 
-class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
+class MockEthogramInterface(BaseEthogramEventsInterface):
     """
     A mock manual scorer, for testing purposes: an events interface whose occurrences are written as an
     ``EthogramEvents`` with its catalogue and the bouts derived from its closed states.
@@ -1024,6 +1024,10 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
         self.metadata_key = metadata_key or "mock_ethogram"
         super().__init__(verbose=verbose)
 
+    @classmethod
+    def get_available_event_sources(cls) -> list[str]:
+        return []
+
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -1044,9 +1048,6 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
             dict(behavior="Grooming", definition="The subject grooms.", behavior_type="state"),
             dict(behavior="Glancing", definition="The subject glances at the object.", behavior_type="point"),
         ]
-
-    def _get_ethogram_events(self) -> dict[str, _EventsData]:
-        return self._get_aligned_events_data_dict()
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()

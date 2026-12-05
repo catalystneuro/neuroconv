@@ -8,7 +8,7 @@ Both interfaces take an ``event_extraction_configuration`` to select which lines
 Convert from a .doric HDF5 file
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainterface.DoricEventsInterface` for either ``.doric`` HDF5 layout: the modern one (root group ``DataAcquisition``, digital lines in ``DigitalIO`` groups) and the legacy "EPConsole" one (root group ``Traces``, digital lines the ``DI--O-*`` streams under each console). The layout is detected from the file, so the same call reads both. Each line is edge-detected; by default each event is one high pulse (onset at the rising edge, duration to the falling edge). ``session_start_time`` is read from the file's ``Created`` attribute when present, which the legacy layout does not carry.
+Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainterface.DoricEventsInterface` for either ``.doric`` HDF5 layout: the modern one (root group ``DataAcquisition``, digital lines in ``DigitalIO`` groups) and the legacy "EPConsole" one (root group ``Traces``, digital lines the ``DI--O-*`` streams under each console). The layout is detected from the file, so the same call reads both. Each line is edge-detected; by default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. ``session_start_time`` is read from the file's ``Created`` attribute when present, which the legacy layout does not carry.
 
 .. code-block:: python
 
@@ -30,7 +30,7 @@ Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainte
 Convert from a DoricStudio CSV export
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriccsveventsdatainterface.DoricCSVEventsInterface` for the DoricStudio CSV export. The digital IO columns (grouped under ``Digital I/O`` in the export's two-row header) are read the same way; by default each event is one high pulse (onset at the rising edge, duration to the falling edge). The CSV export carries no session start time, so it must be set explicitly.
+Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriccsveventsdatainterface.DoricCSVEventsInterface` for the DoricStudio CSV export. The digital IO columns (grouped under ``Digital I/O`` in the export's two-row header) are read the same way; by default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. The CSV export carries no session start time, so it must be set explicitly.
 
 .. code-block:: python
 
