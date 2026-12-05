@@ -22,8 +22,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
     (``DI/O-1``) form one source, ``DigitalIO``, as in :class:`.DoricEventsInterface`, and the events
     derived from a line are set by ``event_extraction_configuration``. Each event type is written as its own
     ``pynwb.event.EventsTable`` into ``nwbfile.events``. By default every line is read as a high pulse (each
-    rising edge is an event onset, its duration the span to the next falling edge). A line that never toggles still yields its event type, written as a zero-row
-    table, since the type existed in the recording and nothing fired.
+    rising edge is an event onset, its duration the span to the next falling edge). A line that never toggles gets no
+    table, so a default run reads every line when the interface is constructed.
 
     This reads the DoricStudio CSV export only; the ``.doric`` HDF5 layouts are handled by
     :class:`.DoricEventsInterface`. The CSV export carries no session start time, so the user must
@@ -58,7 +58,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             "on_change": {"onset": "rising"}}}}``. A numbered line is counted from 0 on ``DigitalIO``, so
             ``DI/O-1`` is line 0. ``get_available_event_sources`` lists the sources in a file.
 
-            If None (default), every line becomes an event type named after its column (``DI/O-1``), read
+            If None (default), every line with events becomes an event type named after its column (``DI/O-1``), read
             from each rising change to the next falling change, so each event is one high pulse with its
             duration. This assumes an active-high line.
         detection_configuration : dict, optional
@@ -72,6 +72,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             Whether to print status messages, default = False.
         """
         self.metadata_key = metadata_key or "doric_events"
+        # The default reads the lines before the base class stores `source_data`.
+        self._file_path = file_path
         self._time_column, digital_columns = self._discover_columns(file_path)
         # source -> {line position: column}.
         self._source_lines = self._get_source_lines(digital_columns)
@@ -93,7 +95,8 @@ class DoricCSVEventsInterface(BaseEventsInterface):
                 stacklevel=2,
             )
             event_extraction_configuration = _translate_detection_configuration(detection_configuration, line_addresses)
-        if event_extraction_configuration is None:
+        default_configuration = event_extraction_configuration is None
+        if default_configuration:
             event_extraction_configuration = {
                 column_name: {
                     "event_source": source,
@@ -113,11 +116,27 @@ class DoricCSVEventsInterface(BaseEventsInterface):
                     f"not record. Recorded lines: {sorted(self._source_lines[source])}."
                 )
         self._event_extraction_configuration = configuration
+
+        events_data_dict = None
+        if default_configuration:
+            # With no configuration a line gets a table only when it has events, so the lines are read here.
+            self._events_data_dict = None
+            events_data_dict = {
+                event_type_source_id: events
+                for event_type_source_id, events in self._get_events_data_dict().items()
+                if len(events.timestamps)
+            }
+            self._event_extraction_configuration = {
+                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+            }
+
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
             verbose=verbose,
         )
+        # The base class empties the cache, so the events of a default run are kept instead of read again.
+        self._events_data_dict = events_data_dict
 
     @classmethod
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
@@ -189,10 +208,9 @@ class DoricCSVEventsInterface(BaseEventsInterface):
 
         # Identity-in-header: each digital column name is its own event type. The column name is kept as
         # the event_type_source_id, but the human-facing event_name drops the "/" (an NWB object name
-        # cannot contain a slash), so "DI/O-1" seeds a table named "DIO-1". Only lines that carry at
-        # least one event appear. Derived from the configuration rather than from the events or the plan,
-        # so metadata costs no data read and does not depend on a plan existing: whether a line happened
-        # to fire does not change which event types the configuration asked for.
+        # cannot contain a slash), so "DI/O-1" seeds a table named "DIO-1". With a configuration the entries
+        # come from it and no line is read: the event types are what was asked for, also a line that never
+        # fired. With no configuration they are the lines with events, read when the interface was constructed.
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
                 "event_name": event_type_source_id.replace("/", ""),
@@ -210,7 +228,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         if self._events_data_dict is not None:
             return self._events_data_dict
 
-        dataframe = self._read_doric_csv(self.source_data["file_path"])
+        dataframe = self._read_doric_csv(self._file_path)
         time = dataframe[self._time_column].to_numpy(dtype="float64")
 
         events_data_dict = {}

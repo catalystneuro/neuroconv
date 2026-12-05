@@ -18,20 +18,16 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     """DoricEventsInterface edge-detects each DigitalIO line of a modern ``.doric`` file.
 
     ``single_line.doric`` (modern DataAcquisition layout, ~1000 Hz) has one toggling line ``Camera1``
-    (six single-sample pulses) and a held-constant line ``DigitalCh1`` (an event type that never fired,
-    written as a zero-row table), plus a ``Created`` session timestamp.
+    (six single-sample pulses) and a held-constant line ``DigitalCh1``, which gets no table by default,
+    plus a ``Created`` session timestamp.
     """
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("Camera1", "DigitalIO")
-    expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
-    expected_columns_per_table = {
-        "Camera1": ("timestamp", "line_index", "line_change", "duration"),
-        # A table with no rows is read back with its columns in alphabetical order.
-        "DigitalCh1": ("line_change", "line_index", "timestamp"),
-    }
-    expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
+    expected_rows_per_table = {"Camera1": 6}
+    expected_columns_per_table = {"Camera1": ("timestamp", "line_index", "line_change", "duration")}
+    expected_temporal_alignment_keys = ("Camera1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
     @pytest.fixture
@@ -58,14 +54,6 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         # Single-sample pulses at ~1000 Hz: each high period is one frame (~0.001 s).
         expected_durations = [0.001, 0.001, 0.001, 0.001, 0.001, 0.001]
         assert np.allclose(camera_events["duration"][:], expected_durations, atol=1e-6)
-
-    def test_unfired_line_writes_a_zero_row_table(self, interface):
-        """A constant line is still an event type: the type existed in the recording, nothing fired."""
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        constant_line_events = nwbfile.get_events_table("DigitalCh1")
-        assert len(constant_line_events) == 0
 
     def test_rising_detection_is_onset_only(self):
         """An onset with no end reads point events (onset timestamps only, no duration column)."""
@@ -106,6 +94,36 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         assert np.allclose(rising_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
         # Each pulse is one sample wide, so every falling edge trails its rising edge by one frame.
         assert np.allclose(falling_events["timestamp"][:], [0.003, 0.019, 0.036, 0.052, 0.069, 0.086])
+
+
+class TestDoricEventsConfiguredIdleLine(EventsInterfaceTestMixin):
+    """A line named in the configuration that never toggles is written as an empty table, beside a line that does."""
+
+    # In single_line.doric, DigitalCh1 is line 0 of DigitalIO and is held constant for the whole recording.
+    # Camera1 is line 0 of its own source and carries six single-sample pulses.
+    FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
+    data_interface_cls = DoricEventsInterface
+    expected_event_sources = ("Camera1", "DigitalIO")
+    expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
+    expected_columns_per_table = {
+        "Camera1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "DigitalCh1": ("line_change", "line_index", "timestamp"),
+    }
+    expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
+    interface_kwargs = dict(
+        file_path=FILE_PATH,
+        event_extraction_configuration={
+            "Camera1": {
+                "event_source": "Camera1",
+                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+            "DigitalCh1": {
+                "event_source": "DigitalIO",
+                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+        },
+    )
 
 
 class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
