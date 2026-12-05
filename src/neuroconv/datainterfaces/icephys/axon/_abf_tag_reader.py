@@ -42,6 +42,7 @@ _TAG_TYPE_NAMES = {
 }
 """The `ABF_*TAG` constants of `ABFHEADR.H`."""
 
+_TIME_TAG_TYPE = 0
 _ANNOTATION_TAG_TYPE = 5
 
 _ABF2_SECTION_NAMES = [
@@ -108,8 +109,9 @@ class _ABFTags:
     session_start_time: datetime | None
     tags: np.ndarray
     """Structured, one row per tag in file order: `time` (the raw `lTagTime`), `time_in_seconds`, `type`,
-    `type_name`, `comment`, `voice_tag_or_annotation_index`, `annotation` (the text an annotation tag points
-    to) and `sweep_index` (-1 for a tag outside the recorded sweeps)."""
+    `type_name`, `comment` (None for a time tag with no comment), `voice_tag_or_annotation_index`, `annotation`
+    (the text an annotation tag points to, None for other tags) and `sweep_index` (-1 for a tag outside the
+    recorded sweeps)."""
     sweep_starts_in_seconds: np.ndarray
     sweep_durations_in_seconds: np.ndarray
 
@@ -169,9 +171,11 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
     for index, raw_tag in enumerate(raw_tags):
         tag_type = int(raw_tag["type"])
         tags[index]["type_name"] = _TAG_TYPE_NAMES.get(tag_type, f"unknown_tag_{tag_type}")
-        tags[index]["comment"] = raw_tag["comment"].split(b"\x00", 1)[0].decode("latin-1").rstrip(" ")
+        comment = raw_tag["comment"].split(b"\x00", 1)[0].decode("latin-1").rstrip(" ")
+        # A time tag has nothing to say when its comment is empty.
+        tags[index]["comment"] = None if tag_type == _TIME_TAG_TYPE and comment == "" else comment
         reference = int(raw_tag["voice_tag_or_annotation_index"])
-        tags[index]["annotation"] = ""
+        tags[index]["annotation"] = None
         if tag_type == _ANNOTATION_TAG_TYPE:
             if not 0 <= reference < len(annotations):
                 raise ValueError(f"Tag {index} in '{file_path.name}' references missing annotation {reference}.")

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from pydantic import FilePath, validate_call
 
-from ._abf_tag_reader import _ANNOTATION_TAG_TYPE, read_abf_tags
+from ._abf_tag_reader import read_abf_tags
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools.events import _separate_events
 
@@ -63,16 +63,11 @@ class AxonEventsInterface(BaseEventsInterface):
         if self._events_data_dict is not None:
             return self._events_data_dict
         tags = self._abf_tags.tags
-        # The values to split on are the values written. A comment of a time tag that is empty, and the annotation
-        # of a tag that is not an annotation tag, have nothing to say and are None.
-        comment_is_missing = (tags["type"] == 0) & (tags["comment"] == "")
-        annotation_is_missing = tags["type"] != _ANNOTATION_TAG_TYPE
         payload = {
-            "tag_time": tags["time"],
             "tag_type": tags["type_name"],
-            "comment": np.where(comment_is_missing, None, tags["comment"]),
+            "comment": tags["comment"],
             "voice_tag_or_annotation_index": tags["voice_tag_or_annotation_index"],
-            "annotation": np.where(annotation_is_missing, None, tags["annotation"]),
+            "annotation": tags["annotation"],
             "sweep_index": tags["sweep_index"],
         }
         configuration = self._configuration
