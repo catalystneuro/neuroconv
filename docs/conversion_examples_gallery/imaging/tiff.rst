@@ -17,7 +17,7 @@ If the source format has no NeuroConv interface, but ImageMagick can read
 its individual frames, you can assemble a single-channel movie from those
 frames. This example assumes identically sized grayscale images with
 zero-padded sequential names, so the shell lists the frames in recording
-order:
+order. Install ImageMagick 7 separately to use the ``magick`` command:
 
 .. code-block:: bash
 
