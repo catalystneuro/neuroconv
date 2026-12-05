@@ -89,13 +89,11 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
+    expected_rows_per_table = {"Digital1": 37}
     expected_columns_per_table = {
         "Digital1": ("timestamp", "line_index", "line_change", "duration"),
-        # A table with no rows is read back with its columns in alphabetical order.
-        "Digital2": ("line_change", "line_index", "timestamp"),
     }
-    expected_temporal_alignment_keys = ("digital_1", "digital_2")
+    expected_temporal_alignment_keys = ("digital_1",)
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
 
@@ -121,11 +119,6 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
         # The window ends on a low sample, so no high period in it is left open.
         assert not np.isnan(np.asarray(pulses["duration"][:])).any()
 
-        # A line that never toggled is still an event type: it was recorded, nothing fired. hdmf only
-        # materializes the optional duration column once a row supplies one, so a zero-row table has none.
-        idle = nwbfile.get_events_table("Digital2")
-        assert len(idle) == 0
-
         nwbfile.read_io.close()
 
 
@@ -139,13 +132,11 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
+    expected_rows_per_table = {"Digital1": 33}
     expected_columns_per_table = {
         "Digital1": ("timestamp", "line_index", "line_change", "duration"),
-        # A table with no rows is read back with its columns in alphabetical order.
-        "Digital2": ("line_change", "line_index", "timestamp"),
     }
-    expected_temporal_alignment_keys = ("digital_1", "digital_2")
+    expected_temporal_alignment_keys = ("digital_1",)
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
 
@@ -178,7 +169,6 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
         assert np.isnan(durations[-1])
         assert not np.isnan(durations[:-1]).any()
 
-        assert len(nwbfile.get_events_table("Digital2")) == 0
         nwbfile.read_io.close()
 
 
@@ -218,6 +208,36 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
             assert_allclose(pulses["duration"][:], widths_of(self.expected_pulse_widths[signal_source_id]))
 
         nwbfile.read_io.close()
+
+
+class TestPyPhotometryConfiguredIdleLine(EventsInterfaceTestMixin):
+    """A line named in the configuration that never toggles is written as an empty table, beside a line that does."""
+
+    # digital_2 is line 1 of this window and stays low for the whole window. digital_1 is line 0 and carries
+    # 37 high pulses.
+    file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
+    data_interface_cls = PyPhotometryEventsInterface
+    expected_event_sources = ("digital",)
+    expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "Digital2": ("line_change", "line_index", "timestamp"),
+    }
+    expected_temporal_alignment_keys = ("digital_1", "digital_2")
+    interface_kwargs = dict(
+        file_path=file_path,
+        event_extraction_configuration={
+            "digital_1": {
+                "event_source": "digital",
+                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+            "digital_2": {
+                "event_source": "digital",
+                "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+        },
+    )
 
 
 def write_ppd_file(tmp_path, digital_line_1, digital_line_2):
