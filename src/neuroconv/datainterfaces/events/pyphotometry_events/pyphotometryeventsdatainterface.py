@@ -9,7 +9,7 @@ from pydantic import FilePath, validate_call
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...fiber_photometry.pyphotometry._file_reader import _digital_input_count, _get_layout, _read_header, _read_ppd
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 from ....utils import DeepDict
 
@@ -167,12 +167,13 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
 
         # Each event_type_source_id resolved from the configuration is its own event type, and event_name
         # (the human-facing label) defaults to that identifier. A .ppd carries no meaning for a line, not
-        # even a label, so only the name is seeded here. Derived from the configuration rather than from
+        # even a label, so only the name and the columns of the change are seeded here. Derived from the configuration rather than from
         # the events, so whether a line happened to fire does not change which event types the
         # configuration asked for.
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -200,11 +201,12 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             # The reader hands each line over as its own 0/1 signal. Placing it back at its position on the
             # source lets the entry address the line as it would in a word.
             word = np.asarray(digital_signal.data).astype("uint8") << line
-            onsets, durations = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
+            onsets, durations, payload = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
             events_data_dict[event_type_source_id] = _EventsData(
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

@@ -493,7 +493,7 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("line_8",)
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"Line8": 3}
-    expected_columns_per_table = {"Line8": ("timestamp",)}
+    expected_columns_per_table = {"Line8": ("timestamp", "line_index", "line_change")}
 
     def check_extracted_metadata(self, metadata: dict):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
@@ -502,8 +502,21 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         session_start_time = metadata["NWBFile"]["session_start_time"]
         assert session_start_time == expected_session_start_time
 
-        # The rises of one line carry no code, so the event type has no columns to describe.
-        expected_line_8_metadata = {"event_name": "line_8"}
+        # The rises of one line carry no code, only the line and the direction of its change.
+        expected_line_8_metadata = {
+            "event_name": "line_8",
+            "columns": {
+                "line_index": {
+                    "column_name": "line_index",
+                    "description": "The position of the line that changed, counted from 0.",
+                },
+                "line_change": {
+                    "column_name": "line_change",
+                    "description": "The direction of the change of the line at the event's timestamp.",
+                    "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+                },
+            },
+        }
         line_8_metadata = metadata["Events"]["blackrock_events"]["event_types"]["line_8"]
         assert line_8_metadata == expected_line_8_metadata
 

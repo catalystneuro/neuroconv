@@ -10,7 +10,7 @@ from pydantic import FilePath, validate_call
 from neuroconv.utils import DeepDict
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 
 
@@ -281,12 +281,13 @@ class DoricEventsInterface(BaseEventsInterface):
 
         # Each event_type_source_id resolved from the configuration is its own event type, and event_name
         # (the human-facing label) defaults to that identifier. A .doric file ships no meaning for a line,
-        # so only the name is seeded here. Derived from the configuration rather than from the events or
+        # so only the name and the columns of the change are seeded here. Derived from the configuration rather than from the events or
         # the plan, so metadata costs no data read and does not depend on a plan existing: whether a line
         # happened to fire does not change which event types the configuration asked for.
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -310,7 +311,7 @@ class DoricEventsInterface(BaseEventsInterface):
                 # Doric stores each line as its own 0/1 dataset. Placing it back at its position on the
                 # source lets the entry address the line as it would in a word.
                 word = np.asarray(f[paths["data_path"]][:]).astype("uint64") << line
-                onsets, durations = _detect_occurrences(
+                onsets, durations, payload = _detect_occurrences(
                     entry=entry,
                     trace=word,
                     timestamps=np.asarray(f[paths["time_path"]][:], dtype="float64"),
@@ -319,6 +320,7 @@ class DoricEventsInterface(BaseEventsInterface):
                     event_type_source_id=event_type_source_id,
                     timestamps=onsets,
                     durations=durations,
+                    payload=payload,
                 )
 
         self._events_data_dict = events_data_dict

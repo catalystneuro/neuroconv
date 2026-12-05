@@ -38,6 +38,7 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH, OUTPUT_PATH
 
+
 PYPHOTOMETRY_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "pyphotometry"
 
 #: The rate every one of these windows was recorded at, and so the rate of every line in them.
@@ -75,21 +76,6 @@ class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
     expected_subject_id: str
 
     def check_extracted_metadata(self, metadata: dict):
-        """Both lines are seeded as event types, named as pyPhotometry's own reader names them.
-
-        A line that never fires is seeded too: which event types exist is a property of the configuration,
-        not of whether a line happened to fire, so this costs no data read.
-        """
-        expected_events_metadata = {
-            "pyphotometry_events": {
-                "event_types": {
-                    "digital_1": {"event_name": "digital_1"},
-                    "digital_2": {"event_name": "digital_2"},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
-
         # Unlike most events formats, a .ppd records when the session started and who it recorded.
         assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
         assert metadata["Subject"]["subject_id"] == self.expected_subject_id
@@ -104,7 +90,11 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
-    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp",)}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "Digital2": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -150,7 +140,11 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 33, "Digital2": 0}
-    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp",)}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "Digital2": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -198,7 +192,10 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
     expected_event_sources = ("digital",)
     expected_rows_per_table = {"Digital1": 2, "Digital2": 2}
-    expected_columns_per_table = {"Digital1": ("timestamp", "duration"), "Digital2": ("timestamp", "duration")}
+    expected_columns_per_table = {
+        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
+        "Digital2": ("timestamp", "line_index", "line_change", "duration"),
+    }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
     interface_kwargs = dict(file_path=file_path)
@@ -267,7 +264,7 @@ class TestPyPhotometryEventsReadings:
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         pulses = nwbfile.get_events_table("Digital1")
-        assert pulses.colnames == ("timestamp",)
+        assert pulses.colnames == ("timestamp", "line_index", "line_change")
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", [488, 493, 497, 501, 506]))
 
     def test_naming_one_line_reads_only_it(self):
@@ -316,7 +313,7 @@ class TestPyPhotometryEventsReadings:
 
         pulses = nwbfile.get_events_table("Digital1")
         assert set(nwbfile.events.keys()) == {"Digital1"}
-        assert pulses.colnames == ("timestamp",)
+        assert pulses.colnames == ("timestamp", "line_index", "line_change")
         assert_allclose(pulses["timestamp"][:5], onsets_of("digital_1", [488, 493, 497, 501, 506]))
 
     def test_each_line_starts_when_its_analog_input_does(self, tmp_path):

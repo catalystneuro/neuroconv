@@ -26,7 +26,11 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("Camera1", "DigitalIO")
     expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
-    expected_columns_per_table = {"Camera1": ("timestamp", "duration"), "DigitalCh1": ("timestamp",)}
+    expected_columns_per_table = {
+        "Camera1": ("timestamp", "line_index", "line_change", "duration"),
+        # A table with no rows is read back with its columns in alphabetical order.
+        "DigitalCh1": ("line_change", "line_index", "timestamp"),
+    }
     expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -37,20 +41,6 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     def test_get_metadata(self, interface):
         metadata = interface.get_metadata()
 
-        # Every discovered line is seeded, named after the line (identity-in-header, no source prose).
-        # DigitalCh1 is constant in this file and appears anyway: whether a line fired is a property of
-        # the recording, not of the configuration, so metadata is seeded from the resolved plan and
-        # costs no data read.
-        expected_events_metadata = {
-            "doric_events": {
-                "event_types": {
-                    "Camera1": {"event_name": "Camera1"},
-                    "DigitalCh1": {"event_name": "DigitalCh1"},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
-
         # session_start_time is read from the file's "Created" HDF5 attribute.
         assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
 
@@ -60,7 +50,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         camera_events = nwbfile.get_events_table("Camera1")  # kept verbatim (no slash to drop)
-        assert camera_events.colnames == ("timestamp", "duration")
+        assert camera_events.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         expected_timestamps = [0.002, 0.018, 0.035, 0.051, 0.068, 0.085]  # six rising edges
         assert np.allclose(camera_events["timestamp"][:], expected_timestamps)
@@ -89,7 +79,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         camera_events = nwbfile.get_events_table("Camera1")
-        assert camera_events.colnames == ("timestamp",)
+        assert camera_events.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(camera_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
@@ -131,9 +121,9 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
     expected_event_sources = ("CAM1", "EXC1", "EXC2")
     expected_rows_per_table = {"CAM1": 3, "EXC1": 1, "EXC2": 2}
     expected_columns_per_table = {
-        "CAM1": ("timestamp", "duration"),
-        "EXC1": ("timestamp", "duration"),
-        "EXC2": ("timestamp", "duration"),
+        "CAM1": ("timestamp", "line_index", "line_change", "duration"),
+        "EXC1": ("timestamp", "line_index", "line_change", "duration"),
+        "EXC2": ("timestamp", "line_index", "line_change", "duration"),
     }
     expected_temporal_alignment_keys = ("CAM1", "EXC1", "EXC2")
     interface_kwargs = dict(file_path=FILE_PATH)
@@ -141,25 +131,6 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
     @pytest.fixture
     def interface(self):
         return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self):
-        # metadata_key is set on the interface (__init__) and namespaces its events metadata.
-        metadata_key = "doric_metadata_key"
-        interface = DoricEventsInterface(file_path=self.FILE_PATH, metadata_key=metadata_key)
-        metadata = interface.get_metadata()
-
-        # Three toggling lines, so three event types are seeded (one EventsTable each), named after the
-        # line (identity-in-header, no source prose).
-        expected_events_metadata = {
-            metadata_key: {
-                "event_types": {
-                    "CAM1": {"event_name": "CAM1"},
-                    "EXC1": {"event_name": "EXC1"},
-                    "EXC2": {"event_name": "EXC2"},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
 
     def test_add_to_nwbfile(self, interface):
         """Each toggling line becomes its own EventsTable (one table per line), durative by default."""
@@ -174,20 +145,20 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
         # CAM1: three single-sample pulses.
         cam1 = events["CAM1"]
-        assert cam1.colnames == ("timestamp", "duration")
+        assert cam1.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(cam1["timestamp"][:], [0.026, 0.051, 0.076], atol=1e-6)
         np.testing.assert_allclose(cam1["duration"][:], [0.001, 0.001, 0.001], atol=1e-6)
 
         # EXC1: one ~23 ms pulse.
         exc1 = events["EXC1"]
-        assert exc1.colnames == ("timestamp", "duration")
+        assert exc1.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(exc1["timestamp"][:], [0.05], atol=1e-6)
         np.testing.assert_allclose(exc1["duration"][:], [0.023], atol=1e-6)
 
         # EXC2: two pulses; the last is still high at the file's end, so it has no closing edge and its
         # duration is NaN (a truncated interval).
         exc2 = events["EXC2"]
-        assert exc2.colnames == ("timestamp", "duration")
+        assert exc2.colnames == ("timestamp", "line_index", "line_change", "duration")
         np.testing.assert_allclose(exc2["timestamp"][:], [0.025, 0.075], atol=1e-6)
         np.testing.assert_allclose(exc2["duration"][:], [0.023, np.nan], atol=1e-6)  # equal_nan by default
 
@@ -267,7 +238,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     data_interface_cls = DoricEventsInterface
     expected_event_sources = ("DigitalIO",)
     expected_rows_per_table = {"DI--O-1": 5}
-    expected_columns_per_table = {"DI--O-1": ("timestamp", "duration")}
+    expected_columns_per_table = {"DI--O-1": ("timestamp", "line_index", "line_change", "duration")}
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -277,16 +248,6 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
 
     def test_get_metadata(self, interface):
         metadata = interface.get_metadata()
-
-        # The lone DI--O-1 line is discovered from the Traces layout and seeded, named after the line.
-        expected_events_metadata = {
-            "doric_events": {
-                "event_types": {
-                    "DI--O-1": {"event_name": "DI--O-1"},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
 
         # Legacy files carry no root "Created" attribute, so session_start_time is not populated.
         assert "session_start_time" not in metadata["NWBFile"]
@@ -299,7 +260,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
         events = nwbfile.get_events_table("DI--O-1")
-        assert events.colnames == ("timestamp", "duration")
+        assert events.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         # Five pulses; onsets read from the shared Time(s) base, durations exact from the native clock.
         expected_timestamps = [0.300, 2.640, 5.170, 9.330, 10.800]

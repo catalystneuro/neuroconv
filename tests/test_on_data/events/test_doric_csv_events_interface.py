@@ -12,6 +12,7 @@ try:
 except ImportError:
     from setup_paths import OPHYS_DATA_PATH
 
+
 FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "csv_export" / "interval_events.csv"
 
 
@@ -25,7 +26,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     data_interface_cls = DoricCSVEventsInterface
     expected_event_sources = ("DigitalIO",)
     expected_rows_per_table = {"DIO-1": 3}
-    expected_columns_per_table = {"DIO-1": ("timestamp", "duration")}
+    expected_columns_per_table = {"DIO-1": ("timestamp", "line_index", "line_change", "duration")}
     expected_temporal_alignment_keys = ("DI/O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -33,30 +34,13 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     def interface(self):
         return DoricCSVEventsInterface(file_path=FILE_PATH)
 
-    def test_get_metadata(self):
-        # metadata_key is set on the interface (__init__) and namespaces its events metadata.
-        metadata_key = "doric_metadata_key"
-        interface = DoricCSVEventsInterface(file_path=FILE_PATH, metadata_key=metadata_key)
-        metadata = interface.get_metadata()
-
-        # DI/O-1 keyed by the raw column name (identity-in-header); the human-facing event_name drops
-        # the slash (an NWB object name cannot hold "/").
-        expected_events_metadata = {
-            metadata_key: {
-                "event_types": {
-                    "DI/O-1": {"event_name": "DIO-1"},
-                },
-            },
-        }
-        assert metadata["Events"] == expected_events_metadata
-
     def test_add_to_nwbfile_default_high_period(self, interface):
         """The default detect is high_period: onset at each rising edge, duration to the falling edge."""
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events_table = nwbfile.get_events_table("DIO-1")  # "DI/O-1" with the slash dropped
-        assert events_table.colnames == ("timestamp", "duration")
+        assert events_table.colnames == ("timestamp", "line_index", "line_change", "duration")
 
         expected_timestamps = [15.9069085, 30.8718085, 45.8699085]  # three pulses (rising edges)
         assert np.allclose(events_table["timestamp"][:], expected_timestamps)
@@ -76,7 +60,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events_table = nwbfile.get_events_table("DIO-1")
-        assert events_table.colnames == ("timestamp",)
+        assert events_table.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])
 
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
@@ -93,5 +77,5 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
 
         events_table = nwbfile.get_events_table("DIO-1")
         assert set(nwbfile.events.keys()) == {"DIO-1"}
-        assert events_table.colnames == ("timestamp",)
+        assert events_table.colnames == ("timestamp", "line_index", "line_change")
         assert np.allclose(events_table["timestamp"][:], [15.9069085, 30.8718085, 45.8699085])

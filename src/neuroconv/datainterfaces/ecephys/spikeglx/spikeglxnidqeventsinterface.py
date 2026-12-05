@@ -6,6 +6,7 @@ import numpy as np
 
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools.events import (
+    _on_change_columns,
     _resolve_event_types,
     _validate_detection_configuration,
 )
@@ -315,12 +316,13 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
 
         Derived from the configuration rather than from the events, so metadata costs no trace read:
         whether a line happened to fire does not change which event types the configuration asked for.
-        The NIDQ board ships no meaning for a line, so only the name is seeded.
+        The NIDQ board ships no meaning for a line, so the name and the columns of the change are seeded.
         """
         metadata = super().get_metadata()
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -353,7 +355,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 # Analog channels are read the same way, so a `binarize` cut point is expressed in the
                 # signal's stored values, matching every other interface using this grammar.
                 traces[signal_source_id] = np.ravel(self.recording_extractor.get_traces(channel_ids=[channel_id]))
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=traces[signal_source_id],
                 timestamps=self.recording_extractor.sample_index_to_time,
@@ -362,6 +364,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict
