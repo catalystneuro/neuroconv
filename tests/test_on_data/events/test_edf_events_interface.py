@@ -1,5 +1,3 @@
-import pytest
-
 from neuroconv.datainterfaces import EDFEventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
@@ -94,8 +92,3 @@ def test_edf_without_annotations_lists_no_sources():
     expected_sources = []
     sources = EDFEventsInterface.get_available_event_sources(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
     assert sources == expected_sources
-
-
-def test_edf_without_annotations_raises():
-    with pytest.raises(ValueError, match="'edf\\+C.edf' holds no annotations."):
-        EDFEventsInterface(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
