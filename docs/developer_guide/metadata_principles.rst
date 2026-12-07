@@ -167,7 +167,7 @@ signal lives in the name rather than the description because a ``Device`` requir
 so rule 1 of the previous section says the description is omitted. NWB Inspector's
 ``check_name_placeholder`` flags any object whose name contains "placeholder" in any case, so every
 placeholder object a modality adds keeps that word in its name. The prefix also keeps an invented object
-from colliding with a name a user is likely to choose: ``Microscope`` is the commonest device name in
+from colliding with a name a user is likely to choose: ``Microscope`` is the most common device name in
 published ophys files on DANDI, and devices named ``Device`` and ``Amplifier`` are both in use there as
 stated values.
 
