@@ -676,6 +676,7 @@ docs = [
     "sphinx-toggleprompt==0.6.0",  # Latest as of April 2025.
     "sphinx-copybutton==0.5.2",  # Latest as of April 2025.
     "sphinx-design==0.7.0; python_version>='3.11'",  # Used by metadata_templates.rst to show the YAML and JSON forms of each template in tabs.
+    "sphinxcontrib-mermaid==2.1.1",
     "pydata_sphinx_theme==0.16.1",  # Latest as of April 2025.
     "roiextractors",  # Needed for the API documentation
     "spikeinterface>=0.106.0",  # Needed for the API documentation
