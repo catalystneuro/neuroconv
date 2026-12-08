@@ -21,7 +21,7 @@ class TestIntanAnalogEventsInterfaceErrors:
         "ANALOG-IN-1": {
             "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         }
     }
 
@@ -44,7 +44,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-IN-1": {
             "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         }
     }
     data_interface_cls = IntanAnalogEventsInterface

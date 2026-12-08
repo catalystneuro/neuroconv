@@ -124,11 +124,11 @@ word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
     >>> event_extraction_configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "XD0",
-    ...         "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "trial_start": {
     ...         "event_source": "XD0",
-    ...         "detection": {"lines": [1], "on_change": {"onset": "rising"}},
+    ...         "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
     ...     },
     ... }
     >>> interface = SpikeGLXNIDQInterface(
@@ -169,7 +169,7 @@ to get more lines out of a board. Each analog channel is a source of its own, cu
     ...     "lever_press": {
     ...         "event_source": "XA3",
     ...         "signal_conditioning": {"binarize": 550.0},
-    ...         "detection": {"on_change": {"onset": "rising"}},
+    ...         "event_detection": {"on_change": {"onset": "rising"}},
     ...     },
     ... }
 

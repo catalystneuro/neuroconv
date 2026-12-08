@@ -70,7 +70,7 @@ class DoricEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier. Each entry names a source in ``event_source``, picks one of
             its lines in ``detection={"lines": [line], ...}`` and says which changes are events with
-            ``on_change``, for example ``{"camera": {"event_source": "Camera1", "detection": {"lines": [0],
+            ``on_change``, for example ``{"camera": {"event_source": "Camera1", "event_detection": {"lines": [0],
             "on_change": {"onset": "rising"}}}}``. A numbered line is counted from 0 on ``DigitalIO``, so
             ``DigitalCh1`` is line 0, and a line Doric names on its own is line 0 of its source.
             ``get_available_event_sources`` lists the sources in a file.
@@ -115,16 +115,16 @@ class DoricEventsInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 line_name: {
                     "event_source": source,
-                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for line_name, (source, line) in line_addresses.items()
             }
 
-        available_sources = {source: {"supported_operations": ["detection"]} for source in self._source_lines}
+        available_sources = {source: {"supported_operations": ["event_detection"]} for source in self._source_lines}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
             source = entry["event_source"]
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             if line not in self._source_lines[source]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {source!r}, which the file did "
@@ -323,7 +323,7 @@ class DoricEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         with h5py.File(self._file_path, "r") as f:
             for event_type_source_id, entry in self._event_extraction_configuration.items():
-                line = entry["detection"]["lines"][0]
+                line = entry["event_detection"]["lines"][0]
                 _, paths = self._source_lines[entry["event_source"]][line]
                 # Doric stores each line as its own 0/1 dataset. Placing it back at its position on the
                 # source lets the entry address the line as it would in a word.

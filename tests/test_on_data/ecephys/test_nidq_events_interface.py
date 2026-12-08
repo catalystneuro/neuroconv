@@ -75,7 +75,7 @@ class TestAnalogDerivation:
                 "XA3": {
                     "event_source": "XA3",
                     "signal_conditioning": {"binarize": counts_threshold},
-                    "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
         )
@@ -106,11 +106,11 @@ class TestAnalogDerivation:
                 "XA3": {
                     "event_source": "XA3",
                     "signal_conditioning": {"binarize": 550.0},
-                    "detection": {"on_change": {"onset": "rising"}},
+                    "event_detection": {"on_change": {"onset": "rising"}},
                 },
                 "XD0": {
                     "event_source": "XD0",
-                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 },
             },
         )

@@ -396,11 +396,11 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "task_codes": {
                 "event_source": "digital_inputs",
-                "detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
+                "event_detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
             },
             "trial_start": {
                 "event_source": "digital_inputs",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2, 3, 4, 5, 6, 7],
                     "on_pattern": {"patterns": [[4]], "onset": "entering", "end": "leaving"},
                 },
@@ -487,7 +487,10 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         / "digital_input_16_bit_on_rising_edge.nev",
         digital_inputs_capture_mode="16-bit on rising edge",
         event_extraction_configuration={
-            "line_8": {"event_source": "digital_inputs", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
+            "line_8": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [8], "on_change": {"onset": "rising"}},
+            },
         },
     )
     expected_temporal_alignment_keys = ("line_8",)
@@ -620,7 +623,10 @@ class TestBlackrockEventsInterfaceEdgeCases:
     def test_detection_without_capture_mode_raises(self):
         file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
         configuration = {
-            "line_0": {"event_source": "digital_inputs", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "line_0": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
         }
 
         expected_message = (

@@ -653,17 +653,17 @@ class TestEventSourceResolution:
             MockInterfaceWithoutEventSources()
 
     def test_extraction_configuration_rejects_unsupported_operation(self):
-        configuration = {"requested": {"event_source": "events", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"requested": {"event_source": "events", "event_detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
-            "Event extraction entry 'requested' requests unsupported operations ['detection'] for source 'events'. "
-            "Supported operations: ['separation']."
+            "Event extraction entry 'requested' requests unsupported operations ['event_detection'] "
+            "for source 'events'. Supported operations: ['separation']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
 
 class TestEventDetection:
-    """``detection`` on the sampled sources of ``MockEventsInterface``.
+    """``event_detection`` on the sampled sources of ``MockEventsInterface``.
 
     ``digital_port`` holds three lines sampled every 0.1 s. Line 0 rises at 0.1, 0.5 and 0.9 s and falls at
     0.3, 0.7 and 1.1 s. Line 1 rises at 0.3 s and falls at 0.8 s. Line 2, a strobe, rises at 0.2, 0.4, 0.7
@@ -673,7 +673,10 @@ class TestEventDetection:
 
     def test_lines_selects_one_bit_of_a_digital_port(self):
         configuration = {
-            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+            "camera": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -690,7 +693,10 @@ class TestEventDetection:
     def test_either_onset_on_a_sampled_line_writes_the_direction_of_each_change(self):
         """With ``"either"``, line 1 rises at 0.3 s and falls at 0.8 s, and ``line_change`` says which is which."""
         configuration = {
-            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "either"}}}
+            "camera": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [1], "on_change": {"onset": "either"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -707,7 +713,7 @@ class TestEventDetection:
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -722,7 +728,7 @@ class TestEventDetection:
             "photodiode": {
                 "event_source": "analog",
                 "signal_conditioning": {"binarize": 2.5},
-                "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -748,7 +754,7 @@ class TestEventDetection:
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0],
                     "on_change": {"onset": "rising"},
                     "timestamp_estimate": timestamp_estimate,
@@ -765,7 +771,7 @@ class TestEventDetection:
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "rising"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "rising"}},
             }
         }
         expected_error = (
@@ -776,16 +782,20 @@ class TestEventDetection:
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_a_digital_source_without_lines_raises(self):
-        configuration = {"camera": {"event_source": "digital_port", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {
+            "camera": {"event_source": "digital_port", "event_detection": {"on_change": {"onset": "rising"}}}
+        }
         expected_error = (
             "Event extraction entry 'camera' detects events on 'digital_port' without naming the line to read. "
-            "Set 'lines' in 'detection', for example 'lines': [0]."
+            "Set 'lines' in 'event_detection', for example 'lines': [0]."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_an_analog_source_without_signal_conditioning_raises(self):
-        configuration = {"photodiode": {"event_source": "analog", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {
+            "photodiode": {"event_source": "analog", "event_detection": {"on_change": {"onset": "rising"}}}
+        }
         expected_error = (
             "Event extraction entry 'photodiode' detects events on 'analog' without 'signal_conditioning'. "
             "Set it to say where the signal is cut into high and low, for example "
@@ -810,7 +820,9 @@ class TestEventDetection:
         At 0.3 s both lines change on the same sample, which is one event. With lines [1, 0] line 1 is
         bit 0, so the codes are 2, 1, 3, 1, 0, 2, 0.
         """
-        configuration = {"codes": {"event_source": "digital_port", "detection": {"lines": lines, "on_code_change": {}}}}
+        configuration = {
+            "codes": {"event_source": "digital_port", "event_detection": {"lines": lines, "on_code_change": {}}}
+        }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
         nwbfile_path = tmp_path / "codes.nwb"
         interface.run_conversion(nwbfile_path=nwbfile_path)
@@ -835,7 +847,7 @@ class TestEventDetection:
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_code_change": {}},
+                "event_detection": {"lines": [0, 1], "on_code_change": {}},
                 "separation": {"by_payload_fields": ["lines_code"], "select": [1, 3]},
             }
         }
@@ -869,7 +881,7 @@ class TestEventDetection:
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
+                "event_detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -897,7 +909,7 @@ class TestEventDetection:
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "falling"}},
+                "event_detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -927,7 +939,7 @@ class TestEventDetection:
         configuration = {
             "trials": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[0, 2], [1, 2]], "onset": "entering", "end": "leaving"},
                 },
@@ -965,7 +977,7 @@ class TestEventDetection:
         configuration = {
             "trials": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[1], [1, 2]], "onset": "entering", "end": "leaving"},
                 },
@@ -1001,7 +1013,7 @@ class TestEventDetection:
         configuration = {
             "exits": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
+                "event_detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -1029,7 +1041,7 @@ class TestEventDetection:
         configuration = {
             "pulses": {
                 "event_source": "line_changes",
-                "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -1052,7 +1064,10 @@ class TestEventDetection:
         events              *              *
         """
         configuration = {
-            "rises": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "rises": {
+                "event_source": "line_changes",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -1077,7 +1092,10 @@ class TestEventDetection:
         events              *    *         *         *
         """
         configuration = {
-            "changes": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "either"}}}
+            "changes": {
+                "event_source": "line_changes",
+                "event_detection": {"lines": [0], "on_change": {"onset": "either"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
