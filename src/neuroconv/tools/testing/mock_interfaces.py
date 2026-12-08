@@ -1884,6 +1884,7 @@ class MockMultiCameraPoseEstimationInterface(BaseMultiCameraPoseEstimationInterf
 
     def __init__(
         self,
+        *,
         num_samples: int = 100,
         num_cameras: int = 2,
         metadata_key: str | None = None,
