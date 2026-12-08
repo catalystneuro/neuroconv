@@ -1,10 +1,9 @@
 import numpy as np
-from numpy.testing import assert_array_equal
 from pynwb import read_nwb
 
 from neuroconv.datainterfaces import AniposeInterface
 from neuroconv.tools.testing.data_interface_mixins import (
-    PoseEstimationInterfaceTestMixin,
+    MultiCameraPoseEstimationInterfaceTestMixin,
 )
 
 try:
@@ -18,7 +17,7 @@ MOUSE_FILE_NAME = "preDT2_JiDT12_reach14_miss.csv"
 FLY_FILE_NAME = "05272019_fly1_0 R3C2  str-cw-0.03 sec.csv"
 
 
-class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceOptimizationReflectedAxes(MultiCameraPoseEstimationInterfaceTestMixin):
     """Points in axes that reflect the calibration's world frame, with the transform stated in their reference frame.
 
     The paper fly: six cameras, spatiotemporal optimization.
@@ -68,6 +67,8 @@ class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestM
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -84,40 +85,8 @@ class TestAniposeInterfaceOptimizationReflectedAxes(PoseEstimationInterfaceTestM
         "and center = [-0.8116521855736445, -2.271989563962612, -3.245917418267869]."
     )
 
-    def check_extracted_metadata(self, metadata: dict):
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
 
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
-        nwbfile.read_io.close()
-
-
-class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceOptimizationWithoutAxes(MultiCameraPoseEstimationInterfaceTestMixin):
     """Points in the calibration's world frame, from a session whose Anipose config sets no axes.
 
     The marmoset: two cameras named "1" and "2", spatiotemporal optimization.
@@ -153,6 +122,8 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesHandD"
@@ -162,40 +133,8 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
     # The `M_*` columns hold the identity and the `center_*` columns zeros
     expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
 
-    def check_extracted_metadata(self, metadata: dict):
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
 
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
-        nwbfile.read_io.close()
-
-
-class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceRansacNonOrthogonalAxes(MultiCameraPoseEstimationInterfaceTestMixin):
     """Points in axes whose transform is not orthogonal, with the transform stated as given in their reference frame.
 
     The paper fly triangulated with RANSAC by Anipose 1.1.24, the current release.
@@ -250,6 +189,8 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -266,40 +207,8 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
         "and center = [-0.77157054223652, 1.9727287118267673, -2.155271123087015]."
     )
 
-    def check_extracted_metadata(self, metadata: dict):
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
 
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
-        nwbfile.read_io.close()
-
-
-class TestAniposeInterfaceHyphenatedNamesMissingPoints(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceHyphenatedNamesMissingPoints(MultiCameraPoseEstimationInterfaceTestMixin):
     """Positions of hyphenated keypoints with half the points missing, written as NaN.
 
     The paper mouse: two cameras, plain triangulation.
@@ -316,6 +225,8 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(PoseEstimationInterfaceTe
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -327,36 +238,10 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(PoseEstimationInterfaceTe
     # The `M_*` columns hold the identity and the `center_*` columns zeros
     expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
 
-    def check_extracted_metadata(self, metadata: dict):
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
-
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
 
         positions = np.stack([keypoint_series.data[:] for keypoint_series in container.pose_estimation_series.values()])
         fraction_of_missing_positions = np.isnan(positions).mean()
@@ -364,7 +249,7 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(PoseEstimationInterfaceTe
         nwbfile.read_io.close()
 
 
-class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceWithoutTransformColumns(MultiCameraPoseEstimationInterfaceTestMixin):
     """Points with an unknown reference frame, from a pose-3d CSV without the `M_*` and `center_*` columns.
 
     The paper mouse triangulated by Anipose 0.5.2, which predates those columns.
@@ -389,6 +274,8 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -398,40 +285,8 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
     # The file does not record the frame transform, so the pose writer fills the field ndx-pose requires
     expected_reference_frame = "unknown"
 
-    def check_extracted_metadata(self, metadata: dict):
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
 
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
-        nwbfile.read_io.close()
-
-
-class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceParenthesizedKeypointNames(MultiCameraPoseEstimationInterfaceTestMixin):
     """Keypoints named with parentheses, `pad(center)` among them kept as a keypoint and not read as the transform.
 
     A Cheese3D mouse face.
@@ -485,6 +340,8 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 300
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 100.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesNoseBottom"
@@ -500,40 +357,3 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
         "[0.0593119984830005, 0.8743019173829955, -0.48174499903618095]] "
         "and center = [-0.7555083483460601, 66.27476531405773, -50.11872852005378]."
     )
-
-    def check_extracted_metadata(self, metadata: dict):
-        container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
-
-        keypoint_names = metadata["Pose"]["Skeletons"]["anipose"]["nodes"]
-        assert keypoint_names == self.expected_keypoint_names
-
-        series_keypoint_names = list(container_entry["PoseEstimationSeries"])
-        assert series_keypoint_names == self.expected_keypoint_names
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        container = nwbfile.processing["behavior"]["PoseEstimationAnipose"]
-        series = container.pose_estimation_series[self.expected_first_series_name]
-
-        data_shape = series.data.shape
-        assert data_shape == (self.expected_number_of_frames, 3)
-
-        rate = series.rate
-        assert rate == self.expected_rate
-
-        starting_time = series.get_starting_time()
-        assert starting_time == self.expected_starting_time
-
-        first_position = series.data[0]
-        assert_array_equal(first_position, self.expected_first_position)
-
-        first_confidence = series.confidence[0]
-        assert first_confidence == self.expected_first_confidence
-
-        # Every keypoint is in the same frame
-        reference_frames = {
-            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
-        }
-        assert reference_frames == {self.expected_reference_frame}
-        nwbfile.read_io.close()

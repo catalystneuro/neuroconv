@@ -59,7 +59,8 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if ".h5" in file_path.suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in file_path.suffixes:
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0)
+            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
+            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
         else:
             raise IOError(f"The file {file_path} passed in is not a valid DeepLabCut output data file.")
 
@@ -425,7 +426,8 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if ".h5" in Path(file_path).suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in Path(file_path).suffixes:
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0)
+            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
+            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
 
         # Ensure individuals in header if needed
         df = _ensure_individuals_in_header(df, self.subject_name)
@@ -637,7 +639,8 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if ".h5" in file_path.suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in file_path.suffixes:
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0)
+            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
+            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
         df = _ensure_individuals_in_header(df, self.subject_name)
         self._animal_dataframe = df.xs(self.subject_name, level="individuals", axis=1)
         return self._animal_dataframe
