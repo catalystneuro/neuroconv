@@ -299,9 +299,9 @@ older file and ``DIGITAL-IN-01`` in a newer one. ``IntanDigitalInterface.get_ava
 lists the ports of a file.
 
 With no ``event_extraction_configuration`` (the default), every line the header exposes becomes one
-event type named after the line, read from each rising change to the next falling change, so each event
-is one high pulse with its duration. A line that was recorded but never toggles is still written, as an
-empty table.
+event type named after the line, with one row per change of the line and ``line_change`` saying whether
+the line rose or fell. A line that was recorded but never toggles gets no
+table.
 
 .. code-block:: python
 
@@ -375,7 +375,7 @@ The threshold is in the stored ADC values.
 .. _intan-event-detections:
 
 **Specifying event detections.** Unlike :py:class:`~neuroconv.datainterfaces.ecephys.intan.intandigitalinterface.IntanDigitalInterface`,
-which by default writes every contiguous high interval on each digital line as an event with a duration,
+which by default writes a row for every change of each digital line,
 :py:class:`~neuroconv.datainterfaces.ecephys.intan.intananalogueventsinterface.IntanAnalogEventsInterface`
 requires an ``event_extraction_configuration``. An ADC trace is continuous, so the configuration supplies
 the threshold that defines its events.

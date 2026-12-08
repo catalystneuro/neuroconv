@@ -30,6 +30,13 @@ class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
     # The readable digital channels that hold events, in header order. The file declares 29 more inputs with no events,
     # and keyboard, recording-control and CinePlex channels, which the interface cannot read.
     expected_event_sources = ("EVT01", "EVT02", "EVT03", "Strobed")
+    expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
+    expected_columns_per_table = {
+        "EVT01": ("timestamp",),
+        "EVT02": ("timestamp",),
+        "EVT03": ("timestamp",),
+        "Strobed": ("timestamp", "strobed_word"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.
@@ -85,14 +92,6 @@ class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
         strobed_word_dtype = nwbfile.events["Strobed"]["strobed_word"][:].dtype
         assert strobed_word_dtype == expected_strobed_word_dtype
 
-        expected_evt01_colnames = ("timestamp",)
-        evt01_colnames = nwbfile.events["EVT01"].colnames
-        assert evt01_colnames == expected_evt01_colnames
-
-        expected_strobed_colnames = ("timestamp", "strobed_word")
-        strobed_colnames = nwbfile.events["Strobed"].colnames
-        assert strobed_colnames == expected_strobed_colnames
-
         nwbfile.read_io.close()
 
 
@@ -107,6 +106,13 @@ class TestLegacyChannelNamesAndRepeatedWords(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("Event001", "Event002", "Event003", "Strobed")
     # The readable digital channels that hold events, in header order. RSTART and RSTOP are left out.
     expected_event_sources = ("Event001", "Event002", "Event003", "Strobed")
+    expected_rows_per_table = {"Event001": 1071, "Event002": 12056, "Event003": 563, "Strobed": 1071}
+    expected_columns_per_table = {
+        "Event001": ("timestamp",),
+        "Event002": ("timestamp",),
+        "Event003": ("timestamp",),
+        "Strobed": ("timestamp", "strobed_word"),
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         # The date and time in the header of the file.

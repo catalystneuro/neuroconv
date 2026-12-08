@@ -26,21 +26,10 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500" / "info.rhd"
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs",)
+    expected_rows_per_table = {"DIGITAL-IN-01": 2}
+    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "line_index", "line_change")}
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    def test_get_metadata(self):
-        """get_metadata (default configuration) seeds one event_type per derived line, under the given
-        metadata_key. Exact equality covers it all: the metadata_key namespace, the source id, the
-        default event_name (the header's channel name), and the absence of ``columns`` (a single line has
-        no value column) and ``event_description`` (an Intan file has no prose for a digital line)."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="my_ttl")
-        metadata = interface.get_metadata()
-
-        # The Events block is namespaced under the given metadata_key ("my_ttl"); the fixture's one
-        # line is the single event_type, named after its header channel name "DIGITAL-IN-01".
-        expected_events = {"my_ttl": {"event_types": {"DIGITAL-IN-01": {"event_name": "DIGITAL-IN-01"}}}}
-        assert metadata["Events"] == expected_events
 
     def test_port_lines(self):
         """The port the line sits on and its position there, read from the header: ``DIGITAL-IN-01`` is
@@ -51,10 +40,8 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
 
     def test_run_conversion(self, tmp_path):
         """Generic end-to-end default: a conversion writes the line to nwbfile.events as an EventsTable
-        named from the header channel, surviving a disk roundtrip. With no configuration the default
-        detection is ``high_period`` (onset at the 0->1 rise, duration to the 1->0 fall, assuming an
-        active-high line), so the table is durative; the fixture's single high pulse gives the exact onset
-        and span asserted below."""
+        named from the header channel, surviving a disk roundtrip. With no configuration each change of the
+        line is a row, so the fixture's single high pulse gives the rise and the fall asserted below."""
         interface = IntanDigitalInterface(file_path=self.FILE_PATH)
         metadata = interface.get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime.now(timezone.utc)  # Intan carries none
@@ -67,24 +54,17 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
         assert len(tables) == 1  # the word exposes one line -> one table
         table = tables[0]
         assert table.name == "DIGITAL-IN-01"  # named from the header channel
-        assert set(table.colnames) == {
-            "timestamp",
-            "duration",
-        }  # the default high_period is durative
-        assert len(table) == 1  # one high pulse -> one event
-        expected_timestamps = [0.1652]
-        expected_durations = [0.5000333333333333]
+        assert set(table.colnames) == {"timestamp", "line_index", "line_change"}
+        expected_timestamps = [0.1652, 0.6652333333333333]
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
-        np.testing.assert_allclose(table["duration"][:], expected_durations)
+        assert list(table["line_change"][:]) == ["rising", "falling"]
 
 
 class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     """This is a test for an Intan file carrying both digital words.
 
-    One interface covers both, each word as a port of its own. A recorded-but-idle line is written as an empty (zero-row) table, faithful to the
-    source (the line existed, nothing fired), rather than being dropped. Whether an empty table is
-    undesirable for archival is a best-practice question the NWB Inspector owns, not a conversion-time
-    error.
+    One interface covers both, each word as a port of its own. With no configuration a recorded but idle
+    line gets no table.
     """
 
     # RHS carrying a digital-input word with 9 lines and a digital-output word with 16, of which only
@@ -93,32 +73,29 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
     expected_event_sources = ("digital_inputs", "digital_outputs")
+    expected_rows_per_table = {
+        "DIGITAL-IN-13": 6,
+        "DIGITAL-IN-14": 20,
+        "DIGITAL-IN-15": 20,
+        "DIGITAL-OUT-13": 6,
+        "DIGITAL-OUT-14": 20,
+        "DIGITAL-OUT-15": 20,
+    }
+    expected_columns_per_table = {
+        "DIGITAL-IN-13": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-IN-15": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-13": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-14": ("timestamp", "line_index", "line_change"),
+        "DIGITAL-OUT-15": ("timestamp", "line_index", "line_change"),
+    }
     expected_temporal_alignment_keys = (
-        "DIGITAL-IN-01",
-        "DIGITAL-IN-02",
-        "DIGITAL-IN-03",
-        "DIGITAL-IN-04",
-        "DIGITAL-IN-05",
-        "DIGITAL-IN-06",
         "DIGITAL-IN-13",
         "DIGITAL-IN-14",
         "DIGITAL-IN-15",
-        "DIGITAL-OUT-01",
-        "DIGITAL-OUT-02",
-        "DIGITAL-OUT-03",
-        "DIGITAL-OUT-04",
-        "DIGITAL-OUT-05",
-        "DIGITAL-OUT-06",
-        "DIGITAL-OUT-07",
-        "DIGITAL-OUT-08",
-        "DIGITAL-OUT-09",
-        "DIGITAL-OUT-10",
-        "DIGITAL-OUT-11",
-        "DIGITAL-OUT-12",
         "DIGITAL-OUT-13",
         "DIGITAL-OUT-14",
         "DIGITAL-OUT-15",
-        "DIGITAL-OUT-16",
     )
     interface_kwargs = dict(file_path=FILE_PATH)
     DIGITAL_IN = "USB board digital input channel"
@@ -151,42 +128,6 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         }
         assert port_lines == expected_port_lines
 
-    def test_get_metadata(self):
-        """get_metadata is configuration-derived: it lists every line regardless of which ones fired, so
-        the set is decided by the format, not by the samples (and no traces are read to produce it). A
-        custom metadata_key namespaces the Events block."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH, metadata_key="digital")
-        metadata = interface.get_metadata()
-
-        event_types = metadata["Events"]["digital"]["event_types"]
-        assert len(event_types) == 25
-        # Each line is one event_type named after its header channel name, idle lines included.
-        assert event_types["DIGITAL-IN-01"] == {"event_name": "DIGITAL-IN-01"}
-        assert event_types["DIGITAL-OUT-16"] == {"event_name": "DIGITAL-OUT-16"}
-        assert interface._events_data_dict is None  # get_metadata did not trigger a trace read
-
-    def test_add_to_nwbfile(self):
-        """Which lines get a table is decided by the Intan header, not by the data: every line the header
-        names is written to nwbfile.events. A line that never fires is an empty (zero-row) table, not a
-        dropped one."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH)
-        nwbfile = mock_NWBFile()  # already carries a session_start_time
-        interface.add_to_nwbfile(nwbfile=nwbfile)  # in-memory, no disk IO
-        events = nwbfile.events
-
-        assert len(events) == 25  # one EventsTable per line, each named after that line
-
-        # The toggling lines carry their events, one row per high pulse, on both words.
-        non_empty = {name: len(table) for name, table in events.items() if len(table)}
-        assert non_empty == {
-            "DIGITAL-IN-13": 3,
-            "DIGITAL-IN-14": 10,
-            "DIGITAL-IN-15": 10,
-            "DIGITAL-OUT-13": 3,
-            "DIGITAL-OUT-14": 10,
-            "DIGITAL-OUT-15": 10,
-        }
-
     def test_detection_configuration_is_deprecated_and_keeps_its_identifiers(self):
         """The released shape still works: it warns, and its event type keeps the identifier it had."""
         detection_configuration = {
@@ -203,8 +144,23 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
 
         assert set(nwbfile.events) == {"DIGITAL-IN-14"}
         table = nwbfile.events["DIGITAL-IN-14"]
-        assert table.colnames == ("timestamp",)
+        assert table.colnames == ("timestamp", "line_index", "line_change")
         assert len(table) == 10
+
+    def test_the_lines_of_a_port_are_read_in_one_call(self, monkeypatch):
+        configuration = {
+            name: {"event_source": "digital_inputs", "detection": {"lines": [line], "on_change": {"onset": "rising"}}}
+            for name, line in (("line_12", 12), ("line_13", 13), ("line_14", 14))
+        }
+        interface = IntanDigitalInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
+        recording = interface._recording_extractors["USB board digital input channel"]
+        calls = []
+        get_traces = recording.get_traces
+        monkeypatch.setattr(recording, "get_traces", lambda **kwargs: calls.append(kwargs) or get_traces(**kwargs))
+
+        interface.get_event_times("line_13")
+
+        assert len(calls) == 1
 
     def test_unrecorded_line_raises(self):
         configuration = {
@@ -216,6 +172,36 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             IntanDigitalInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
+
+
+class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
+    """A line named in the configuration that never toggles is written as an empty table, beside a line that does."""
+
+    # DIGITAL-IN-01 is line 0 of the digital inputs of this file and stays low for the whole recording.
+    # DIGITAL-IN-14 is line 13 and carries 10 high pulses.
+    FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
+    data_interface_cls = IntanDigitalInterface
+    expected_event_sources = ("digital_inputs", "digital_outputs")
+    expected_rows_per_table = {"DIGITAL-IN-01": 0, "DIGITAL-IN-14": 10}
+    expected_columns_per_table = {
+        # A table with no rows is read back with its columns in alphabetical order.
+        "DIGITAL-IN-01": ("line_change", "line_index", "timestamp"),
+        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change", "duration"),
+    }
+    expected_temporal_alignment_keys = ("DIGITAL-IN-01", "DIGITAL-IN-14")
+    interface_kwargs = dict(
+        file_path=FILE_PATH,
+        event_extraction_configuration={
+            "DIGITAL-IN-01": {
+                "event_source": "digital_inputs",
+                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+            "DIGITAL-IN-14": {
+                "event_source": "digital_inputs",
+                "detection": {"lines": [13], "on_change": {"onset": "rising", "end": "falling"}},
+            },
+        },
+    )
 
 
 class TestIntanDigitalFileWithoutDigitalChannels:

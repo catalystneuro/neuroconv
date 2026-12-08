@@ -184,7 +184,7 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
         series_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
-        series_name_suffix = "Abf1GapfreeBogusEpisodeCount10vm"
+        series_name_suffix = "Abf1GapfreeBogusEpisodeCount10Vm"
 
         # No stimulus configured -> exactly the response entry, no `_stimulus`. ABF v1 has no telegraph block, so
         # nothing identifies the amplifier and the series names no electrode: the write path supplies the
@@ -202,7 +202,7 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
-        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10vm"]
+        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10Vm"]
         assert response.rate == 1000.0  # single segment -> uniform rate in Hz, not timestamps
         assert response.timestamps is None
         assert len(nwbfile.stimulus) == 0

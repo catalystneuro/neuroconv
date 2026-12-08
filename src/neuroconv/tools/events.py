@@ -99,7 +99,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
             },
             "separation": {
                 "type": "object",
-                "required": ["by_payload_fields"],
+                "required": ["by_payload_fields", "select"],
                 "properties": {
                     "by_payload_fields": {
                         "type": "array",
@@ -108,7 +108,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                         "maxItems": 2,
                         "uniqueItems": True,
                     },
-                    "select": {"type": "array"},
+                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
                 },
                 "additionalProperties": False,
             },
@@ -443,11 +443,11 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
 
     An entry without ``separation`` is one event type identified by the entry name. An entry with it
-    becomes one event type per distinct value, or pair of values, of ``by_payload_fields``, in order of
-    first occurrence, or one per item of ``select`` in the order listed. The identifier is the entry
+    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
+    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
-    ``None`` and written as ``missing`` in the identifier.
+    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
+    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -484,11 +484,13 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
                     value = events.payload[field][index]
                     value = value.item() if isinstance(value, np.generic) else value
                     # Every NaN is one key, held as None, since NaN is not equal to itself.
-                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
+                    is_nan = isinstance(value, float) and np.isnan(value)
+                    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+                    values.append(None if is_nan or is_declared_missing else value)
                 indices_by_values.setdefault(tuple(values), []).append(index)
 
-            selection = separation.get("select")
-            if selection is None:
+            selection = separation["select"]
+            if selection == "all":
                 requested = list(indices_by_values)
             elif len(fields) == 1:
                 requested = list(dict.fromkeys((value,) for value in selection))
@@ -549,6 +551,22 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     return events_by_identifier
 
 
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
+
+
 def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
     """Read an ``on_change`` entry on a source whose hardware captured each change of a line, such as Open Ephys
     hardware events.
@@ -565,8 +583,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     entry : dict
         The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
     edges : _EventsData
-        The line changes in time order, whose payload holds the ``line`` of each edge, counted from 0, and
-        its ``onset``, ``"rising"`` or ``"falling"``.
+        The line changes in time order, whose payload holds the ``line_index`` of each edge, counted from 0,
+        and its ``line_change``, ``"rising"`` or ``"falling"``.
 
     Returns
     -------
@@ -576,8 +594,8 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
         ``None`` without an ``end``. Otherwise the index of the edge that closes each occurrence, or ``-1``
         for an occurrence that stays open.
     """
-    lines = edges.payload["line"]
-    onsets = edges.payload["onset"]
+    lines = edges.payload["line_index"]
+    changes = edges.payload["line_change"]
     detection = entry["detection"]
     line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
@@ -587,12 +605,12 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     if end is None:
         if onset == "either":
             return line_indices, None
-        return line_indices[onsets[line_indices] == onset], None
+        return line_indices[changes[line_indices] == onset], None
 
     onset_indices, end_indices = [], []
     open_index = None
     for index in line_indices:
-        if onsets[index] == onset:
+        if changes[index] == onset:
             if open_index is not None:
                 onset_indices.append(open_index)
                 end_indices.append(-1)
@@ -612,6 +630,11 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
 
     The writer behind ``BaseEventsInterface.add_to_nwbfile``, whose docstring describes the tables it builds.
 
+    An ``EventTables`` entry whose ``type`` is ``"EthogramEvents"`` builds an ``ndx-ethogram`` ``EthogramEvents``
+    instead of a plain ``EventsTable``, as the ``type`` of a ``Devices`` entry picks a device subclass. Its rows name
+    their behavior in ``label`` instead of ``event_type``, and it links the catalogue its ``ethogram_metadata_key``
+    names, which must already be in the file.
+
     Parameters
     ----------
     nwbfile : NWBFile
@@ -624,6 +647,9 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
     metadata_key : str
         The key of the interface's block in ``metadata["Events"]``.
     """
+    if not events_data:
+        # A default run on a recording whose sources have no events has no event type, and writes nothing.
+        return
     _validate_metadata_key(metadata, metadata_path=("Events",), metadata_key=metadata_key)
     _validate_metadata_path(metadata, ("Events", metadata_key, "event_types"))
     events_metadata = metadata["Events"]
@@ -719,22 +745,25 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
             )
         elif len(event_type_source_ids) == 1:
             only = event_types[event_type_source_ids[0]]
-            table_name = _to_table_object_name(only["event_name"])
+            table_name = _to_events_table_name(only["event_name"])
             description = only.get("event_description", "")
         else:
             # An undeclared merge names itself from the routing key. Its description is left empty
             # for the same reason a solo table's is: only the user can describe the table, and here
             # there is not even a single type's description to fall back on. Declare an EventTables
             # entry to name and describe a pooled table.
-            table_name, description = _to_table_object_name(table_metadata_key), ""
+            table_name, description = _to_events_table_name(table_metadata_key), ""
 
+        is_ethogram_events = declared_entry is not None and declared_entry.get("type") == "EthogramEvents"
+        # An ethogram record names each row's behavior in its required `label` column, the catalogue's term.
+        type_column_name = "label" if is_ethogram_events else "event_type"
         existing_table = nwbfile.events.get(table_name) if nwbfile.events is not None else None
         # The user asks to combine several event types into one table by declaring an EventTables entry
         # or by routing more than one type to the same table_metadata_key; either needs an event_type
         # column. A table another interface already wrote continues such a combine.
         wants_merge = declared_entry is not None or len(event_type_source_ids) > 1
         is_merge = wants_merge or existing_table is not None
-        if existing_table is not None and "event_type" not in existing_table.colnames:
+        if existing_table is not None and type_column_name not in existing_table.colnames:
             if wants_merge:
                 # Combining was intended, but the existing table was written holding a single event type,
                 # so it has no event_type column and its rows' identity was never recorded (and cannot be
@@ -768,44 +797,88 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
             )
 
         table_owners.setdefault(table_name, []).extend(event_type_source_ids)
-        table = existing_table if existing_table is not None else EventsTable(name=table_name, description=description)
+        if existing_table is not None:
+            table = existing_table
+        elif is_ethogram_events:
+            from ndx_ethogram import EthogramEvents
+
+            # The record links its catalogue as a device links its model: by key, to an object already in
+            # the file. ndx-ethogram requires the link, so the catalogue is written before the events.
+            ethogram_metadata_key = declared_entry["ethogram_metadata_key"]
+            _validate_metadata_key(
+                metadata, metadata_path=("Behavior", "Ethograms"), metadata_key=ethogram_metadata_key
+            )
+            catalogue_name = metadata["Behavior"]["Ethograms"][ethogram_metadata_key]["name"]
+            behavior_module = nwbfile.processing.get("behavior")
+            catalogue = behavior_module.data_interfaces.get(catalogue_name) if behavior_module is not None else None
+            if catalogue is None:
+                raise ValueError(
+                    f"The events table '{table_name}' links the catalogue '{catalogue_name}', which is not in the "
+                    "file's behavior module. Write the catalogue before the events that link it."
+                )
+            table = EthogramEvents(
+                name=table_name,
+                description=description,
+                labeling_method=declared_entry["labeling_method"],
+                ethogram=catalogue,
+                source_software=declared_entry.get("source_software"),
+                annotator=declared_entry.get("annotator"),
+            )
+        else:
+            table = EventsTable(name=table_name, description=description)
+        if is_ethogram_events:
+            catalogued_behaviors = set(table.ethogram["behavior"].data)
+            for event_type_source_id in event_type_source_ids:
+                event_name = event_types[event_type_source_id]["event_name"]
+                if event_name not in catalogued_behaviors:
+                    raise ValueError(
+                        f"Event type '{event_type_source_id}' writes the label '{event_name}' into "
+                        f"'{table_name}', but its catalogue '{table.ethogram.name}' has no behavior of that "
+                        "name. An event_name renamed in metadata must be renamed in the catalogue too."
+                    )
         _append_events_to_table(
             table=table,
             events_data=events_data,
             event_types=event_types,
             event_type_source_ids=event_type_source_ids,
             is_merge=is_merge,
+            type_column_name=type_column_name,
         )
         if existing_table is None:
             nwbfile.add_events_table(table)
 
         # Finalize: re-sort the table chronologically (stable, so equal timestamps keep insertion
         # order). Works while the columns are in-memory lists.
-        n = len(table.id)
-        order = list(np.argsort(np.asarray(table["timestamp"].data), kind="stable"))
-        if order != list(range(n)):
-            # A ragged column is two datasets, cumulative offsets and the values they slice, and a
-            # row is a span of the second rather than an element of it. Permuting the offsets would
-            # be meaningless and would leave them describing values that had not moved, so its rows
-            # are read out, reordered, and the pair rebuilt from them.
-            ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
-            sliced_by_index = {id(column.target) for column in ragged_columns}
-            for column in ragged_columns:
-                rows = [list(column[row_index]) for row_index in range(n)]
-                reordered = [rows[index] for index in order]
-                column.target.data[:] = [value for row in reordered for value in row]
-                offsets, running_total = [], 0
-                for row in reordered:
-                    running_total += len(row)
-                    offsets.append(running_total)
-                column.data[:] = offsets
-            for column in table.columns:
-                # A ragged column's values are not one per row, and are rebuilt above; its offsets
-                # happen to be one per row and must not be permuted as if they were values.
-                if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
-                    continue
-                if len(column.data) == n:
-                    column.data[:] = [column.data[index] for index in order]
+        _sort_table_rows(table, column_name="timestamp")
+
+
+def _sort_table_rows(table, *, column_name: str) -> None:
+    """Reorder the rows of an in-memory table by ``column_name``, stably, so equal values keep insertion order."""
+    n = len(table.id)
+    order = list(np.argsort(np.asarray(table[column_name].data), kind="stable"))
+    if order != list(range(n)):
+        # A ragged column is two datasets, cumulative offsets and the values they slice, and a
+        # row is a span of the second rather than an element of it. Permuting the offsets would
+        # be meaningless and would leave them describing values that had not moved, so its rows
+        # are read out, reordered, and the pair rebuilt from them.
+        ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
+        sliced_by_index = {id(column.target) for column in ragged_columns}
+        for column in ragged_columns:
+            rows = [list(column[row_index]) for row_index in range(n)]
+            reordered = [rows[index] for index in order]
+            column.target.data[:] = [value for row in reordered for value in row]
+            offsets, running_total = [], 0
+            for row in reordered:
+                running_total += len(row)
+                offsets.append(running_total)
+            column.data[:] = offsets
+        for column in table.columns:
+            # A ragged column's values are not one per row, and are rebuilt above; its offsets
+            # happen to be one per row and must not be permuted as if they were values.
+            if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
+                continue
+            if len(column.data) == n:
+                column.data[:] = [column.data[index] for index in order]
 
 
 def _append_events_to_table(
@@ -815,6 +888,7 @@ def _append_events_to_table(
     event_types: dict,
     event_type_source_ids: list,
     is_merge: bool,
+    type_column_name: str,
 ) -> None:
     """Append this interface's events to ``table``, creating whatever columns that data needs.
 
@@ -822,6 +896,8 @@ def _append_events_to_table(
     table) with a ``MeaningsTable`` for any categorical column, sets up or extends the ``event_type``
     discriminator and its ``MeaningsTable`` when merging, then adds the rows. The caller owns the
     table's identity, registration, and final re-sort; this method only fills the table it is handed.
+    ``type_column_name`` is the column holding each row's ``event_name``: ``event_type``, or ``label`` in an
+    ``EthogramEvents``.
     """
     event_data = events_data
 
@@ -900,9 +976,9 @@ def _append_events_to_table(
     stays_empty = n_existing == 0 and not rows
 
     # A fresh merged table needs the discriminator column before its MeaningsTable and rows.
-    if is_merge and "event_type" not in table.colnames:
+    if is_merge and type_column_name not in table.colnames:
         table.add_column(
-            name="event_type",
+            name=type_column_name,
             description="The event type of each event.",
             data=np.array([], dtype=str) if stays_empty else [""] * n_existing,
         )
@@ -987,8 +1063,9 @@ def _append_events_to_table(
     # The discriminator carries each type's event_name; create or extend its MeaningsTable (extending
     # lets a second interface add its own types on append) mapping event_name -> event_description.
     # Only a type the user described earns a row, so a merge nobody annotated gets no MeaningsTable
-    # at all rather than one restating each event_name back at the reader.
-    if is_merge:
+    # at all rather than one restating each event_name back at the reader. An ethogram record's labels
+    # are defined by its catalogue, so its label column gets none.
+    if is_merge and type_column_name == "event_type":
         column = table["event_type"]
         meanings_table = next(
             (other for other in (table.meanings_tables or {}).values() if other.target is column),
@@ -1015,13 +1092,13 @@ def _append_events_to_table(
 
     # Add this interface's rows. A row fills its own columns; every other column on the table (from
     # this or a prior interface) gets that column's fill value ("" for a string column, else NaN).
-    value_column_names = [name for name in table.colnames if name not in ("timestamp", "duration", "event_type")]
+    value_column_names = [name for name in table.colnames if name not in ("timestamp", "duration", type_column_name)]
     for timestamp, event_name, duration, cells in rows:
         row_kwargs = {"timestamp": timestamp}
         if table_has_duration:
             row_kwargs["duration"] = duration
         if is_merge:
-            row_kwargs["event_type"] = event_name
+            row_kwargs[type_column_name] = event_name
         for column_name in value_column_names:
             if column_name in cells:
                 row_kwargs[column_name] = cells[column_name]
@@ -1035,22 +1112,14 @@ def _append_events_to_table(
         table.add_row(**row_kwargs)
 
 
-def _to_table_object_name(name: str) -> str:
-    """CamelCase a derived table name for use as an NWB object name, but keep an already-cased
-    identifier verbatim so a raw source id is not mangled.
+def _to_events_table_name(name: str) -> str:
+    """CamelCase an event name for use as an events table name.
 
-    A snake_case or all-lowercase ``name`` is CamelCased (``port_entries`` -> ``PortEntries``); a name
-    that already carries mixed/upper casing and no underscore (a raw ``event_type_source_id`` like
-    ``PtAB`` or ``XD0``) is returned unchanged, because ``to_camel_case("PtAB")`` would lowercase the
-    rest and give ``"Ptab"``.
-
-    The two characters NWB rejects in an object name are replaced here rather than by the interface that
-    supplies the name, since this is the only place the name has to satisfy that constraint. Everywhere
-    else an ``event_name`` goes, the ``event_type`` column and its ``MeaningsTable``, any string is legal,
-    and a source identifier is worth more there intact: ``Grooming/Eating`` is an ordinary way to name one
-    behavior covering two things, and only the object name derived from it needs repairing.
-    ``to_camel_case`` does not remove them, so ``"Foraging/Caching"`` would otherwise reach a name as
-    ``"Foraging/caching"``.
+    NWB rejects ``/`` and ``:`` in an object name, so they become word breaks. A hyphen is a word break
+    only in a lowercase or snake_case name (``lever-press`` -> ``LeverPress``), so a source label like
+    ``DIGITAL-IN-01`` keeps its hyphens.
     """
     name = name.replace("/", "_").replace(":", "_")
-    return to_camel_case(name) if ("_" in name or name.islower()) else name
+    if "_" in name or name.islower():
+        name = name.replace("-", "_")
+    return to_camel_case(name)

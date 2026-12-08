@@ -21,17 +21,20 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
     expected_event_sources = (
         *(f"EVT{channel:02d}" for channel in range(1, 33)),
         "Strobed",
-        "Start",
-        "Stop",
-        *(f"KBD{channel}" for channel in range(1, 9)),
     )
+    expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
+    expected_columns_per_table = {
+        "EVT01": ("timestamp",),
+        "EVT02": ("timestamp",),
+        "EVT03": ("timestamp",),
+        "Strobed": ("timestamp", "strobed_word"),
+    }
 
     def check_read_nwb(self, nwbfile_path):
         super().check_read_nwb(nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         try:
             assert set(nwbfile.events) == set(self.expected_temporal_alignment_keys)
-            assert nwbfile.events["EVT01"].colnames == ("timestamp",)
             assert nwbfile.events["EVT01"]["timestamp"][:].tolist() == [0.68105, 0.889]
             assert nwbfile.events["EVT02"]["timestamp"][:].tolist() == [0.785025, 0.889925]
             assert nwbfile.events["EVT03"]["timestamp"][:].tolist() == [0.995]
@@ -124,7 +127,10 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {"event_source": "card_two", "separation": {"by_payload_fields": ["strobed_word"]}},
+            "strobes": {
+                "event_source": "card_two",
+                "separation": {"by_payload_fields": ["strobed_word"], "select": "all"},
+            },
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]

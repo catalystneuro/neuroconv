@@ -17,6 +17,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = MockEventsInterface
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
+    expected_rows_per_table = {"Events": 4}
+    expected_columns_per_table = {"Events": ("timestamp",)}
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -343,10 +345,14 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         value_to_meaning = dict(zip(meanings_table["value"][:], meanings_table["meaning"][:]))
         assert value_to_meaning["GO"] == "A go outcome."
 
+        # The event_description of a type alone on its table becomes the table's description.
+        expected_description = "Trial choices."
+        description = events.description
+        assert description == expected_description
+
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is
-        # CamelCased, but a raw source id that already carries casing is kept verbatim rather than mangled
-        # (to_camel_case("PtAB") would give "Ptab").
+        # CamelCased, and a raw source id that already carries casing keeps it.
         interface = MockEventsInterface(event_payload="timestamps only")
 
         snake = interface.get_metadata()
@@ -673,8 +679,29 @@ class TestEventDetection:
 
         nwbfile = interface.create_nwbfile()
         table = nwbfile.get_events_table("Camera")
-        assert table.colnames == ("timestamp",)
         np.testing.assert_allclose(table["timestamp"][:], [0.3])
+
+        # The line read is the line written, and the direction of the change is written even when the entry fixes it.
+        expected_columns = ("timestamp", "line_index", "line_change")
+        assert table.colnames == expected_columns
+        assert list(table["line_index"][:]) == [1]
+        assert list(table["line_change"][:]) == ["rising"]
+
+    def test_either_onset_on_a_sampled_line_writes_the_direction_of_each_change(self):
+        """With ``"either"``, line 1 rises at 0.3 s and falls at 0.8 s, and ``line_change`` says which is which."""
+        configuration = {
+            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "either"}}}
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Camera")
+
+        expected_timestamps = [0.3, 0.8]
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_changes = ["rising", "falling"]
+        assert list(table["line_change"][:]) == expected_line_changes
 
     def test_onset_and_end_give_an_event_with_duration(self):
         configuration = {
@@ -704,6 +731,10 @@ class TestEventDetection:
         table = nwbfile.get_events_table("Photodiode")
         np.testing.assert_allclose(table["timestamp"][:], [0.2, 0.6])
         np.testing.assert_allclose(table["duration"][:], [0.2, 0.2])
+
+        # A line cut out of an analog signal has no position, so no line_index is written.
+        expected_columns = ("timestamp", "line_change", "duration")
+        assert table.colnames == expected_columns
 
     @pytest.mark.parametrize(
         "timestamp_estimate, expected_timestamps",
@@ -987,10 +1018,10 @@ class TestEventDetection:
     def test_end_pairs_line_changes_into_events_with_duration(self):
         """Each rise of line 1 is paired with its next fall (|) into one event (*).
 
-        time    0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
-        line      1    0    0    1    0    1    0    1
-        onset     F    R    F    R    R    F    F    R
-        events                   *---------|         *
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events                        *---------|         *
 
         The fall at 0.05 s closes a pulse whose rise was not recorded, so it is dropped. The rise at 0.70 s
         is never closed, so its duration is missing.
@@ -1015,10 +1046,10 @@ class TestEventDetection:
     def test_onset_keeps_the_line_changes_of_one_direction(self):
         """With only an onset, the rises of line 0 are the events (*).
 
-        time    0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
-        line      1    0    0    1    0    1    0    1
-        onset     F    R    F    R    R    F    F    R
-        events         *              *
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events              *              *
         """
         configuration = {
             "rises": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
@@ -1028,8 +1059,36 @@ class TestEventDetection:
         nwbfile = interface.create_nwbfile()
         expected_timestamps = [0.10, 0.40]
         table = nwbfile.get_events_table("Rises")
-        assert table.colnames == ("timestamp",)
+        assert table.colnames == ("timestamp", "line_index", "line_change")
         np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_indices = [0, 0]
+        np.testing.assert_array_equal(table["line_index"][:], expected_line_indices)
+
+        expected_line_changes = ["rising", "rising"]
+        assert list(table["line_change"][:]) == expected_line_changes
+
+    def test_either_onset_writes_the_direction_of_each_change(self):
+        """With ``"either"``, every change of line 0 is an event (*), and ``line_change`` says which way it went.
+
+        time         0.05 0.10 0.15 0.30 0.40 0.42 0.45 0.70
+        line_index     1    0    0    1    0    1    0    1
+        line_change    F    R    F    R    R    F    F    R
+        events              *    *         *         *
+        """
+        configuration = {
+            "changes": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "either"}}}
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Changes")
+
+        expected_timestamps = [0.10, 0.15, 0.40, 0.45]
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_changes = ["rising", "falling", "rising", "falling"]
+        assert list(table["line_change"][:]) == expected_line_changes
 
 
 class TestEventSeparation:
@@ -1041,7 +1100,9 @@ class TestEventSeparation:
             num_events=num_events, event_payload="multi value", event_extent="event with duration"
         )
         recorded = unseparated._get_events_data_dict()["events"]
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}}
+        }
         interface = MockEventsInterface(
             num_events=num_events,
             event_payload="multi value",
@@ -1063,7 +1124,9 @@ class TestEventSeparation:
                 np.testing.assert_array_equal(events.payload[field], values[rows])
 
     def test_text_field_gives_text_identifiers(self):
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
+        }
         interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
 
         expected_times = {"choices_left": [0.1, 0.2], "choices_right": [0.3, 0.4]}
@@ -1073,7 +1136,10 @@ class TestEventSeparation:
 
     def test_two_fields_give_one_event_type_per_recorded_pair(self):
         configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome", "side"]}}
+            "choices": {
+                "event_source": "events",
+                "separation": {"by_payload_fields": ["outcome", "side"], "select": "all"},
+            }
         }
         interface = MockEventsInterface(
             num_events=8, event_payload="multi value", event_extraction_configuration=configuration
@@ -1126,7 +1192,9 @@ class TestEventSeparation:
 
     def test_missing_value_gets_an_event_type_of_its_own(self):
         # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"]}}}
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"], "select": "all"}}
+        }
         interface = MockEventsInterface(
             num_events=6, event_payload="multi value", event_extraction_configuration=configuration
         )
@@ -1136,6 +1204,23 @@ class TestEventSeparation:
         table = nwbfile.get_events_table("ChoicesMissing")
         np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
         np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
+
+    def test_declared_missing_value_gets_the_missing_event_type(self):
+        # The side of events 3 and 4 is "right", declared here as the value that stands for a missing one.
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
+        }
+        interface = MockEventsInterface(
+            num_events=6,
+            event_payload="multi value",
+            event_extraction_configuration=configuration,
+            missing_values={"side": "right"},
+        )
+
+        nwbfile = interface.create_nwbfile()
+        assert set(nwbfile.events) == {"ChoicesLeft", "ChoicesMissing"}
+        table = nwbfile.get_events_table("ChoicesMissing")
+        np.testing.assert_allclose(table["timestamp"][:], [0.3, 0.4])
 
     def test_none_selects_the_missing_value_of_a_pair(self):
         selected_pair = {"outcome": 0, "amplitude": None}
@@ -1176,11 +1261,19 @@ class TestEventSeparation:
     def test_entry_named_like_a_separated_type_raises(self):
         configuration = {
             "choices_1": {"event_source": "events"},
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}},
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}},
         }
         expected_error = (
             "Two event types get the identifier 'choices_1': entry 'choices_1' and entry 'choices' with "
             "{'outcome': 1}."
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_separation_without_select_raises(self):
+        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+        expected_error = (
+            "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)

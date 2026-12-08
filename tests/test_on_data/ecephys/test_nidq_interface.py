@@ -22,28 +22,11 @@ def test_nidq_digital_data(tmp_path):
 
     SpikeGLX packs its digital lines into one integer word per saved channel, so the board's handle is
     the word ``XD0`` and a line is reached by naming the bit. ``DigitalChannelTest_g0`` declares eight
-    lines (``niXDChans1=0:7``) of which only bit 0 ever goes high, so the file must yield one populated
-    table and seven zero-row ones: the lines existed in the recording, nothing fired on them.
+    lines (``niXDChans1=0:7``) of which only bit 0 ever goes high, so the default writes one table, for
+    bit 0, and none for the seven lines that never toggle.
     """
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "DigitalChannelTest_g0"
     interface = SpikeGLXNIDQInterface(folder_path=folder_path)
-
-    metadata = interface.get_metadata()
-    default_metadata_key = "spikeglx_nidq"
-    event_types = metadata["Events"][default_metadata_key]["event_types"]
-
-    # One event type per declared line, identified by word plus bit plus reading.
-    expected_event_types = {
-        "XD0_bit0_high_period": {"event_name": "XD0_bit0_high_period"},
-        "XD0_bit1_high_period": {"event_name": "XD0_bit1_high_period"},
-        "XD0_bit2_high_period": {"event_name": "XD0_bit2_high_period"},
-        "XD0_bit3_high_period": {"event_name": "XD0_bit3_high_period"},
-        "XD0_bit4_high_period": {"event_name": "XD0_bit4_high_period"},
-        "XD0_bit5_high_period": {"event_name": "XD0_bit5_high_period"},
-        "XD0_bit6_high_period": {"event_name": "XD0_bit6_high_period"},
-        "XD0_bit7_high_period": {"event_name": "XD0_bit7_high_period"},
-    }
-    assert event_types == expected_event_types
 
     nwbfile_path = tmp_path / "nidq_test_digital_default.nwb"
     interface.run_conversion(nwbfile_path=nwbfile_path, overwrite=True)
@@ -51,35 +34,17 @@ def test_nidq_digital_data(tmp_path):
     nwbfile = read_nwb(nwbfile_path)
     # Events land in the dedicated /events group, not in acquisition.
     assert len(nwbfile.acquisition) == 0
-    expected_table_names = {
-        "XD0Bit0HighPeriod",
-        "XD0Bit1HighPeriod",
-        "XD0Bit2HighPeriod",
-        "XD0Bit3HighPeriod",
-        "XD0Bit4HighPeriod",
-        "XD0Bit5HighPeriod",
-        "XD0Bit6HighPeriod",
-        "XD0Bit7HighPeriod",
-    }
+    expected_table_names = {"XD0Bit0"}
     assert set(nwbfile.events.keys()) == expected_table_names
 
-    fired = nwbfile.events["XD0Bit0HighPeriod"]
-    assert fired.colnames == ("timestamp", "duration")
-    assert len(fired) == 163  # 326 edges read as 163 high periods
+    fired = nwbfile.events["XD0Bit0"]
+    assert fired.colnames == ("timestamp", "line_index", "line_change")
+    assert len(fired) == 326  # one row per edge
 
     # Timestamps are on the recording's own clock, which starts at the stream's t_start rather than at
     # zero, so the events sit on the same axis as an analog series written from the same board.
-    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.9944, 13.9944], atol=1e-4)
-    np.testing.assert_allclose(fired["duration"][:3], [0.5, 0.5, 0.5], atol=1e-4)
-
-    # The other seven lines are declared by the header but never toggle in this recording.
-    assert len(nwbfile.events["XD0Bit1HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit2HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit3HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit4HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit5HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit6HighPeriod"]) == 0
-    assert len(nwbfile.events["XD0Bit7HighPeriod"]) == 0
+    np.testing.assert_allclose(fired["timestamp"][:3], [11.9944, 12.4944, 12.9944], atol=1e-4)
+    assert list(fired["line_change"][:3]) == ["rising", "falling", "rising"]
 
 
 def test_nidq_digital_channel_groups_is_deprecated(tmp_path):
@@ -181,7 +146,7 @@ def test_nidq_event_extraction_configuration_selects_one_line():
 
     assert set(nwbfile.events.keys()) == {"CameraFrame"}
     camera = nwbfile.events["CameraFrame"]
-    assert camera.colnames == ("timestamp",)  # a point reading carries no duration
+    assert camera.colnames == ("timestamp", "line_index", "line_change")  # a point reading carries no duration
     assert len(camera) == 163
 
 
@@ -750,9 +715,9 @@ def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
     interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
     assert set(nwbfile.events.keys()) == {"XD0Bit0Rising", "CameraExposure"}
-    assert nwbfile.events["XD0Bit0Rising"].colnames == ("timestamp",)
+    assert nwbfile.events["XD0Bit0Rising"].colnames == ("timestamp", "line_index", "line_change")
     assert len(nwbfile.events["XD0Bit0Rising"]) == 163
-    assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "duration")
+    assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "line_index", "line_change", "duration")
     assert len(nwbfile.events["CameraExposure"]) == 163
 
 

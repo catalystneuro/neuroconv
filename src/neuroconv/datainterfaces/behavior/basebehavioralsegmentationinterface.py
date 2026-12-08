@@ -1,15 +1,16 @@
 from abc import abstractmethod
 
 import numpy as np
+from pynwb.file import NWBFile
 
-from .baseethograminterface import BaseEthogramInterface
+from .baseethograminterface import _BaseEthogramInterface
 from ..._temporal_alignment import _TemporalAlignment
 from ...tools.signal_processing import _run_length_encode_labels
 
 __all__ = ["BaseBehavioralSegmentationInterface"]
 
 
-class BaseBehavioralSegmentationInterface(BaseEthogramInterface):
+class BaseBehavioralSegmentationInterface(_BaseEthogramInterface):
     """Base class for interfaces of behavioral segmentation tools, which assign one behavior label to every frame.
 
     A subclass supplies the per-frame labels and the native time of each frame. The base registers those times in
@@ -47,7 +48,7 @@ class BaseBehavioralSegmentationInterface(BaseEthogramInterface):
             for label in np.unique(self._get_labels())
         ]
 
-    def _get_bouts(self) -> dict:
+    def _get_bouts(self, nwbfile: NWBFile, metadata: dict) -> dict:
         runs = _run_length_encode_labels(self._get_labels(), self.temporal_alignment[self.metadata_key].get_times())
         return dict(
             start_times=[start_time for start_time, _, _ in runs],

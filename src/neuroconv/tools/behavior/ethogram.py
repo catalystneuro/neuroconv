@@ -191,6 +191,7 @@ def _add_ethogram_bouts_to_nwbfile(
     source=None,
     source_pose=None,
     source_video=None,
+    source_events=None,
     bout_columns: dict[str, dict] | None = None,
     column_meanings: dict[str, dict] | None = None,
     extend_bouts: bool = False,
@@ -220,6 +221,8 @@ def _add_ethogram_bouts_to_nwbfile(
     source, source_pose, source_video : optional
         Objects the bouts were derived from (the faithful producer, an ``ndx-pose``
         ``PoseEstimation``, and an ``ImageSeries`` video), linked from the bout table.
+    source_events : EthogramEvents, optional
+        The record of scored occurrences the bouts are the closed states of.
     bout_columns : dict, optional
         Extra per-bout columns, as ``{name: {"description": str, "data": array-like, "index": bool}}``, with
         one value per bout in ``data``.
@@ -227,10 +230,13 @@ def _add_ethogram_bouts_to_nwbfile(
         A ``MeaningsTable`` for a bouts column, ``label`` included, as
         ``{name: {"description": str, "meanings": {value: meaning}}}``. A column with no meanings gets none.
     extend_bouts : bool, default: False
-        Whether to append to an ``EthogramBouts`` of the same name already in the file. Otherwise that name
-        already in the file raises.
+        Whether to append to an ``EthogramBouts`` of the same name already in the file, re-sorting its rows by
+        ``start_time``. The appended bouts must agree with the table on its provenance and links. Otherwise
+        that name already in the file raises.
     """
     from ndx_ethogram import EthogramBouts
+
+    from ..events import _sort_table_rows
 
     bout_columns = bout_columns or {}
     column_meanings = column_meanings or {}
@@ -242,26 +248,38 @@ def _add_ethogram_bouts_to_nwbfile(
 
     behavior_module = get_module(nwbfile=nwbfile, name="behavior")
     bouts = behavior_module.data_interfaces.get(bouts_metadata["name"]) if extend_bouts else None
+    is_appending = bouts is not None
+    table_fields = dict(
+        labeling_method=labeling_method,
+        source_software=source_software,
+        annotator=annotator,
+        parameters=parameters,
+        bout_concurrency=bout_concurrency,
+        source=source,
+        source_pose=source_pose,
+        source_video=source_video,
+        source_events=source_events,
+        ethogram=catalogue,
+    )
     if bouts is None:
         bouts_description = {"description": bouts_metadata["description"]} if bouts_metadata.get("description") else {}
-        bouts = EthogramBouts(
-            name=bouts_metadata["name"],
-            **bouts_description,
-            labeling_method=labeling_method,
-            source_software=source_software,
-            annotator=annotator,
-            parameters=parameters,
-            bout_concurrency=bout_concurrency,
-            source=source,
-            source_pose=source_pose,
-            source_video=source_video,
-            ethogram=catalogue,
-        )
+        bouts = EthogramBouts(name=bouts_metadata["name"], **bouts_description, **table_fields)
         for name, column in bout_columns.items():
             bouts.add_column(name=name, description=column["description"], index=column.get("index", False))
         behavior_module.add(bouts)
     elif not isinstance(bouts, EthogramBouts):
         raise TypeError(f"Behavior object '{bouts.name}' exists but is not an EthogramBouts table.")
+    else:
+        # A table holds one scoring, so bouts labeled another way, by another annotator, or from another
+        # source can't join it.
+        for field, value in table_fields.items():
+            table_value = getattr(bouts, field)
+            if table_value is not value and table_value != value:
+                raise ValueError(
+                    f"The EthogramBouts '{bouts.name}' has {field}={_describe_field_value(table_value)}, but the "
+                    f"bouts appended to it have {field}={_describe_field_value(value)}. The bouts that share a "
+                    "table must agree on it."
+                )
 
     for index in range(len(start_times)):
         bouts.add_interval(
@@ -270,6 +288,10 @@ def _add_ethogram_bouts_to_nwbfile(
             label=labels[index],
             **{name: column["data"][index] for name, column in bout_columns.items()},
         )
+    # Each writer adds its bouts in time order, but appended after another writer's they can start earlier
+    # than the rows already there.
+    if is_appending:
+        _sort_table_rows(bouts, column_name="start_time")
 
     for name, meanings_specification in column_meanings.items():
         if not meanings_specification["meanings"]:
@@ -280,10 +302,16 @@ def _add_ethogram_bouts_to_nwbfile(
         bouts.add_meanings_table(meanings_table)
 
 
-def _get_ethogram_metadata_schema() -> dict:
-    """Return the schema of ``Behavior/Ethograms`` and ``Behavior/EthogramBouts``, shared by every ethogram writer.
+def _describe_field_value(value) -> str:
+    """Return a table field's value for an error message, an object in the file by its name."""
+    return repr(getattr(value, "name", value))
 
-    A converter merges the schemas of its interfaces, and two writers whose copies of these two fields differ
+
+def _get_ethogram_metadata_schema() -> dict:
+    """Return the schema of ``Behavior/Ethograms``, ``Behavior/EthogramBouts`` and ``Behavior/BoutsTables``, shared by
+    every ethogram writer.
+
+    A converter merges the schemas of its interfaces, and two writers whose copies of these fields differ
     merge into a schema that rejects valid entries. So every writer takes its copy from here.
 
     An ``Ethograms`` entry also admits the ``Ethogram`` and ``EthogramBouts`` keys of the entry that names both
@@ -326,30 +354,89 @@ def _get_ethogram_metadata_schema() -> dict:
                 "description": "Key of the Behavior/InternalVideos or Behavior/ExternalVideos entry the bouts were "
                 "scored on.",
             },
+            "bouts_table_metadata_key": {
+                "type": "string",
+                "description": "Key of the Behavior/BoutsTables entry these bouts write into, for a table several "
+                "interfaces share.",
+            },
         },
-        "required": ["name"],
         "additionalProperties": False,
     }
     return {
         "Ethograms": {"type": "object", "properties": {}, "additionalProperties": ethogram_entry_schema},
         "EthogramBouts": {"type": "object", "properties": {}, "additionalProperties": bouts_entry_schema},
+        "BoutsTables": {"type": "object", "properties": {}, "additionalProperties": named_entry_schema},
     }
+
+
+def _get_bouts_table_entry(*, metadata: dict, metadata_key: str) -> dict | None:
+    """Return the shared table the bouts of an ``EthogramBouts`` entry write into, or None when they write a table
+    of their own.
+
+    Bouts join a table that several interfaces share by naming its key in ``metadata["Behavior"]["BoutsTables"]``
+    through ``bouts_table_metadata_key`` in their ``EthogramBouts`` entry. The table's entry gives the name and
+    description. The name is the table's identity and the keys are handles, so two table entries giving one name
+    raise.
+    """
+    behavior_metadata = metadata["Behavior"]
+    bouts_tables = behavior_metadata.get("BoutsTables", {})
+    table_metadata_keys_by_name = {}
+    for key, entry in bouts_tables.items():
+        name = entry["name"]
+        if name in table_metadata_keys_by_name:
+            first_key = table_metadata_keys_by_name[name]
+            raise ValueError(
+                f"metadata['Behavior']['BoutsTables'] keys '{first_key}' and '{key}' both use the name '{name}'.\n"
+                "For two tables, give each its own name:\n"
+                f"    metadata['Behavior']['BoutsTables']['{key}']['name'] = '<another name>'\n"
+                "For one table shared by several interfaces, declare it under one key and point each interface's "
+                "entry at that key:\n"
+                f"    metadata['Behavior']['BoutsTables'] = {{'{first_key}': {{'name': '{name}'}}}}\n"
+                f"    metadata['Behavior']['EthogramBouts']['<bouts key>']['bouts_table_metadata_key'] = '{first_key}'"
+            )
+        table_metadata_keys_by_name[name] = key
+
+    table_metadata_key = behavior_metadata["EthogramBouts"][metadata_key].get("bouts_table_metadata_key")
+    if table_metadata_key is None:
+        return None
+    _validate_metadata_key(metadata, metadata_path=("Behavior", "BoutsTables"), metadata_key=table_metadata_key)
+    return bouts_tables[table_metadata_key]
 
 
 def _resolve_ethogram_bouts_entry(nwbfile: NWBFile, *, metadata: dict, metadata_key: str) -> dict:
     """Read an ``EthogramBouts`` entry and follow its keys, into arguments of ``_add_ethogram_to_nwbfile``.
 
     An absent ``ethogram_metadata_key`` writes the bouts with no catalogue, and an absent link key writes no
-    link. A key that names no entry raises, and so does an entry whose object is not in the file yet.
+    link. A key that names no entry raises, and so does an entry whose object is not in the file yet. An entry
+    with a ``bouts_table_metadata_key`` writes into that shared table, taking its name and description, and an
+    entry with neither that key nor a ``name`` raises.
 
     Returns
     -------
     dict
-        ``ethogram_metadata``, ``source_pose`` and ``source_video``, plus ``annotator`` and ``labeling_method``
-        where the entry gives them.
+        ``ethogram_metadata``, ``source_pose``, ``source_video`` and ``extend_bouts``, plus ``annotator`` and
+        ``labeling_method`` where the entry gives them.
     """
     _validate_metadata_key(metadata, metadata_path=("Behavior", "EthogramBouts"), metadata_key=metadata_key)
     bouts_entry = metadata["Behavior"]["EthogramBouts"][metadata_key]
+
+    # A table several interfaces share takes its name and description from its own entry, so they do not
+    # depend on which interface writes first.
+    bouts_table_entry = _get_bouts_table_entry(metadata=metadata, metadata_key=metadata_key)
+    if bouts_table_entry is not None:
+        bouts_metadata = dict(name=bouts_table_entry["name"], description=bouts_table_entry.get("description"))
+    elif "name" in bouts_entry:
+        bouts_metadata = dict(name=bouts_entry["name"], description=bouts_entry.get("description"))
+    else:
+        raise ValueError(
+            f"metadata['Behavior']['EthogramBouts']['{metadata_key}'] gives neither a name nor a "
+            "bouts_table_metadata_key.\n"
+            "For a table of its own, name it:\n"
+            f"    metadata['Behavior']['EthogramBouts']['{metadata_key}']['name'] = '<name>'\n"
+            "For a table shared by several interfaces, point the entry at its key in "
+            "metadata['Behavior']['BoutsTables']:\n"
+            f"    metadata['Behavior']['EthogramBouts']['{metadata_key}']['bouts_table_metadata_key'] = '<table key>'"
+        )
 
     catalogue_entry = None
     ethogram_key = bouts_entry.get("ethogram_metadata_key")
@@ -379,12 +466,10 @@ def _resolve_ethogram_bouts_entry(nwbfile: NWBFile, *, metadata: dict, metadata_
         name: bouts_entry[name] for name in ("annotator", "labeling_method") if bouts_entry.get(name) is not None
     }
     return dict(
-        ethogram_metadata=dict(
-            Ethogram=catalogue_entry,
-            EthogramBouts=dict(name=bouts_entry["name"], description=bouts_entry.get("description")),
-        ),
+        ethogram_metadata=dict(Ethogram=catalogue_entry, EthogramBouts=bouts_metadata),
         source_pose=source_pose,
         source_video=source_video,
+        extend_bouts=bouts_table_entry is not None,
         **entry_arguments,
     )
 

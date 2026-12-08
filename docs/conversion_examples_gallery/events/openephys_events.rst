@@ -5,9 +5,10 @@ Convert the discrete events of an `Open Ephys <https://open-ephys.org/gui>`_ bin
 :py:class:`~neuroconv.datainterfaces.events.openephys_events.openephysbinaryeventsdatainterface.OpenEphysBinaryEventsInterface`.
 A Record Node writes one record every time a digital line changes state, into ``events/<stream>/TTL/``, and
 writes its text annotations into a ``MessageCenter`` folder. By default the events of every device and the
-Message Center become one ``pynwb.event.EventsTable`` each in ``nwbfile.events``, and a digital input has one
-row per recorded edge. Each row keeps its ``sample_number``, the signed ``open_ephys_state``, its ``line``
-counted from 0 and ``onset``, and the recorded ``full_word`` when available. The time of an event is its sample
+Message Center become one ``pynwb.event.EventsTable`` each in ``nwbfile.events``, except a source with no
+events, and a digital input has one row per recorded edge. Each row keeps its ``sample_number``, the signed
+``open_ephys_state``, its ``line_index`` counted from 0 and ``line_change``, and the recorded ``full_word`` when
+available. The time of an event is its sample
 number over the sampling rate of its stream.
 
 Install NeuroConv with the additional dependencies necessary for reading Open Ephys binary events.
@@ -22,7 +23,7 @@ sources of an experiment are the events of each device, named by its stream and 
 (``PXIe-6341/TTL``), and the ``MessageCenter``. Events written by a plugin, such as Phase Detector or Network
 Events, are not read. ``event_extraction_configuration`` names the event types to write and the source
 each one reads. Below, the rising edge of line 0 of the NI-DAQ card opens a pulse and its next falling edge
-closes it, so each row has a duration. Event
+closes it, so each row has a duration and keeps the ``line_index`` and ``line_change`` of its rising edge. Event
 table descriptions can be edited in the metadata. See :ref:`annotate_events_metadata`.
 
 .. code-block:: python

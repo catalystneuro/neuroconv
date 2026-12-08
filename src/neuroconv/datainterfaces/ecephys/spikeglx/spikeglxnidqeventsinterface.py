@@ -6,6 +6,7 @@ import numpy as np
 
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....tools.events import (
+    _on_change_columns,
     _resolve_event_types,
     _validate_detection_configuration,
 )
@@ -77,8 +78,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             ``"XA1"``. An entry on the word picks one of its lines in ``detection={"lines": [n], ...}``,
             where a line is its bit position. An entry on an analog channel cuts it into a line with
             ``signal_conditioning={"binarize": c}``. ``on_change`` says which changes are events. If None
-            (default), every line of the word is read as a high pulse and the analog channels are skipped.
-            ``{}`` writes no events.
+            (default), every line of the word with events gives one row per change and the analog channels are
+            skipped. ``{}`` writes no events.
         detection_configuration : dict, optional
             The deprecated shape, keyed by the signal, which the parent passes on after warning. It is
             translated to an ``event_extraction_configuration`` with the same event type identifiers.
@@ -142,7 +143,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 warnings.warn(_NEO_ADDRESSING_DEPRECATION, FutureWarning, stacklevel=4)
             # `{}` wrote no events in the released shape as well, so it stays `{}`.
             event_extraction_configuration = self._translate_detection_configuration(normalized) if normalized else {}
-        if event_extraction_configuration is None:
+        default_configuration = event_extraction_configuration is None
+        if default_configuration:
             event_extraction_configuration = self._get_default_event_extraction_configuration()
 
         # `{}` is the one configuration that names no event type, and it means "keep the analog channels,
@@ -168,7 +170,23 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                     f"file did not record. Recorded lines: {descriptor['bits']}."
                 )
         self._event_extraction_configuration = configuration
+
+        events_data_dict = None
+        if default_configuration:
+            # With no configuration a line gets a table only when it has events, so the lines are read here.
+            self._events_data_dict = None
+            events_data_dict = {
+                event_type_source_id: events
+                for event_type_source_id, events in self._get_events_data_dict().items()
+                if len(events.timestamps)
+            }
+            self._event_extraction_configuration = {
+                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+            }
+
         super().__init__(folder_path=folder_path, verbose=verbose)
+        # The base class empties the cache, so the events of a default run are kept instead of read again.
+        self._events_data_dict = events_data_dict
 
     def get_event_type_source_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing; none for ``{}``."""
@@ -236,7 +254,9 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         return available_signals
 
     def _get_default_event_extraction_configuration(self) -> dict:
-        """Every line of every digital word as its own high pulse; analog skipped.
+        """Every line of every digital word as its own event type, one row per change; analog skipped.
+
+        The constructor then keeps only the lines with events, so a line that never toggles gets no table.
 
         Lossless for independent lines (the common case: each carries its own TTL), and every transition
         is preserved, so a code is still reconstructable from the per-bit tables afterwards. It is the
@@ -247,8 +267,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         Analog channels are skipped rather than guessed: a continuous trace has no defensible cut, and
         inventing one would fabricate events.
 
-        The identifiers are the ones the released default gave: ``XD0_bit0_high_period`` for line 0 of
-        ``XD0``, or ``XD0`` alone when the word carries a single line.
+        The identifiers name the line by its bit position: ``XD0_bit0`` for line 0 of ``XD0``, or ``XD0`` alone
+        when the word carries a single line.
         """
         event_extraction_configuration = {}
         for signal_source_id, descriptor in self._available_signals.items():
@@ -256,11 +276,11 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 continue
             for line in descriptor["bits"]:
                 event_type_source_id = (
-                    signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}_high_period"
+                    signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}"
                 )
                 event_extraction_configuration[event_type_source_id] = {
                     "event_source": signal_source_id,
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
         return event_extraction_configuration
 
@@ -296,12 +316,13 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
 
         Derived from the configuration rather than from the events, so metadata costs no trace read:
         whether a line happened to fire does not change which event types the configuration asked for.
-        The NIDQ board ships no meaning for a line, so only the name is seeded.
+        The NIDQ board ships no meaning for a line, so the name and the columns of the change are seeded.
         """
         metadata = super().get_metadata()
         for event_type_source_id in self.get_event_type_source_ids():
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -334,7 +355,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 # Analog channels are read the same way, so a `binarize` cut point is expressed in the
                 # signal's stored values, matching every other interface using this grammar.
                 traces[signal_source_id] = np.ravel(self.recording_extractor.get_traces(channel_ids=[channel_id]))
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=traces[signal_source_id],
                 timestamps=self.recording_extractor.sample_index_to_time,
@@ -343,6 +364,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

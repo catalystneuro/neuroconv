@@ -112,7 +112,7 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
         }
         assert metadata["Icephys"]["PatchClampSeries"] == {
             "cell1-001_Primary": {
-                "name": "CurrentClampSeriesCell1001Primary",
+                "name": "CurrentClampSeriesCell1-001Primary",
                 "description": "Intracellular response (current_clamp).",
                 "electrode_metadata_key": "multiclamp700b_ch1",
             }
@@ -121,7 +121,7 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         assert len(nwbfile.acquisition) == 1
-        response = nwbfile.acquisition["CurrentClampSeriesCell1001Primary"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell1-001Primary"]
         assert isinstance(response, CurrentClampSeries)
         assert response.electrode.device.name == "Multiclamp700B Ch1"
 
@@ -135,7 +135,7 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
         assert response.conversion == pytest.approx(0.1)
         assert response.data[0] * response.conversion == pytest.approx(-0.081695556640625)
 
-        stimulus = nwbfile.stimulus["CurrentClampStimulusSeriesCell1001Primary"]
+        stimulus = nwbfile.stimulus["CurrentClampStimulusSeriesCell1-001Primary"]
         assert isinstance(stimulus, CurrentClampStimulusSeries)
         # The files record no electrode identity, so the stimulus and its response are on the placeholder electrode.
         assert stimulus.electrode.name == "PlaceholderIntracellularElectrode"
@@ -181,7 +181,7 @@ class TestBrukerVoltageClamp(DataInterfaceTestMixin):
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
-        response = nwbfile.acquisition["VoltageClampSeriesCell1LED12018Primary"]
+        response = nwbfile.acquisition["VoltageClampSeriesCell1LED12-018Primary"]
         assert isinstance(response, VoltageClampSeries)
         # 20 kHz here against 10 kHz in the current-clamp files, so the rate is read and not assumed.
         assert response.rate == 20_000.0
@@ -189,7 +189,7 @@ class TestBrukerVoltageClamp(DataInterfaceTestMixin):
         assert response.conversion == pytest.approx(2e-10)
 
         # The command is drawn at the protocol's 10 kHz, not at the recording's 20 kHz.
-        stimulus = nwbfile.stimulus["VoltageClampStimulusSeriesCell1LED12018Primary"]
+        stimulus = nwbfile.stimulus["VoltageClampStimulusSeriesCell1LED12-018Primary"]
         assert isinstance(stimulus, VoltageClampStimulusSeries)
         assert stimulus.rate == 10_000.0
         assert stimulus.conversion == 1e-3
@@ -319,7 +319,7 @@ def test_explicit_mode_overrides_the_derived_one():
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile=nwbfile)
 
-    assert isinstance(nwbfile.acquisition["IZeroClampSeriesCell1001Primary"], IZeroClampSeries)
+    assert isinstance(nwbfile.acquisition["IZeroClampSeriesCell1-001Primary"], IZeroClampSeries)
 
 
 class TestCycleAssembly:
@@ -345,7 +345,7 @@ class TestCycleAssembly:
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        response = nwbfile.acquisition["CurrentClampSeriesCell1001Primary"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell1-001Primary"]
         assert response.data.shape == (300,)
         assert response.rate is None
         assert response.timestamps[0] == pytest.approx(0.0)
@@ -379,7 +379,7 @@ class TestCycleAssembly:
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        timestamps = nwbfile.acquisition["CurrentClampSeriesCell1001Primary"].timestamps[:]
+        timestamps = nwbfile.acquisition["CurrentClampSeriesCell1-001Primary"].timestamps[:]
         assert list(timestamps[[0, 100, 200]]) == pytest.approx([0.0, 47.0, 95.0])
         assert all(later > earlier for earlier, later in zip(timestamps, timestamps[1:]))
 
@@ -425,7 +425,7 @@ class TestColumnIdentityComesFromTheXml:
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        response = nwbfile.acquisition["CurrentClampSeriesCell1001Primary"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell1-001Primary"]
         assert isinstance(response, CurrentClampSeries)
         # Primary's mV / 0.01 divisor, not Secondary's pA / 0.0005 one.
         assert response.conversion == pytest.approx(0.1)
@@ -468,7 +468,7 @@ class TestSignalResolution:
 
         # Secondary is the other output of the same headstage, so it shares the electrode key with Primary
         # and only the series key distinguishes it.
-        assert isinstance(nwbfile.acquisition["VoltageClampSeriesCell1001Secondary"], VoltageClampSeries)
+        assert isinstance(nwbfile.acquisition["VoltageClampSeriesCell1-001Secondary"], VoltageClampSeries)
 
     def test_a_signal_that_was_not_recorded_says_so(self):
         with pytest.raises(ValueError, match="declared in .* but not enabled"):

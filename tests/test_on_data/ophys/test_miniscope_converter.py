@@ -269,7 +269,7 @@ class TestMiniscopeConverterSingleRecording:
 
         expected_device = {
             "type": "Miniscope",
-            "name": "Miniscopedevicename",
+            "name": "MiniscopeDeviceName",
             "compression": "GREY",
             "deviceType": "Miniscope_V4_BNO",
             "frameRate": "20FPS",
@@ -298,8 +298,8 @@ class TestMiniscopeConverterBehaviorCamera:
     folder_path = OPHYS_DATA_PATH / "imaging_datasets" / "Miniscope" / "behavior_camera_with_config"
     config_file_path = folder_path / "UserConfigFile.json"
 
-    image_series_name = "ImageSeriesCameradevicename2021_07_1516_18_59"
-    photon_series_name = "OnePhotonSeriesMiniscopedevicename2021_07_1516_18_59"
+    image_series_name = "ImageSeriesCameraDeviceName2021_07_1516_18_59"
+    photon_series_name = "OnePhotonSeriesMiniscopeDeviceName2021_07_1516_18_59"
 
     def test_get_metadata(self):
         """The camera gets a Device of its own, and its settings are described rather than dropped."""
@@ -310,7 +310,7 @@ class TestMiniscopeConverterBehaviorCamera:
         metadata = converter.get_metadata()
 
         expected_device = {
-            "name": "Cameradevicename",
+            "name": "CameraDeviceName",
             "description": (
                 "Behavior camera recorded by the Miniscope DAQ software. Acquisition settings: "
                 "compression: MJPG, frameRate: 50, framesPerFile: 1000, gain: 16, led0: 20."
@@ -350,8 +350,8 @@ class TestMiniscopeConverterBehaviorCamera:
         assert list(image_series.starting_frame) == [0]
 
         # The camera gets its own Device and DeviceModel, separate from the Miniscope's
-        assert image_series.device.name == "Cameradevicename"
-        assert "Miniscopedevicename" in nwbfile.devices
+        assert image_series.device.name == "CameraDeviceName"
+        assert "MiniscopeDeviceName" in nwbfile.devices
         assert image_series.device.model.name == "Minicam-Mono-XGA"
         # 'manufacturer' is required by NWB and the DAQ does not record it
         assert image_series.device.model.manufacturer == "unknown"

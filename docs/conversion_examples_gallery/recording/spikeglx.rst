@@ -154,12 +154,10 @@ To customize how these events are named, described and grouped into tables once 
 metadata decides how they are presented.
 
 If ``event_extraction_configuration`` is ``None`` (the default), every line the file's ``niXDChans1``
-header field declares is read from each rising change to the next falling change. That reading is lossless, since every transition is
-preserved. A declared line that never toggles still gets its table, written with zero rows: the line
-existed in the recording and nothing fired on it, and knowing which is which would require reading
-the samples, which building metadata deliberately does not do. Pass an explicit configuration naming
-only the lines you care about to avoid the empty tables, or ``{}`` to write no events at all while
-still writing the analog channels.
+header field declares becomes an event type with one row per change of the line. That reading is lossless,
+since every transition is preserved. A declared line that never toggles gets no table, so the default reads the lines when the
+interface is constructed. Pass an explicit configuration naming only the lines you care about, or ``{}``
+to write no events at all while still writing the analog channels.
 
 The analog channels can be read as events too, since a TTL wired into an analog input is a common way
 to get more lines out of a board. Each analog channel is a source of its own, cut into a line with

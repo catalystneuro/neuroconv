@@ -11,6 +11,7 @@ from neuroconv.tools.testing.data_interface_mixins import (
 )
 from neuroconv.tools.testing.mock_interfaces import (
     MockExternalVideoInterface,
+    MockMultiCameraPoseEstimationInterface,
     MockPoseEstimationInterface,
 )
 
@@ -38,6 +39,12 @@ class TestMockPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
         assert container["source_software"] == self.interface.source_software
         assert container["skeleton_metadata_key"] == metadata_key
         assert set(container["PoseEstimationSeries"].keys()) == set(self.interface.nodes)
+
+
+class TestMockMultiCameraPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
+    data_interface_cls = MockMultiCameraPoseEstimationInterface
+    expected_temporal_alignment_keys = ("mock_multi_camera_key",)
+    interface_kwargs = dict(num_samples=100, num_cameras=2, metadata_key="mock_multi_camera_key")
 
 
 class TestPoseEstimationMetadata:
