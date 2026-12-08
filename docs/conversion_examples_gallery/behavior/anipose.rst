@@ -18,6 +18,7 @@ Convert the 3D pose that Anipose triangulates, one pose-3d CSV per recording, to
 
     >>> session_path = BEHAVIOR_DATA_PATH / "anipose" / "pose_input_format" / "deeplabcut_h5" / "020920_preDTreaches_day2" / "JiDT12"
     >>> file_path = session_path / "pose-3d" / "preDT2_JiDT12_reach14_miss.csv"
+    >>> # The sampling rate is required because Anipose records neither the frame rate nor the times
     >>> interface = AniposeInterface(file_path=file_path, sampling_rate=200.0)
     >>> metadata = interface.get_metadata()
     >>> # Anipose output does not carry a session start time, so it must be set explicitly
@@ -29,10 +30,3 @@ Convert the 3D pose that Anipose triangulates, one pose-3d CSV per recording, to
     >>>
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> interface.run_conversion(nwbfile_path=path_to_save_nwbfile, metadata=metadata)
-
-Timestamps
-==========
-
-The pose-3d CSV records the frame index of each row (``fnum``) and no times, so each time is ``fnum``
-divided by ``sampling_rate``, the frame rate of the videos. Without ``sampling_rate``, set the times
-yourself with ``interface.temporal_alignment[interface.metadata_key].set_times(times)`` before writing.
