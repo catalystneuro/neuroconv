@@ -1673,7 +1673,10 @@ class MultiCameraPoseEstimationInterfaceTestMixin(PoseEstimationInterfaceTestMix
 
     # The acquisition setup the source records: each camera by name, with the ``CalibratedCamera`` fields of its
     # calibration (``intrinsic_matrix``, ``rotation_matrix``, ``translation_vector``, ``distortion_coefficients``),
-    # ``{}`` for a camera without one. ``None`` for a source that records no cameras.
+    # ``{}`` for a camera without one. ``None`` for a source that records no cameras. NeuroConv writes the matrices in
+    # the column-vector convention of OpenCV: a point ``X`` maps to camera coordinates as
+    # ``rotation_matrix @ X + translation_vector``, and the last column of ``intrinsic_matrix`` holds the principal
+    # point.
     expected_camera_setup: dict[str, dict] | None
 
     def check_read_nwb(self, nwbfile_path: str):
@@ -1694,6 +1697,11 @@ class MultiCameraPoseEstimationInterfaceTestMixin(PoseEstimationInterfaceTestMix
         assert set(devices) == set(expected_camera_setup)
         for camera_name, expected_calibration in expected_camera_setup.items():
             device = devices[camera_name]
+            # In the column-vector convention the last row of the intrinsic matrix is [0, 0, 1], while a matrix in
+            # the row-vector convention carries the principal point there
+            intrinsic_matrix = getattr(device, "intrinsic_matrix", None)
+            if intrinsic_matrix is not None:
+                assert_array_equal(intrinsic_matrix[2, :], [0.0, 0.0, 1.0])
             for field in ("intrinsic_matrix", "rotation_matrix", "translation_vector", "distortion_coefficients"):
                 value = getattr(device, field, None)
                 if field in expected_calibration:
