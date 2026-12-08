@@ -1,9 +1,13 @@
-"""Tools for the discrete-events data interfaces.
+from dataclasses import replace
 
-Everything here is private. It is the shared implementation the signal-encoded events interfaces call,
-not a surface anyone should import: a caller writes a ``detection_configuration`` and hands it to an
-interface, which is where the documented contract lives.
-"""
+import numpy as np
+from hdmf.common import MeaningsTable, VectorIndex
+from pynwb.event import EventsTable
+from pynwb.file import NWBFile
+
+from .nwb_helpers._metadata_and_file_helpers import _validate_metadata_key, _validate_metadata_path
+from .signal_processing import _ON_CHANGE_READINGS, _TIMESTAMP_ESTIMATES
+from ..utils import to_camel_case
 
 # The two cuts: the routes a signal takes to become a line. Exactly one appears in every spec, and which
 # one is legal is decided by the signal's kind rather than by the caller. 'bits' names a wire inside a
@@ -15,6 +19,103 @@ interface, which is where the documented contract lives.
 _CUTS = ("bits", "binarize")
 _BINARIZE_METHODS = ("midpoint",)
 _SPEC_KEYS = ("signal_conditioning", "detection", "event_time_convention", "event_name")
+
+_EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
+    "type": ["object", "null"],
+    "propertyNames": {"type": "string", "minLength": 1},
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "event_source": {"type": "string", "minLength": 1},
+            "event_source_options": {"type": "object"},
+            "signal_conditioning": {
+                "type": "object",
+                "required": ["binarize"],
+                "properties": {"binarize": {"anyOf": [{"const": "midpoint"}, {"type": "number"}]}},
+                "additionalProperties": False,
+            },
+            "detection": {
+                "type": "object",
+                # One method per entry. `on_change` watches one line. `on_code_change`, `on_strobe` and
+                # `on_pattern` read the code that the state of several lines forms, so they name them.
+                "oneOf": [
+                    {"required": ["on_change"]},
+                    {"required": ["on_code_change"]},
+                    {"required": ["on_strobe"]},
+                    {"required": ["on_pattern"]},
+                ],
+                "if": {"required": ["on_change"]},
+                "then": {"properties": {"lines": {"maxItems": 1}}},
+                "dependencies": {"on_code_change": ["lines"], "on_strobe": ["lines"], "on_pattern": ["lines"]},
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {"type": "integer", "minimum": 0},
+                        "minItems": 1,
+                    },
+                    "on_change": {
+                        "type": "object",
+                        "required": ["onset"],
+                        "properties": {
+                            "onset": {"enum": ["rising", "falling", "either"]},
+                            "end": {"enum": ["rising", "falling"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "on_code_change": {"type": "object", "properties": {}, "additionalProperties": False},
+                    "on_strobe": {
+                        "type": "object",
+                        "required": ["line", "onset"],
+                        "properties": {
+                            "line": {"type": "integer", "minimum": 0},
+                            "onset": {"enum": ["rising", "falling"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "on_pattern": {
+                        "type": "object",
+                        "required": ["patterns", "onset"],
+                        "properties": {
+                            # Each pattern lists the selected lines that are high.
+                            "patterns": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {"type": "integer", "minimum": 0},
+                                    "minItems": 1,
+                                },
+                                "minItems": 1,
+                            },
+                            "onset": {"enum": ["entering", "leaving"]},
+                            "end": {"enum": ["entering", "leaving"]},
+                        },
+                        "additionalProperties": False,
+                    },
+                    "timestamp_estimate": {
+                        "enum": ["first_sample_after_change", "last_sample_before_change", "halfway_between_samples"]
+                    },
+                },
+                "additionalProperties": False,
+            },
+            "separation": {
+                "type": "object",
+                "required": ["by_payload_fields", "select"],
+                "properties": {
+                    "by_payload_fields": {
+                        "type": "array",
+                        "items": {"type": "string", "minLength": 1},
+                        "minItems": 1,
+                        "maxItems": 2,
+                        "uniqueItems": True,
+                    },
+                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
+                },
+                "additionalProperties": False,
+            },
+        },
+        "additionalProperties": False,
+    },
+}
 
 
 def _validate_detection_configuration(detection_configuration: dict, available_signals: dict) -> None:
@@ -295,6 +396,30 @@ def _get_event_type_source_ids(detection_configuration: dict) -> list[str]:
     return [event_type_source_id for event_type_source_id, _, _ in _resolve_event_types(detection_configuration)]
 
 
+def _translate_detection_configuration(detection_configuration: dict, line_addresses: dict) -> dict:
+    """Translate the released ``detection_configuration`` into an ``event_extraction_configuration``.
+
+    The released shape is keyed by the name of a line, with a list of specs per line. ``line_addresses`` maps
+    that name to the source and the line position that read the same line now. Each spec becomes one entry
+    under the identifier the released shape gave it, so the event types, their metadata keys and their tables
+    stay as they were.
+    """
+    _validate_detection_configuration(detection_configuration, {name: {"kind": "line"} for name in line_addresses})
+    on_change_by_reading = {reading: on_change for on_change, reading in _ON_CHANGE_READINGS.items()}
+    estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
+
+    event_extraction_configuration = {}
+    for event_type_source_id, line_name, spec in _resolve_event_types(detection_configuration):
+        source, line = line_addresses[line_name]
+        onset, end = on_change_by_reading[spec["detection"]]
+        on_change = {"onset": onset} if end is None else {"onset": onset, "end": end}
+        detection = {"lines": [line], "on_change": on_change}
+        if "event_time_convention" in spec:
+            detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
+        event_extraction_configuration[event_type_source_id] = {"event_source": source, "detection": detection}
+    return event_extraction_configuration
+
+
 def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
     """Build a fan-out spec's identifier from its signal handle plus its distinguishing components."""
     conditioning = spec.get("signal_conditioning") or {}
@@ -312,3 +437,689 @@ def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
         components.append(f"bit{list(conditioning['bits'])[0]}")
     components.append(spec["detection"])
     return "_".join([signal_source_id, *components])
+
+
+def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
+    """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
+
+    An entry without ``separation`` is one event type identified by the entry name. An entry with it
+    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
+    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
+    name followed by the values in the order of ``by_payload_fields``, joined with underscores.
+    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
+    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
+    Timestamps, durations and every payload field, including the separation fields, are selected with
+    the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
+
+    Parameters
+    ----------
+    resolved_configuration : dict
+        The configuration returned by ``BaseEventsInterface._resolve_event_sources``.
+    events_by_entry : dict[str, _EventsData]
+        The occurrences the reader read for each entry, keyed by entry name.
+
+    Returns
+    -------
+    dict[str, _EventsData]
+        The event types of the interface, keyed by ``event_type_source_id``.
+
+    Raises
+    ------
+    ValueError
+        If two event types get the same identifier, including a field that holds both the text
+        ``"missing"`` and missing values.
+    """
+    events_by_identifier = {}
+    origins = {}  # identifier -> where the event type came from, to explain a collision
+    for entry_name, events in events_by_entry.items():
+        separation = resolved_configuration[entry_name].get("separation")
+        if separation is None:
+            groups = [(entry_name, f"entry {entry_name!r}", slice(None))]
+        else:
+            fields = separation["by_payload_fields"]
+            indices_by_values = {}
+            for index in range(len(events.timestamps)):
+                values = []
+                for field in fields:
+                    value = events.payload[field][index]
+                    value = value.item() if isinstance(value, np.generic) else value
+                    # Every NaN is one key, held as None, since NaN is not equal to itself.
+                    is_nan = isinstance(value, float) and np.isnan(value)
+                    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+                    values.append(None if is_nan or is_declared_missing else value)
+                indices_by_values.setdefault(tuple(values), []).append(index)
+
+            selection = separation["select"]
+            if selection == "all":
+                requested = list(indices_by_values)
+            elif len(fields) == 1:
+                requested = list(dict.fromkeys((value,) for value in selection))
+            else:
+                requested = list(dict.fromkeys(tuple(item[field] for field in fields) for item in selection))
+
+            groups = []
+            requested_by_identifier = {}
+            for values in requested:
+                labels = ["missing" if value is None else str(value) for value in values]
+                identifier = "_".join([entry_name, *labels])
+                clashing = requested_by_identifier.setdefault(identifier, values)
+                for position, field in enumerate(fields):
+                    if {values[position], clashing[position]} == {None, "missing"}:
+                        # The remedy splits the requests between two entries: the missing values go to the second.
+                        split = {
+                            name: {
+                                "by_payload_fields": fields,
+                                "select": [
+                                    other[0] if len(fields) == 1 else dict(zip(fields, other))
+                                    for other in requested
+                                    if (other[position] is None) == goes_to_second
+                                ],
+                            }
+                            for name, goes_to_second in [(entry_name, False), (f"{entry_name}_without_{field}", True)]
+                        }
+                        raise ValueError(
+                            f"Event extraction entry {entry_name!r} separates by {field!r}, where some occurrences "
+                            f"have the text 'missing' and others have no value (None or NaN). Occurrences with no "
+                            f"value get an event type ending in '_missing', so the two can't be told apart in one "
+                            f"entry. Split it into two entries with the same settings as {entry_name!r} except for the "
+                            f"separation, for example:\n"
+                            + "\n".join(
+                                f"    {name!r}: 'separation': {separation}" for name, separation in split.items()
+                            )
+                        )
+                groups.append(
+                    (
+                        identifier,
+                        f"entry {entry_name!r} with {dict(zip(fields, values))}",
+                        np.asarray(indices_by_values.get(values, []), dtype=int),
+                    )
+                )
+
+        for identifier, origin, indices in groups:
+            if identifier in origins:
+                raise ValueError(
+                    f"Two event types get the identifier {identifier!r}: {origins[identifier]} and {origin}."
+                )
+            origins[identifier] = origin
+            events_by_identifier[identifier] = replace(
+                events,
+                event_type_source_id=identifier,
+                timestamps=events.timestamps[indices],
+                durations=None if events.durations is None else events.durations[indices],
+                payload={field: field_values[indices] for field, field_values in events.payload.items()},
+            )
+    return events_by_identifier
+
+
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
+
+
+def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
+    """Read an ``on_change`` entry on a source whose hardware captured each change of a line, such as Open Ephys
+    hardware events.
+
+    Each change is an edge the hardware already timestamped, so nothing is detected in samples: the entry picks the edges of the
+    line in ``detection.lines``. With only an ``onset`` the
+    occurrences are that line's edges of that direction, or all of them for ``"either"``. With an ``end``
+    each onset edge is paired with the next end edge on the same line into one occurrence. An onset
+    followed by another onset, or by nothing, stays open. An end edge with no open onset closes a period
+    whose onset was not recorded, and is dropped.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    edges : _EventsData
+        The line changes in time order, whose payload holds the ``line_index`` of each edge, counted from 0,
+        and its ``line_change``, ``"rising"`` or ``"falling"``.
+
+    Returns
+    -------
+    onset_indices : numpy.ndarray
+        The index of the edge that starts each occurrence.
+    end_indices : numpy.ndarray or None
+        ``None`` without an ``end``. Otherwise the index of the edge that closes each occurrence, or ``-1``
+        for an occurrence that stays open.
+    """
+    lines = edges.payload["line_index"]
+    changes = edges.payload["line_change"]
+    detection = entry["detection"]
+    line = detection["lines"][0]
+    onset = detection["on_change"]["onset"]
+    end = detection["on_change"].get("end")
+    line_indices = np.flatnonzero(lines == line)
+
+    if end is None:
+        if onset == "either":
+            return line_indices, None
+        return line_indices[changes[line_indices] == onset], None
+
+    onset_indices, end_indices = [], []
+    open_index = None
+    for index in line_indices:
+        if changes[index] == onset:
+            if open_index is not None:
+                onset_indices.append(open_index)
+                end_indices.append(-1)
+            open_index = index
+        elif open_index is not None:
+            onset_indices.append(open_index)
+            end_indices.append(index)
+            open_index = None
+    if open_index is not None:
+        onset_indices.append(open_index)
+        end_indices.append(-1)
+    return np.array(onset_indices, dtype="int64"), np.array(end_indices, dtype="int64")
+
+
+def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dict, metadata_key: str) -> None:
+    """Write one interface's events as ``pynwb.event.EventsTable`` objects inside ``nwbfile.events``.
+
+    The writer behind ``BaseEventsInterface.add_to_nwbfile``, whose docstring describes the tables it builds.
+
+    An ``EventTables`` entry whose ``type`` is ``"EthogramEvents"`` builds an ``ndx-ethogram`` ``EthogramEvents``
+    instead of a plain ``EventsTable``, as the ``type`` of a ``Devices`` entry picks a device subclass. Its rows name
+    their behavior in ``label`` instead of ``event_type``, and it links the catalogue its ``ethogram_metadata_key``
+    names, which must already be in the file.
+
+    Parameters
+    ----------
+    nwbfile : NWBFile
+        The NWB file to add the events to.
+    events_data : dict
+        The ``_EventsData`` of each event type, keyed by ``event_type_source_id``, with its timestamps and
+        durations on the interface's current clock.
+    metadata : dict
+        Metadata dictionary with the ``Events`` field.
+    metadata_key : str
+        The key of the interface's block in ``metadata["Events"]``.
+    """
+    if not events_data:
+        # A default run on a recording whose sources have no events has no event type, and writes nothing.
+        return
+    _validate_metadata_key(metadata, metadata_path=("Events",), metadata_key=metadata_key)
+    _validate_metadata_path(metadata, ("Events", metadata_key, "event_types"))
+    events_metadata = metadata["Events"]
+    event_tables_metadata = events_metadata.get("EventTables", {})
+
+    # Event types writing one shared column must declare it consistently. Several event types may write the
+    # same `column_name` into one merged table (they share a `table_metadata_key`); the output column is then
+    # the union of their declarations. That union is well defined only where the declarations agree: a label
+    # both types explain must get the same meaning, and a description both types set must match. Raw codes
+    # are not compared across contributors, because each source's codes are private (two sources may reuse
+    # the same integer for different labels, which is a legitimate heterogeneous merge, not a conflict).
+    # Where declarations do not overlap it is a contribution, not a conflict. The whole `Events` metadata is
+    # checked at once, so an inconsistency is caught before anything is written, whether the contributors
+    # live in one interface or several (a converter passes every interface's block in the one dict). Only
+    # genuine merges are checked: a table with a declared `EventTables` entry, or one that more than one type
+    # in a single interface routes to. Two interfaces that merely leave `table_metadata_key` unset (so it
+    # defaults to each type's own `event_type_source_id`) are not a shared table even if those defaults
+    # coincide.
+    #
+    # Count, per interface block, how many types route to each table key (tells a real within-interface
+    # merge from a default key that two interfaces coincidentally share), and collect every column
+    # declaration keyed by the table and column it targets.
+    block_table_counts = {}
+    declarations = {}  # (table_key, column_name) -> list of (event_name, interface_key, column_spec)
+    for interface_key, block in events_metadata.items():
+        if interface_key == "EventTables":
+            continue
+        for source_id, entry in block.get("event_types", {}).items():
+            table_key = entry.get("table_metadata_key", source_id)
+            block_table_counts[(interface_key, table_key)] = block_table_counts.get((interface_key, table_key), 0) + 1
+            for spec in entry.get("columns", {}).values():
+                declarations.setdefault((table_key, spec["column_name"]), []).append(
+                    (entry["event_name"], interface_key, spec)
+                )
+
+    for (table_key, column_name), decls in declarations.items():
+        is_merge_table = table_key in event_tables_metadata or any(
+            count >= 2 for (_interface, key), count in block_table_counts.items() if key == table_key
+        )
+        if len(decls) < 2 or not is_merge_table:
+            continue
+        table_display = event_tables_metadata.get(table_key, {}).get("table_name", table_key)
+        label_to_meaning = {}  # display label -> (meaning, event_name, interface_key)
+        described_by = None  # (description, event_name, interface_key) for the first non-empty description
+        for event_name, interface_key, spec in decls:
+            # A conflict is the detail of the disagreement and the (value, event_name, interface_key) of the
+            # type this one disagrees with.
+            conflict = None
+            categories = spec.get("column_categories") or {}
+            labels = {str(code): label for code, label in categories.get("labels", {}).items()}
+            meanings = {str(code): meaning for code, meaning in categories.get("meanings", {}).items()}
+            for code, meaning in meanings.items():
+                label = labels.get(code, code)
+                prior = label_to_meaning.setdefault(label, (meaning, event_name, interface_key))
+                if prior[0] != meaning:
+                    conflict = (f"label '{label}' means '{prior[0]}' vs '{meaning}'", prior)
+                    break
+            description = spec.get("description", "")
+            if conflict is None and description:
+                described_by = described_by or (description, event_name, interface_key)
+                if described_by[0] != description:
+                    conflict = (f"description '{described_by[0]}' vs '{description}'", described_by)
+            if conflict is not None:
+                detail, (_, first_name, first_interface) = conflict
+                raise ValueError(
+                    f"Event types '{first_name}' (interface '{first_interface}') and '{event_name}' "
+                    f"(interface '{interface_key}') disagree on column '{column_name}' in the shared events "
+                    f"table '{table_display}': {detail}. A column shared across event types must be declared "
+                    f"consistently (matching labels, meanings, and description where they overlap); reconcile "
+                    f"the declarations or use distinct column_names."
+                )
+
+    event_types = events_metadata[metadata_key]["event_types"]
+
+    # Group event types by the table they route to; table_metadata_key defaults to the source id.
+    event_type_source_ids_by_table = {}
+    for event_type_source_id, entry in event_types.items():
+        table_metadata_key = entry.get("table_metadata_key", event_type_source_id)
+        event_type_source_ids_by_table.setdefault(table_metadata_key, []).append(event_type_source_id)
+
+    table_owners = {}  # table object name -> event_type_source_ids this call wrote into it (to name collisions)
+    for (
+        table_metadata_key,
+        event_type_source_ids,
+    ) in event_type_source_ids_by_table.items():
+        # Resolve the table name/description: a declared EventTables entry wins, else a solo type
+        # supplies both, else the name comes from the routing key and the description stays empty.
+        declared_entry = event_tables_metadata.get(table_metadata_key)
+        if declared_entry is not None:  # an EventTables entry always has the last word
+            table_name, description = (
+                declared_entry["table_name"],
+                declared_entry["description"],
+            )
+        elif len(event_type_source_ids) == 1:
+            only = event_types[event_type_source_ids[0]]
+            table_name = _to_events_table_name(only["event_name"])
+            description = only.get("event_description", "")
+        else:
+            # An undeclared merge names itself from the routing key. Its description is left empty
+            # for the same reason a solo table's is: only the user can describe the table, and here
+            # there is not even a single type's description to fall back on. Declare an EventTables
+            # entry to name and describe a pooled table.
+            table_name, description = _to_events_table_name(table_metadata_key), ""
+
+        is_ethogram_events = declared_entry is not None and declared_entry.get("type") == "EthogramEvents"
+        # An ethogram record names each row's behavior in its required `label` column, the catalogue's term.
+        type_column_name = "label" if is_ethogram_events else "event_type"
+        existing_table = nwbfile.events.get(table_name) if nwbfile.events is not None else None
+        # The user asks to combine several event types into one table by declaring an EventTables entry
+        # or by routing more than one type to the same table_metadata_key; either needs an event_type
+        # column. A table another interface already wrote continues such a combine.
+        wants_merge = declared_entry is not None or len(event_type_source_ids) > 1
+        is_merge = wants_merge or existing_table is not None
+        if existing_table is not None and type_column_name not in existing_table.colnames:
+            if wants_merge:
+                # Combining was intended, but the existing table was written holding a single event type,
+                # so it has no event_type column and its rows' identity was never recorded (and cannot be
+                # recovered to backfill). This only arises when the first writer lacked the full metadata
+                # (independent add_to_nwbfile calls, or on-disk append); a converter, which passes every
+                # interface the merged metadata, builds the shared table correctly from the first write.
+                # Rather than error we could always write an 'event_type' column (taxes every single-type
+                # table with a constant column, and silently swallows accidental name collisions) or
+                # backfill the existing rows' 'event_type' with "" (mislabels real events); both rejected.
+                raise ValueError(
+                    f"An events table named '{table_name}' already exists but holds a single event type "
+                    "(it has no 'event_type' column), so more event types cannot be combined into it. "
+                    "Declare a shared EventTables entry with this table_name so every contributing "
+                    "interface writes it as a shared table from the start."
+                )
+            # No combine was intended: this event type's table name is already taken by another type.
+            offender = event_type_source_ids[0]
+            offender_name = event_types[offender]["event_name"]
+            prior = table_owners.get(table_name, [])
+            if prior:
+                colliding = ", ".join(f"'{source_id}'" for source_id in [*prior, offender])
+                raise ValueError(
+                    f"Event types {colliding} resolve to the same events table name '{table_name}' (their "
+                    "event_names produce the same table name). Give them different event_names, or route "
+                    "them to one shared table with the same table_metadata_key if you meant to combine them."
+                )
+            raise ValueError(
+                f"Event type '{offender}' (event_name '{offender_name}') resolves to the events table name "
+                f"'{table_name}', which already exists. Give it a different event_name, or route it to a "
+                "shared table with the same table_metadata_key if you meant to combine them."
+            )
+
+        table_owners.setdefault(table_name, []).extend(event_type_source_ids)
+        if existing_table is not None:
+            table = existing_table
+        elif is_ethogram_events:
+            from ndx_ethogram import EthogramEvents
+
+            # The record links its catalogue as a device links its model: by key, to an object already in
+            # the file. ndx-ethogram requires the link, so the catalogue is written before the events.
+            ethogram_metadata_key = declared_entry["ethogram_metadata_key"]
+            _validate_metadata_key(
+                metadata, metadata_path=("Behavior", "Ethograms"), metadata_key=ethogram_metadata_key
+            )
+            catalogue_name = metadata["Behavior"]["Ethograms"][ethogram_metadata_key]["name"]
+            behavior_module = nwbfile.processing.get("behavior")
+            catalogue = behavior_module.data_interfaces.get(catalogue_name) if behavior_module is not None else None
+            if catalogue is None:
+                raise ValueError(
+                    f"The events table '{table_name}' links the catalogue '{catalogue_name}', which is not in the "
+                    "file's behavior module. Write the catalogue before the events that link it."
+                )
+            table = EthogramEvents(
+                name=table_name,
+                description=description,
+                labeling_method=declared_entry["labeling_method"],
+                ethogram=catalogue,
+                source_software=declared_entry.get("source_software"),
+                annotator=declared_entry.get("annotator"),
+            )
+        else:
+            table = EventsTable(name=table_name, description=description)
+        if is_ethogram_events:
+            catalogued_behaviors = set(table.ethogram["behavior"].data)
+            for event_type_source_id in event_type_source_ids:
+                event_name = event_types[event_type_source_id]["event_name"]
+                if event_name not in catalogued_behaviors:
+                    raise ValueError(
+                        f"Event type '{event_type_source_id}' writes the label '{event_name}' into "
+                        f"'{table_name}', but its catalogue '{table.ethogram.name}' has no behavior of that "
+                        "name. An event_name renamed in metadata must be renamed in the catalogue too."
+                    )
+        _append_events_to_table(
+            table=table,
+            events_data=events_data,
+            event_types=event_types,
+            event_type_source_ids=event_type_source_ids,
+            is_merge=is_merge,
+            type_column_name=type_column_name,
+        )
+        if existing_table is None:
+            nwbfile.add_events_table(table)
+
+        # Finalize: re-sort the table chronologically (stable, so equal timestamps keep insertion
+        # order). Works while the columns are in-memory lists.
+        _sort_table_rows(table, column_name="timestamp")
+
+
+def _sort_table_rows(table, *, column_name: str) -> None:
+    """Reorder the rows of an in-memory table by ``column_name``, stably, so equal values keep insertion order."""
+    n = len(table.id)
+    order = list(np.argsort(np.asarray(table[column_name].data), kind="stable"))
+    if order != list(range(n)):
+        # A ragged column is two datasets, cumulative offsets and the values they slice, and a
+        # row is a span of the second rather than an element of it. Permuting the offsets would
+        # be meaningless and would leave them describing values that had not moved, so its rows
+        # are read out, reordered, and the pair rebuilt from them.
+        ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
+        sliced_by_index = {id(column.target) for column in ragged_columns}
+        for column in ragged_columns:
+            rows = [list(column[row_index]) for row_index in range(n)]
+            reordered = [rows[index] for index in order]
+            column.target.data[:] = [value for row in reordered for value in row]
+            offsets, running_total = [], 0
+            for row in reordered:
+                running_total += len(row)
+                offsets.append(running_total)
+            column.data[:] = offsets
+        for column in table.columns:
+            # A ragged column's values are not one per row, and are rebuilt above; its offsets
+            # happen to be one per row and must not be permuted as if they were values.
+            if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
+                continue
+            if len(column.data) == n:
+                column.data[:] = [column.data[index] for index in order]
+
+
+def _append_events_to_table(
+    *,
+    table: EventsTable,
+    events_data: dict,
+    event_types: dict,
+    event_type_source_ids: list,
+    is_merge: bool,
+    type_column_name: str,
+) -> None:
+    """Append this interface's events to ``table``, creating whatever columns that data needs.
+
+    Builds this interface's rows, ensures its value columns exist (backfilling rows already on the
+    table) with a ``MeaningsTable`` for any categorical column, sets up or extends the ``event_type``
+    discriminator and its ``MeaningsTable`` when merging, then adds the rows. The caller owns the
+    table's identity, registration, and final re-sort; this method only fills the table it is handed.
+    ``type_column_name`` is the column holding each row's ``event_name``: ``event_type``, or ``label`` in an
+    ``EthogramEvents``.
+    """
+    event_data = events_data
+
+    # Flatten this interface's types into rows (timestamp, event_name, duration, cells) and collect the
+    # value-column specs keyed by column_name.
+    rows = []
+    column_specs = {}
+    column_dtypes = {}
+    # A payload field may hold several values per event rather than one, a behavior scored with two
+    # qualifiers at once or a trial tagged with three conditions. Those become a ragged column, and
+    # which columns those are is read off the data rather than declared: a metadata flag would be a
+    # second place for the same fact to live and to disagree.
+    ragged_column_names = set()
+    for event_type_source_id in event_type_source_ids:
+        event = event_data[event_type_source_id]
+        timestamps = event.timestamps
+        durations = event.durations
+        entry = event_types[event_type_source_id]
+        event_name = entry["event_name"]
+        resolved_columns = []
+        for field_source_id, column_spec in entry.get("columns", {}).items():
+            assert field_source_id in event.payload, (
+                f"Event type '{event_type_source_id}' declares a column for payload field "
+                f"'{field_source_id}', but its payload has no such field (has {sorted(event.payload)})."
+            )
+            column_name = column_spec["column_name"]
+            # Several types writing the same column_name is one shared column (its declarations are
+            # checked for consistency up front by _add_events_to_nwbfile); record it once, then let
+            # each type fill its own rows below.
+            column_specs.setdefault(column_name, column_spec)
+            values = event.payload[field_source_id]
+            if isinstance(values, np.ndarray) and values.dtype.kind in "biufSU":
+                column_dtypes.setdefault(column_name, []).append(values.dtype)
+            # A string is a scalar even though it is iterable, and a numpy string scalar likewise, so the test
+            # is for the container types a payload actually uses to mean "more than one".
+            if any(
+                isinstance(value, (list, tuple, set)) or (isinstance(value, np.ndarray) and value.ndim > 0)
+                for value in values
+            ):
+                ragged_column_names.add(column_name)
+            # The raw-value to display-label map of a categorical column, else None. Keys are stringified so a
+            # value that survives a JSON round trip (metadata keys become strings) still matches.
+            categories = column_spec.get("column_categories")
+            labels_map = {str(key): label for key, label in categories["labels"].items()} if categories else None
+            resolved_columns.append((field_source_id, column_name, labels_map))
+        for index, timestamp in enumerate(timestamps):
+            cells = {}
+            for field_source_id, column_name, labels_map in resolved_columns:
+                value = event.payload[field_source_id][index]
+                if labels_map is None:
+                    cells[column_name] = value
+                elif isinstance(value, (list, tuple, set)) or (isinstance(value, np.ndarray) and value.ndim > 0):
+                    cells[column_name] = [labels_map[str(item)] for item in value]
+                else:
+                    cells[column_name] = labels_map[str(value)]
+            duration = float(durations[index]) if durations is not None else np.nan
+            rows.append((float(timestamp), event_name, duration, cells))
+
+    n_existing = len(table.id)
+    has_duration = any(event_data[source_id].durations is not None for source_id in event_type_source_ids)
+    if n_existing == 0:  # a fresh table: this interface decides whether it carries durations
+        table_has_duration = has_duration
+    else:
+        table_has_duration = "duration" in table.colnames
+        if has_duration and not table_has_duration:
+            raise ValueError(
+                f"Cannot merge events with durations into the existing table '{table.name}', which has "
+                "no duration column. Duration presence must be consistent across the types sharing a table."
+            )
+
+    # A table that gets no rows at all is a real result, a line that was recorded and never fired, and
+    # it is written rather than dropped. hdmf infers a column added at runtime from its data, though,
+    # and an empty Python list carries no dtype, so those columns get a typed empty instead. (The
+    # predefined timestamp and duration columns declare theirs in the schema, which is why a table
+    # holding a single event type has always written empty without this.)
+    stays_empty = n_existing == 0 and not rows
+
+    # A fresh merged table needs the discriminator column before its MeaningsTable and rows.
+    if is_merge and type_column_name not in table.colnames:
+        table.add_column(
+            name=type_column_name,
+            description="The event type of each event.",
+            data=np.array([], dtype=str) if stays_empty else [""] * n_existing,
+        )
+
+    # Ensure each value column this interface writes exists (backfilling already-present rows), and
+    # create or extend its MeaningsTable. A shared column is the union of its contributors' declarations
+    # (validated for consistency up front), so a later interface extends the column's MeaningsTable with
+    # its own labels rather than dropping them.
+    for column_name, column_spec in column_specs.items():
+        categories = column_spec.get("column_categories")
+        is_ragged = column_name in ragged_column_names
+        if column_name not in table.colnames:
+            if is_ragged:
+                # A row that has nothing for a ragged column holds an empty list, which is the only
+                # fill that means the same thing as the scalar fills below.
+                table.add_column(
+                    name=column_name,
+                    description=column_spec.get("description", ""),
+                    data=[[] for _ in range(n_existing)],
+                    index=True,
+                )
+            else:
+                fill = "" if categories is not None else np.nan
+                dtypes = column_dtypes.get(column_name, [])
+                if categories is not None:
+                    empty_dtype = str
+                elif dtypes and all(dtype.kind == dtypes[0].kind for dtype in dtypes):
+                    empty_dtype = np.result_type(*dtypes)
+                else:
+                    empty_dtype = float
+                table.add_column(
+                    name=column_name,
+                    description=column_spec.get("description", ""),
+                    data=np.array([], dtype=empty_dtype) if stays_empty else [fill] * n_existing,
+                )
+        elif is_ragged and not isinstance(table[column_name], VectorIndex):
+            raise ValueError(
+                f"Column '{column_name}' on table '{table.name}' holds one value per event, and this "
+                "interface writes several. A column is one shape or the other for every contributor."
+            )
+        elif not is_ragged and isinstance(table[column_name], VectorIndex):
+            # The mirror of the case above, and the one that fails silently without this: a scalar
+            # handed to a ragged column reaches `VectorIndex.add_vector`, which extends the values
+            # with it, so a string is appended one character at a time.
+            raise ValueError(
+                f"Column '{column_name}' on table '{table.name}' holds several values per event, and "
+                "this interface writes one. A column is one shape or the other for every contributor."
+            )
+        # Only a meaning the user actually wrote earns a row: a column whose meanings are all empty
+        # gets no MeaningsTable rather than a table of empty strings, and a partly annotated column
+        # keeps just the entries that were filled in.
+        meanings = {
+            raw_value: meaning for raw_value, meaning in ((categories or {}).get("meanings") or {}).items() if meaning
+        }
+        if meanings:
+            # labels and meanings are both keyed by the raw value; the MeaningsTable value is the display
+            # label, matching the column's cells. Create the table the first time the column is seen, else
+            # extend it (dedup by label) so a shared column keeps every contributor's meanings.
+            labels = categories["labels"]
+            # A ragged column is a VectorIndex over the data, and the meanings describe the values,
+            # so the table targets what is underneath rather than the index.
+            column = table[column_name]
+            if isinstance(column, VectorIndex):
+                column = column.target
+            meanings_table = next(
+                (other for other in (table.meanings_tables or {}).values() if other.target is column),
+                None,
+            )
+            creating = meanings_table is None
+            if creating:
+                meanings_table = MeaningsTable(target=column, description="Meaning of each label.")
+            existing_labels = set(meanings_table["value"].data)
+            for raw_value, meaning in meanings.items():
+                label = labels[raw_value]
+                if label in existing_labels:
+                    continue
+                meanings_table.add_row(value=label, meaning=meaning)
+                existing_labels.add(label)
+            if creating:
+                table.add_meanings_table(meanings_table)
+
+    # The discriminator carries each type's event_name; create or extend its MeaningsTable (extending
+    # lets a second interface add its own types on append) mapping event_name -> event_description.
+    # Only a type the user described earns a row, so a merge nobody annotated gets no MeaningsTable
+    # at all rather than one restating each event_name back at the reader. An ethogram record's labels
+    # are defined by its catalogue, so its label column gets none.
+    if is_merge and type_column_name == "event_type":
+        column = table["event_type"]
+        meanings_table = next(
+            (other for other in (table.meanings_tables or {}).values() if other.target is column),
+            None,
+        )
+        existing_values = set(meanings_table["value"].data) if meanings_table is not None else set()
+        described_types = []
+        for event_type_source_id in event_type_source_ids:
+            entry = event_types[event_type_source_id]
+            event_name = entry["event_name"]
+            event_description = entry.get("event_description", "")
+            if event_name in existing_values or not event_description:
+                continue
+            described_types.append((event_name, event_description))
+            existing_values.add(event_name)
+        if described_types:
+            creating_meanings = meanings_table is None
+            if creating_meanings:
+                meanings_table = MeaningsTable(target=column, description="Meaning of each event type.")
+            for event_name, event_description in described_types:
+                meanings_table.add_row(value=event_name, meaning=event_description)
+            if creating_meanings:
+                table.add_meanings_table(meanings_table)
+
+    # Add this interface's rows. A row fills its own columns; every other column on the table (from
+    # this or a prior interface) gets that column's fill value ("" for a string column, else NaN).
+    value_column_names = [name for name in table.colnames if name not in ("timestamp", "duration", type_column_name)]
+    for timestamp, event_name, duration, cells in rows:
+        row_kwargs = {"timestamp": timestamp}
+        if table_has_duration:
+            row_kwargs["duration"] = duration
+        if is_merge:
+            row_kwargs[type_column_name] = event_name
+        for column_name in value_column_names:
+            if column_name in cells:
+                row_kwargs[column_name] = cells[column_name]
+            elif isinstance(table[column_name], VectorIndex):
+                row_kwargs[column_name] = []
+            elif column_name in column_specs:
+                row_kwargs[column_name] = "" if column_specs[column_name].get("column_categories") else np.nan
+            else:  # a column from a prior interface: infer the fill from its existing dtype
+                existing = table[column_name].data
+                row_kwargs[column_name] = "" if len(existing) and isinstance(existing[0], str) else np.nan
+        table.add_row(**row_kwargs)
+
+
+def _to_events_table_name(name: str) -> str:
+    """CamelCase an event name for use as an events table name.
+
+    NWB rejects ``/`` and ``:`` in an object name, so they become word breaks. A hyphen is a word break
+    only in a lowercase or snake_case name (``lever-press`` -> ``LeverPress``), so a source label like
+    ``DIGITAL-IN-01`` keeps its hyphens.
+    """
+    name = name.replace("/", "_").replace(":", "_")
+    if "_" in name or name.islower():
+        name = name.replace("-", "_")
+    return to_camel_case(name)

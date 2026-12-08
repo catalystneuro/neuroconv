@@ -91,8 +91,9 @@ class TestIntanConverter:
         """A rotated session that carries a digital line: the digital stream is routed like any other.
 
         The converter used to skip it and warn, because the digital interface had no concatenation
-        path and no data to test one against. Its events are read across the whole session: sixteen
-        pulses over the four chunks, where the chunk the converter was pointed at holds four.
+        path and no data to test one against. Its events are read across the whole session: a rise and a
+        fall for each of sixteen pulses over the four chunks, where the chunk the converter was pointed at
+        holds four.
         """
         first_file = sorted(DIGITAL_SPLIT_FOLDER.glob("*.rhd"))[0]
         converter = IntanConverter(file_path=first_file, saved_files_are_split=True)
@@ -102,14 +103,21 @@ class TestIntanConverter:
         converter.add_to_nwbfile(nwbfile)
 
         assert "ElectricalSeries" in nwbfile.acquisition
-        assert len(nwbfile.events["DIGITAL-IN-14"]) == 16
+        assert len(nwbfile.events["DIGITAL-IN-14"]) == 32
 
-    def test_detection_configuration_is_propagated(self):
+    def test_event_extraction_configuration_is_routed_by_source(self):
         converter = IntanConverter(
             file_path=RHS_TRADITIONAL,
-            detection_configuration={
-                "DIGITAL-IN-14": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}],
-                "ANALOG-IN-1": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}],
+            event_extraction_configuration={
+                "digital_onsets": {
+                    "event_source": "digital_inputs",
+                    "detection": {"lines": [13], "on_change": {"onset": "rising"}},
+                },
+                "analog_onsets": {
+                    "event_source": "ANALOG-IN-1",
+                    "signal_conditioning": {"binarize": "midpoint"},
+                    "detection": {"on_change": {"onset": "rising"}},
+                },
             },
         )
 
@@ -119,7 +127,7 @@ class TestIntanConverter:
         nwbfile = mock_NWBFile()
         converter.add_to_nwbfile(nwbfile)
 
-        assert set(nwbfile.events) == {"DIGITAL-IN-14", "ANALOG-IN-1"}
+        assert set(nwbfile.events) == {"DigitalOnsets", "AnalogOnsets"}
 
 
 class TestMetadataKeyRouting:
@@ -199,16 +207,16 @@ class TestStreamDiscoveryAndRouting:
         assert "Stim" not in interface_names
         assert "Recording" in interface_names
 
-    def test_unknown_detection_configuration_signal_raises(self):
+    def test_unknown_event_extraction_source_raises(self):
         expected_error = (
-            "detection_configuration names signal(s) not found in the discovered digital or ADC streams: "
-            "['missing']. Available signals: ['ANALOG-IN-1', 'DIGITAL-IN-01']."
+            "Event extraction entry 'requested' must name an 'event_source' among the digital ports and ADC channels "
+            "of the file. Available sources: ['digital_inputs', 'ANALOG-IN-1']."
         )
         with pytest.raises(ValueError, match=re.escape(expected_error)):
             IntanConverter(
                 file_path=RHD_FILE_PER_SIGNAL,
-                detection_configuration={
-                    "missing": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"}]
+                event_extraction_configuration={
+                    "requested": {"event_source": "missing", "detection": {"on_change": {"onset": "rising"}}}
                 },
             )
 

@@ -379,6 +379,218 @@ def _samples_to_seconds(
     return onsets, durations
 
 
+# The reading of `_detect_events` that each `on_change` onset and end of an `event_extraction_configuration`
+# entry ask for.
+_ON_CHANGE_READINGS = {
+    ("rising", None): "rising",
+    ("falling", None): "falling",
+    ("either", None): "value_change",
+    ("rising", "falling"): "high_period",
+    ("falling", "rising"): "low_period",
+}
+
+# The convention of `_samples_to_seconds` that each `timestamp_estimate` of an `event_extraction_configuration`
+# entry asks for.
+_TIMESTAMP_ESTIMATES = {
+    "first_sample_after_change": "sample_after_transition",
+    "last_sample_before_change": "sample_before_transition",
+    "halfway_between_samples": "halfway_between_samples",
+}
+
+
+def _detect_occurrences(
+    entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
+) -> tuple[np.ndarray, np.ndarray | None, dict[str, np.ndarray]]:
+    """Detect the occurrences of one resolved ``event_extraction_configuration`` entry on a sampled signal.
+
+    ``signal_conditioning`` cuts an analog signal into a line. Otherwise ``detection.lines`` picks the line
+    out of the source. ``on_change`` then says which
+    changes of that line are events, and ``timestamp_estimate`` which sample time each takes.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    trace : numpy.ndarray
+        The samples of the entry's source: a magnitude for an analog signal, or one integer per sample whose
+        bit ``k`` is line ``k`` for a digital source.
+    timestamps : numpy.ndarray or callable
+        The time of each sample, or a function from sample indices to times, as :func:`_samples_to_seconds`
+        takes them.
+
+    Returns
+    -------
+    onsets : numpy.ndarray
+        The time of each occurrence, in seconds.
+    durations : numpy.ndarray or None
+        The duration of each occurrence when ``on_change`` has an ``end``, otherwise ``None``.
+    payload : dict of str to numpy.ndarray
+        The ``line_change`` of each occurrence, ``"rising"`` or ``"falling"``, and the ``line_index`` from
+        ``detection.lines`` for an entry that reads a line of its source. An entry using ``signal_conditioning``
+        has no line position, so it gets no ``line_index``. ``_on_change_columns`` in ``tools/events.py`` gives
+        their metadata.
+    """
+    detection = entry["detection"]
+    if "signal_conditioning" in entry:
+        line = _condition_signal(trace, entry["signal_conditioning"])
+    else:
+        line = _condition_signal(trace, {"bits": detection["lines"]})
+    reading = _ON_CHANGE_READINGS[(detection["on_change"]["onset"], detection["on_change"].get("end"))]
+    onset_samples, offset_samples = _detect_events(line, reading)
+    onsets, durations = _samples_to_seconds(
+        onset_samples=onset_samples,
+        offset_samples=offset_samples,
+        timestamps=timestamps,
+        event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
+    )
+    payload = {}
+    if "signal_conditioning" not in entry:
+        payload["line_index"] = np.full(len(onsets), detection["lines"][0])
+    # The onset sample is the first at the new level, so a high line there is a rising change.
+    payload["line_change"] = np.where(line[onset_samples] > 0, "rising", "falling")
+    return onsets, durations, payload
+
+
+def _detect_code_changes(
+    entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Detect the occurrences of an ``on_code_change`` entry: every change of the code its lines form.
+
+    The selected lines are read together as one code, ``detection.lines[k]`` supplying bit ``k``, and each
+    sample where that code differs from the previous one is an occurrence. Lines that change on the same
+    sample give one occurrence.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    trace : numpy.ndarray
+        The samples of the entry's source, one integer per sample whose bit ``k`` is line ``k``.
+    timestamps : numpy.ndarray or callable
+        The time of each sample, or a function from sample indices to times, as :func:`_samples_to_seconds`
+        takes them.
+
+    Returns
+    -------
+    onsets : numpy.ndarray
+        The time of each occurrence, in seconds.
+    lines_codes : numpy.ndarray
+        The code each occurrence changed to, as the narrowest unsigned integer type that holds it.
+    """
+    detection = entry["detection"]
+    lines = detection["lines"]
+    code = _select_bits(trace=trace, bits=lines)
+    onset_samples, _ = _detect_events(code, "value_change")
+    onsets, _ = _samples_to_seconds(
+        onset_samples=onset_samples,
+        offset_samples=None,
+        timestamps=timestamps,
+        event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
+    )
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, lines_codes
+
+
+def _detect_strobed_codes(
+    entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
+) -> tuple[np.ndarray, np.ndarray]:
+    """Detect the occurrences of an ``on_strobe`` entry: the code its lines form, read at every strobe.
+
+    Each ``onset`` change of the strobe line ``on_strobe.line`` is an occurrence, and the code of
+    ``detection.lines`` is read on the sample where the strobe changed, ``detection.lines[k]`` supplying bit
+    ``k``. Two strobes that find the same code give two occurrences.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    trace : numpy.ndarray
+        The samples of the entry's source, one integer per sample whose bit ``k`` is line ``k``.
+    timestamps : numpy.ndarray or callable
+        The time of each sample, or a function from sample indices to times, as :func:`_samples_to_seconds`
+        takes them.
+
+    Returns
+    -------
+    onsets : numpy.ndarray
+        The time of each strobe, in seconds.
+    lines_codes : numpy.ndarray
+        The code read at each strobe, as the narrowest unsigned integer type that holds it.
+    """
+    detection = entry["detection"]
+    lines = detection["lines"]
+    strobe = detection["on_strobe"]
+    code = _select_bits(trace=trace, bits=lines)
+    strobe_line = _select_bits(trace=trace, bits=[strobe["line"]])
+    onset_samples, _ = _detect_events(strobe_line, strobe["onset"])
+    onsets, _ = _samples_to_seconds(
+        onset_samples=onset_samples,
+        offset_samples=None,
+        timestamps=timestamps,
+        event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
+    )
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, lines_codes
+
+
+# The reading of `_detect_events` that each `on_pattern` onset and end of an `event_extraction_configuration`
+# entry ask for, on the line that is high while the selected lines are in one of the patterns.
+_ON_PATTERN_READINGS = {
+    ("entering", None): "rising",
+    ("leaving", None): "falling",
+    ("entering", "leaving"): "high_period",
+    ("leaving", "entering"): "low_period",
+}
+
+
+def _detect_pattern_changes(
+    entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
+) -> tuple[np.ndarray, np.ndarray | None, np.ndarray]:
+    """Detect the occurrences of an ``on_pattern`` entry: the selected lines entering or leaving the patterns.
+
+    A pattern lists the selected lines that are high, and the other selected lines are low. The lines are in
+    the patterns while they are in any of them, so moving from one listed pattern to another is not an
+    occurrence. ``onset`` says whether entering or leaving the patterns starts an occurrence, and an ``end``
+    gives its duration.
+
+    Parameters
+    ----------
+    entry : dict
+        The entry as ``BaseEventsInterface._resolve_event_sources`` returns it.
+    trace : numpy.ndarray
+        The samples of the entry's source, one integer per sample whose bit ``k`` is line ``k``.
+    timestamps : numpy.ndarray or callable
+        The time of each sample, or a function from sample indices to times, as :func:`_samples_to_seconds`
+        takes them.
+
+    Returns
+    -------
+    onsets : numpy.ndarray
+        The time of each occurrence, in seconds.
+    durations : numpy.ndarray or None
+        The duration of each occurrence when ``on_pattern`` has an ``end``, otherwise ``None``.
+    lines_codes : numpy.ndarray
+        The code the lines changed to at each onset, ``detection.lines[k]`` supplying bit ``k``, as the
+        narrowest unsigned integer type that holds it.
+    """
+    detection = entry["detection"]
+    lines = list(detection["lines"])
+    on_pattern = detection["on_pattern"]
+    code = _select_bits(trace=trace, bits=lines)
+    pattern_codes = [sum(1 << lines.index(line) for line in pattern) for pattern in on_pattern["patterns"]]
+    in_patterns = np.isin(code, pattern_codes).astype("int8")
+    reading = _ON_PATTERN_READINGS[(on_pattern["onset"], on_pattern.get("end"))]
+    onset_samples, offset_samples = _detect_events(in_patterns, reading)
+    onsets, durations = _samples_to_seconds(
+        onset_samples=onset_samples,
+        offset_samples=offset_samples,
+        timestamps=timestamps,
+        event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
+    )
+    lines_codes = code[onset_samples].astype(np.min_scalar_type(2 ** len(lines) - 1))
+    return onsets, durations, lines_codes
+
+
 def _run_length_encode_labels(
     labels: np.ndarray,
     timestamps: np.ndarray,

@@ -88,6 +88,12 @@ text = [
 ]
 
 ## Behavior
+behavior_minimal = [  # Keeps the minimal version of the ethogram dependency in the repo
+    "ndx-ethogram>=0.2.0",
+]
+anipose = [
+    "ndx-pose>=0.4.0",  # for MultiCameraPoseEstimation and CalibratedCamera
+]
 audio = [
     "ndx-sound>=0.3.0",  # 0.3.0 allows any number of channels, 0.2.3 fixed the starting_time dtype for hdmf>=6
     "scipy", # for scipy.io.wavfile
@@ -130,17 +136,17 @@ optitrack = [
     "ndx-pose>=0.4.0",  # for MultiCameraPoseEstimation
 ]
 moseq = [
-    "ndx-ethogram>=0.2.0",  # For the curated EthogramBouts/Ethogram derived from the syllable sequence
+    "neuroconv[behavior_minimal]",  # For the curated EthogramBouts/Ethogram derived from the syllable sequence
 ]
 vame = [
     "ndx-vame>=0.3.2",
-    "ndx-ethogram>=0.2.0",  # For the curated EthogramBouts/Ethogram derived from MotifSeries
+    "neuroconv[behavior_minimal]",  # For the curated EthogramBouts/Ethogram derived from MotifSeries
 ]
 bsoid = [
-    "ndx-ethogram>=0.2.0",  # the behavior groups are written as an Ethogram and its EthogramBouts
+    "neuroconv[behavior_minimal]",  # the behavior groups are written as an Ethogram and its EthogramBouts
 ]
 boris = [
-    "ndx-ethogram>=0.2.0",  # a BORIS project is a coding scheme plus its events, and the scheme is an Ethogram
+    "neuroconv[behavior_minimal]",  # a BORIS project is a coding scheme plus its events, and the scheme is an Ethogram
 ]
 facemap = [
     "ndx-facemap-motionsvd>=0.2.0",
@@ -149,9 +155,10 @@ facemap = [
 ]
 ethovision = [
     "openpyxl",  # Excel is one of EthoVision's three Track-export containers
-    "ndx-ethogram>=0.2.0",  # manual-scoring rows also produce an Ethogram and EthogramBouts
+    "neuroconv[behavior_minimal]",  # manual-scoring rows also produce an Ethogram and EthogramBouts
 ]
 behavior = [
+    "neuroconv[anipose]",
     "neuroconv[boris]",
     "neuroconv[bsoid]",
     "neuroconv[ethovision]",
@@ -188,16 +195,34 @@ tdt_events = [
 doric_events = [
     "h5py>=3",  # Doric events live in the .doric HDF5 file; the CSV export variant needs only pandas.
 ]
+neuralynx_events = [
+    # Neuralynx event files are read by neuroconv's own reader with numpy, so this needs only the core
+    # dependencies; kept as a stable install alias so `neuroconv[neuralynx_events]` and `neuroconv[events]`
+    # remain valid.
+]
+openephys_events = [
+    # Open Ephys binary events are plain .npy arrays read with numpy, so they need only the core
+    # dependencies (no spikeinterface/neo); kept as a stable install alias so
+    # `neuroconv[openephys_events]` and `neuroconv[events]` remain valid.
+]
 pyphotometry_events = [
     # A .ppd is read by neuroconv's own binary reader and written as native pynwb 4.0 EventsTable objects,
     # so this needs only core numpy + pynwb>=4.0; kept as a stable install alias so
     # `neuroconv[pyphotometry_events]` and `neuroconv[events]` remain valid.
 ]
+blackrock_events = [
+    # Blackrock event files are read by neuroconv's own reader with numpy, so this needs only the core
+    # dependencies; kept as a stable install alias so `neuroconv[blackrock_events]` and `neuroconv[events]`
+    # remain valid.
+]
 events = [
+    "neuroconv[blackrock_events]",
     "neuroconv[csv_events]",
     "neuroconv[doric_events]",
     "neuroconv[medpc]",
+    "neuroconv[neuralynx_events]",
     "neuroconv[npm_events]",
+    "neuroconv[openephys_events]",
     "neuroconv[pyphotometry_events]",
     "neuroconv[tdt_events]",
 ]

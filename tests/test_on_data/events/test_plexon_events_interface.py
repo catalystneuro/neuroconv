@@ -21,17 +21,20 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
     expected_event_sources = (
         *(f"EVT{channel:02d}" for channel in range(1, 33)),
         "Strobed",
-        "Start",
-        "Stop",
-        *(f"KBD{channel}" for channel in range(1, 9)),
     )
+    expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
+    expected_columns_per_table = {
+        "EVT01": ("timestamp",),
+        "EVT02": ("timestamp",),
+        "EVT03": ("timestamp",),
+        "Strobed": ("timestamp", "strobed_word"),
+    }
 
     def check_read_nwb(self, nwbfile_path):
         super().check_read_nwb(nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
         try:
             assert set(nwbfile.events) == set(self.expected_temporal_alignment_keys)
-            assert nwbfile.events["EVT01"].colnames == ("timestamp",)
             assert nwbfile.events["EVT01"]["timestamp"][:].tolist() == [0.68105, 0.889]
             assert nwbfile.events["EVT02"]["timestamp"][:].tolist() == [0.785025, 0.889925]
             assert nwbfile.events["EVT03"]["timestamp"][:].tolist() == [0.995]
@@ -46,9 +49,9 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
     interface = PlexonEventsInterface(
         TETRODE_PATH,
         event_extraction_configuration={
-            "silent_input": {"source": "EVT32"},
+            "silent_input": {"event_source": "EVT32"},
             "strobes": {
-                "source": "Strobed",
+                "event_source": "Strobed",
                 "separation": {"by_payload_fields": ["strobed_word"], "select": [65282, 65535]},
             },
         },
@@ -71,7 +74,7 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
 
 def test_plexon_deferred_recording_control_source():
     with pytest.raises(ValueError, match="cannot read 'Start'"):
-        PlexonEventsInterface(TETRODE_PATH, event_extraction_configuration={"control": {"source": "Start"}})
+        PlexonEventsInterface(TETRODE_PATH, event_extraction_configuration={"control": {"event_source": "Start"}})
 
 
 def test_plexon_custom_header_name_and_timestamp_clock():
@@ -115,15 +118,19 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     assert interface.get_event_type_source_ids() == ["0_0", "card_two"]
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=interface.get_metadata())
-    expected_timestamp = ((1 << 32) | 11) / 1_000_000
+    # Every timestamp is 2**32 + 11 ticks of the 1 MHz clock, past the 32-bit wrap.
+    expected_timestamps = [4294.967307, 4294.967307, 4294.967307]
     words = nwbfile.events["CardTwo"]
-    np.testing.assert_array_equal(words["timestamp"][:], [expected_timestamp] * 3)
+    np.testing.assert_array_equal(words["timestamp"][:], expected_timestamps)
     np.testing.assert_array_equal(words["strobed_word"][:], [65300, 65281, 65300])
 
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {"source": "card_two", "separation": {"by_payload_fields": ["strobed_word"]}},
+            "strobes": {
+                "event_source": "card_two",
+                "separation": {"by_payload_fields": ["strobed_word"], "select": "all"},
+            },
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]
@@ -135,5 +142,5 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=metadata)
     table = nwbfile.events["CapturedWords"]
-    np.testing.assert_array_equal(table["timestamp"][:], [expected_timestamp] * 3)
+    np.testing.assert_array_equal(table["timestamp"][:], expected_timestamps)
     np.testing.assert_array_equal(table["strobed_word"][:], [65300, 65300, 65281])

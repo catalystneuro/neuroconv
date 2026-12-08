@@ -21,13 +21,13 @@ from neuroconv.datainterfaces.ecephys.baserecordingextractorinterface import (
 from neuroconv.datainterfaces.ecephys.basesortingextractorinterface import (
     BaseSortingExtractorInterface,
 )
-from neuroconv.datainterfaces.events.baseeventsinterface import _to_table_object_name
 from neuroconv.datainterfaces.ophys.baseimagingextractorinterface import (
     BaseImagingExtractorInterface,
 )
 from neuroconv.datainterfaces.ophys.basesegmentationextractorinterface import (
     BaseSegmentationExtractorInterface,
 )
+from neuroconv.tools.events import _to_events_table_name
 from neuroconv.tools.fiber_photometry import get_fiber_photometry_table
 from neuroconv.tools.testing._nwbfile_times import (
     _get_nwbfile_durations,
@@ -1502,10 +1502,20 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         assert "behavior" in nwbfile.processing
         behavior_module = nwbfile.processing["behavior"]
 
-        containers_metadata = metadata["Pose"]["PoseEstimations"]
-        assert len(containers_metadata) > 0, "The interface declares no PoseEstimation container."
+        containers_metadata = self._get_single_camera_container_entries(pose_metadata=metadata["Pose"])
+        multi_camera_containers_metadata = metadata["Pose"].get("MultiCameraPoseEstimations", {})
+        assert (
+            len(containers_metadata) + len(multi_camera_containers_metadata) > 0
+        ), "The interface declares no PoseEstimation or MultiCameraPoseEstimation container."
         for container_entry in containers_metadata.values():
             self._check_pose_estimation_container(
+                nwbfile=nwbfile,
+                behavior_module=behavior_module,
+                metadata=metadata,
+                container_entry=container_entry,
+            )
+        for container_entry in multi_camera_containers_metadata.values():
+            self._check_multi_camera_pose_estimation_container(
                 nwbfile=nwbfile,
                 behavior_module=behavior_module,
                 metadata=metadata,
@@ -1523,7 +1533,12 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         pose_metadata = metadata["Pose"]
 
-        for metadata_key, container_entry in pose_metadata["PoseEstimations"].items():
+        # A MultiCameraPoseEstimation carries the series and the skeleton the way a PoseEstimation does
+        container_entries = {
+            **self._get_single_camera_container_entries(pose_metadata=pose_metadata),
+            **pose_metadata.get("MultiCameraPoseEstimations", {}),
+        }
+        for metadata_key, container_entry in container_entries.items():
             container_entry["name"] = f"Custom{container_entry['name']}"
             container_entry["description"] = f"Custom description for {metadata_key}."
             skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
@@ -1540,7 +1555,7 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
         self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
         behavior_module = nwbfile.processing["behavior"]
-        for container_entry in pose_metadata["PoseEstimations"].values():
+        for container_entry in container_entries.values():
             container = behavior_module.data_interfaces[container_entry["name"]]
             assert container.description == container_entry["description"]
 
@@ -1554,24 +1569,83 @@ class PoseEstimationInterfaceTestMixin(DataInterfaceTestMixin):
                 assert series.unit == series_entry["unit"]
                 assert series.reference_frame == series_entry["reference_frame"]
 
+    @staticmethod
+    def _get_single_camera_container_entries(pose_metadata: dict) -> dict:
+        """The ``PoseEstimations`` entries written as containers of their own.
+
+        An entry that a ``MultiCameraPoseEstimations`` entry lists in ``pose_estimation_metadata_keys`` only links
+        one camera of that container and is written inside it, without series.
+        """
+        camera_metadata_keys = {
+            camera_metadata_key
+            for multi_camera_entry in pose_metadata.get("MultiCameraPoseEstimations", {}).values()
+            for camera_metadata_key in multi_camera_entry.get("pose_estimation_metadata_keys", [])
+        }
+        return {
+            metadata_key: container_entry
+            for metadata_key, container_entry in pose_metadata["PoseEstimations"].items()
+            if metadata_key not in camera_metadata_keys
+        }
+
     def _check_pose_estimation_container(self, nwbfile, behavior_module, metadata: dict, container_entry: dict):
         """One container entry, its cross-referenced device and skeleton, and one series per keypoint."""
-        from ndx_pose import PoseEstimation, PoseEstimationSeries
+        from ndx_pose import PoseEstimation
 
         container_name = container_entry["name"]
         assert container_name in behavior_module.data_interfaces
         container = behavior_module.data_interfaces[container_name]
         assert isinstance(container, PoseEstimation)
 
+        device_metadata_key = container_entry.get("device_metadata_key")
+        if device_metadata_key is not None:
+            assert metadata["Devices"][device_metadata_key]["name"] in nwbfile.devices
+
+        self._check_container_fields_skeleton_and_series(
+            behavior_module=behavior_module, metadata=metadata, container_entry=container_entry, container=container
+        )
+
+    def _check_multi_camera_pose_estimation_container(
+        self, nwbfile, behavior_module, metadata: dict, container_entry: dict
+    ):
+        """One multi-camera container entry, its skeleton and series, and one per-camera ``PoseEstimation`` per
+        listed camera, linking the camera's device with the calibration the metadata gives it."""
+        from ndx_pose import MultiCameraPoseEstimation
+
+        container_name = container_entry["name"]
+        assert container_name in behavior_module.data_interfaces
+        container = behavior_module.data_interfaces[container_name]
+        assert isinstance(container, MultiCameraPoseEstimation)
+
+        self._check_container_fields_skeleton_and_series(
+            behavior_module=behavior_module, metadata=metadata, container_entry=container_entry, container=container
+        )
+
+        camera_metadata_keys = container_entry.get("pose_estimation_metadata_keys", [])
+        assert len(container.pose_estimations) == len(camera_metadata_keys)
+        for camera_metadata_key in camera_metadata_keys:
+            camera_entry = metadata["Pose"]["PoseEstimations"][camera_metadata_key]
+            device_entry = metadata["Devices"][camera_entry["device_metadata_key"]]
+            device = container.pose_estimations[camera_entry["name"]].device
+            assert device.name == device_entry["name"]
+            assert device.name in nwbfile.devices
+            if device_entry.get("type") is not None:
+                assert type(device).__name__ == device_entry["type"]
+            # Only the calibration fields the metadata carries are checked, as for the container fields below
+            for field in ("intrinsic_matrix", "rotation_matrix", "translation_vector"):
+                if device_entry.get(field) is not None:
+                    assert_array_equal(getattr(device, field)[:], device_entry[field])
+
+    def _check_container_fields_skeleton_and_series(
+        self, behavior_module, metadata: dict, container_entry: dict, container
+    ):
+        """The fields, the skeleton and the series a ``PoseEstimation`` and a ``MultiCameraPoseEstimation`` share."""
+        from ndx_pose import PoseEstimationSeries
+
         # Only fields the metadata actually carries are checked: the rest are left to ndx-pose's defaults
         # by the writer, so asserting on them here would be asserting on the extension.
         for field in ("description", "scorer", "source_software"):
             if container_entry.get(field) is not None:
                 assert getattr(container, field) == container_entry[field]
-
-        device_metadata_key = container_entry.get("device_metadata_key")
-        if device_metadata_key is not None:
-            assert metadata["Devices"][device_metadata_key]["name"] in nwbfile.devices
 
         skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
         if skeleton_metadata_key is not None:
@@ -1612,12 +1686,16 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        bouts = behavior_module[bouts_entry["name"]]
+        bouts = behavior_module[table_entry["name"]]
         catalogue = behavior_module[catalogue_entry["name"]]
-        assert bouts.description == bouts_entry["description"]
+        assert bouts.description == table_entry["description"]
         assert bouts.labeling_method == bouts_entry["labeling_method"]
         assert bouts.ethogram.name == catalogue_entry["name"]
         assert catalogue.description == catalogue_entry["description"]
@@ -1629,12 +1707,12 @@ class EthogramInterfaceTestMixin(DataInterfaceTestMixin):
         metadata = _get_metadata_for_writing(self.interface)
         bouts_entry = metadata["Behavior"]["EthogramBouts"][self.interface.metadata_key]
         catalogue_entry = metadata["Behavior"]["Ethograms"][bouts_entry["ethogram_metadata_key"]]
-        bouts_entry.update(
-            name="CustomBouts",
-            description="Custom bouts description.",
-            annotator="A. Scorer",
-            labeling_method="curated",
-        )
+        # Bouts written into a shared table take its name and description from the table's entry.
+        table_entry = bouts_entry
+        if "bouts_table_metadata_key" in bouts_entry:
+            table_entry = metadata["Behavior"]["BoutsTables"][bouts_entry["bouts_table_metadata_key"]]
+        table_entry.update(name="CustomBouts", description="Custom bouts description.")
+        bouts_entry.update(annotator="A. Scorer", labeling_method="curated")
         catalogue_entry.update(name="CustomEthogram", description="Custom catalogue description.")
 
         nwbfile = mock_NWBFile()
@@ -1747,6 +1825,14 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
 
     expected_event_sources: tuple[str, ...] | None = None
 
+    # Stated by each test class as a literal dict of the table names the conversion writes to the number of rows
+    # in each, so an extra, a missing or a mis-sized table fails the round trip.
+    expected_rows_per_table: dict[str, int] | None = None
+
+    # Stated by each test class as a literal dict of the table names the conversion writes to the names of the
+    # columns of each, in the order they are written, so an extra or a missing column fails the round trip.
+    expected_columns_per_table: dict[str, tuple[str, ...]] | None = None
+
     #: ``event_type_source_id`` to ``event_name``. Empty means the interface's own names are written.
     event_names: dict[str, str] = {}
 
@@ -1757,10 +1843,23 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         return metadata
 
     def check_read_nwb(self, nwbfile_path: str):
-        """Each type's rows in the written file carry the times ``get_event_times`` reports for it."""
+        """The file holds the expected tables, and each type's rows carry the times ``get_event_times`` reports."""
         events_metadata = self.edit_metadata(_get_metadata_for_writing(self.interface))["Events"]
         event_types = events_metadata[self.interface.metadata_key]["event_types"]
         nwbfile = read_nwb(nwbfile_path)
+
+        assert (
+            self.expected_rows_per_table is not None
+        ), f"{type(self).__name__} must set `expected_rows_per_table` to the number of rows of each table it writes."
+        written_tables = {table_name: len(table) for table_name, table in nwbfile.events.items()}
+        assert written_tables == self.expected_rows_per_table
+
+        assert self.expected_columns_per_table is not None, (
+            f"{type(self).__name__} must set `expected_columns_per_table` to the column names of each table it "
+            "writes."
+        )
+        written_columns = {table_name: table.colnames for table_name, table in nwbfile.events.items()}
+        assert written_columns == self.expected_columns_per_table
 
         for event_type_source_id in self.interface.get_event_type_source_ids():
             entry = event_types[event_type_source_id]
@@ -1777,15 +1876,17 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
             if declared_entry is not None:
                 table_name = declared_entry["table_name"]
             elif len(sharing_the_table) == 1:
-                table_name = _to_table_object_name(entry["event_name"])
+                table_name = _to_events_table_name(entry["event_name"])
             else:
-                table_name = _to_table_object_name(table_metadata_key)
+                table_name = _to_events_table_name(table_metadata_key)
             table = nwbfile.get_events_table(table_name)
 
-            # In a shared table this type's rows are the ones labelled with its event_name.
+            # In a shared table this type's rows are the ones labelled with its event_name, in the `label`
+            # column of an EthogramEvents and the `event_type` column of any other table.
+            type_column_name = "label" if type(table).__name__ == "EthogramEvents" else "event_type"
             rows = np.arange(len(table))
-            if "event_type" in table.colnames:
-                rows = np.flatnonzero(np.asarray(table["event_type"][:]) == entry["event_name"])
+            if type_column_name in table.colnames:
+                rows = np.flatnonzero(np.asarray(table[type_column_name][:]) == entry["event_name"])
             written_timestamps = np.asarray(table["timestamp"][:])[rows]
 
             assert_allclose(written_timestamps, self.interface.get_event_times(event_type_source_id))
@@ -1803,29 +1904,78 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         sources = discover_sources(**source_data)
         assert sources == list(self.expected_event_sources)
 
-    def test_event_time_convention_reaches_every_event_type(self, setup_interface):
-        """``event_time_convention`` on every spec moves every event to the sample before its transition.
 
-        Guards each signal-encoded interface's pass-through to ``_samples_to_seconds``: one that dropped it
-        would accept the key and ignore it. On any increasing clock the sample before a transition is
-        strictly earlier than the one after it, so this holds whatever the fixture.
+class EthogramEventsInterfaceTestMixin(EthogramInterfaceTestMixin, EventsInterfaceTestMixin):
+    """Shared tests for the interfaces built on ``BaseEthogramEventsInterface``.
+
+    Runs the checks of both mixins on the written file: the catalogue and the bouts as their entries describe them,
+    and the ``EthogramEvents`` record with the times ``get_event_times`` reports.
+    """
+
+    def check_read_nwb(self, nwbfile_path: str):
+        """The catalogue and the bouts carry what their entries say, and the events the times the interface reports."""
+        EthogramInterfaceTestMixin.check_read_nwb(self, nwbfile_path=nwbfile_path)
+        EventsInterfaceTestMixin.check_read_nwb(self, nwbfile_path=nwbfile_path)
+
+    def test_temporal_alignment_set_times_reaches_the_nwbfile(self, setup_interface):
+        """Every time the interface writes is replaced, except that a bout derived from events ends its kept
+        duration after its new start.
+
+        Overrides the shared check, which expects every written time to take the replacement. ``set_times`` keeps
+        the durations of events, and the bouts of a manual scorer are the closed states of its events (linked
+        through ``source_events``), so such a bout's ``stop_time`` is its replaced ``start_time`` plus the
+        duration it had.
         """
-        detection_configuration = getattr(self.interface, "_detection_configuration", None)
-        if detection_configuration is None:
-            pytest.skip("Not a signal-encoded events interface.")
+        from ndx_ethogram import EthogramBouts
 
-        sample_before_configuration = {
-            signal_source_id: [{**spec, "event_time_convention": "sample_before_transition"} for spec in specs]
-            for signal_source_id, specs in detection_configuration.items()
+        shift = 1.5
+        stretch = 2.0
+
+        metadata = _get_metadata_for_writing(self.interface)
+        metadata["NWBFile"].setdefault("session_start_time", datetime.now().astimezone())
+
+        original_nwbfile = self.interface.create_nwbfile(metadata=metadata, **self.conversion_options)
+        original_times = _get_nwbfile_times(original_nwbfile)
+        original_durations = _get_nwbfile_durations(original_nwbfile)
+        derived_stop_time_identifiers = {
+            f"{table.parent.name}/{table.name}/stop_time"
+            for table in original_nwbfile.objects.values()
+            if isinstance(table, EthogramBouts) and table.source_events is not None
         }
-        sample_before_interface = self.data_interface_cls(
-            **{**self.interface_kwargs, "detection_configuration": sample_before_configuration}
-        )
-        for event_type_source_id in self.interface.get_event_type_source_ids():
-            default_times = self.interface.get_event_times(event_type_source_id)
-            sample_before_times = sample_before_interface.get_event_times(event_type_source_id)
-            assert len(sample_before_times) == len(default_times)
-            assert np.all(sample_before_times < default_times)
+
+        replaced_interface = self.data_interface_cls(**self.interface_kwargs)
+        for key in replaced_interface.temporal_alignment.keys():
+            time_bearing_object = replaced_interface.temporal_alignment[key]
+            time_bearing_object.set_times(time_bearing_object.get_times() * stretch + shift)
+        replaced_nwbfile = replaced_interface.create_nwbfile(metadata=metadata, **self.conversion_options)
+        replaced_times = _get_nwbfile_times(replaced_nwbfile)
+        replaced_durations = _get_nwbfile_durations(replaced_nwbfile)
+
+        assert replaced_times.keys() == original_times.keys()
+        for identifier, times in original_times.items():
+            if identifier in derived_stop_time_identifiers:
+                start_identifier = identifier.removesuffix("stop_time") + "start_time"
+                bout_durations = times - original_times[start_identifier]
+                expected_times = replaced_times[start_identifier] + bout_durations
+            else:
+                expected_times = times * stretch + shift
+            assert_allclose(
+                replaced_times[identifier],
+                expected_times,
+                rtol=0,
+                atol=1e-9,
+                err_msg=f"{identifier} was written but did not follow `set_times`",
+            )
+
+        assert replaced_durations.keys() == original_durations.keys()
+        for identifier, durations in original_durations.items():
+            assert_allclose(
+                replaced_durations[identifier],
+                durations,
+                rtol=0,
+                atol=1e-9,
+                err_msg=f"{identifier} changed under `set_times`, which keeps the durations",
+            )
 
 
 class TimeSeriesInterfaceTestMixin(DataInterfaceTestMixin):

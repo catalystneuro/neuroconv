@@ -6,10 +6,10 @@ from pynwb.file import NWBFile
 from ...basedatainterface import BaseDataInterface
 from ...tools.nwb_helpers._metadata_and_file_helpers import _validate_metadata_key
 
-__all__ = ["BaseEthogramInterface"]
+__all__ = ["_BaseEthogramInterface"]
 
 
-class BaseEthogramInterface(BaseDataInterface):
+class _BaseEthogramInterface(BaseDataInterface):
     """Base class for interfaces writing an ``ndx-ethogram`` ``Ethogram`` catalogue and the ``EthogramBouts`` scored
     against it.
 
@@ -34,8 +34,20 @@ class BaseEthogramInterface(BaseDataInterface):
         ``behavior_type``, ``native_code`` and ``category``."""
 
     @abstractmethod
-    def _get_bouts(self) -> dict:
-        """Return the bouts as ``start_times``, ``stop_times`` and ``labels``, one entry per bout."""
+    def _get_bouts(self, nwbfile: NWBFile, metadata: dict) -> dict:
+        """Return the bouts as ``start_times``, ``stop_times`` and ``labels``, one entry per bout, plus
+        ``source_events`` when they are the closed states of an ``EthogramEvents`` in the file, and optionally
+        ``bout_columns``, extra per-bout columns as ``_add_ethogram_bouts_to_nwbfile`` takes them.
+
+        Called after the catalogue is added to ``nwbfile``, with the metadata being written.
+        """
+
+    def _get_source(self, nwbfile: NWBFile, metadata: dict):
+        """Return the object in the file the bouts were derived from, linked from them as ``source``.
+
+        ``None`` by default, for a source with no such object.
+        """
+        return None
 
     def get_metadata_schema(self) -> dict:
         from ...tools.behavior import _get_ethogram_metadata_schema
@@ -84,16 +96,20 @@ class BaseEthogramInterface(BaseDataInterface):
                 catalogue_metadata=metadata["Behavior"]["Ethograms"][ethogram_metadata_key],
             )
 
+        bouts = self._get_bouts(nwbfile, metadata)
+
         entry_arguments = _resolve_ethogram_bouts_entry(nwbfile, metadata=metadata, metadata_key=self.metadata_key)
         _add_ethogram_bouts_to_nwbfile(
             nwbfile,
-            **self._get_bouts(),
+            **bouts,
             bouts_metadata=entry_arguments["ethogram_metadata"]["EthogramBouts"],
             labeling_method=entry_arguments.get("labeling_method", self.labeling_method),
             annotator=entry_arguments.get("annotator"),
             catalogue=catalogue,
             bout_concurrency=self.bout_concurrency,
             source_software=self.source_software,
+            source=self._get_source(nwbfile, metadata),
             source_pose=entry_arguments["source_pose"],
             source_video=entry_arguments["source_video"],
+            extend_bouts=entry_arguments["extend_bouts"],
         )

@@ -1,4 +1,3 @@
-import re
 from datetime import timezone
 from functools import partial
 
@@ -8,7 +7,7 @@ from pydantic import FilePath, validate_call
 from ._inscopix_gpio_reader import get_gpio_channel_inventory, read_gpio
 from ...._temporal_alignment import _TemporalAlignment
 from ....basedatainterface import BaseDataInterface
-from ....utils import DeepDict
+from ....utils import DeepDict, to_snake_case
 
 # Monitor channels carry known physical units; every other channel (the general-purpose GPIO inputs,
 # the digital lines, the BNC lines) carries raw counts whose physical meaning is external experimenter
@@ -54,7 +53,7 @@ class InscopixGpioInterface(BaseDataInterface):
         file_path: FilePath,
         *,
         channels_to_exclude: list[str] | None = None,
-        metadata_key: str = "inscopix_gpio",
+        metadata_key: str | None = None,
         verbose: bool = False,
     ):
         """Initialize the InscopixGpioInterface.
@@ -67,11 +66,12 @@ class InscopixGpioInterface(BaseDataInterface):
             Names of channels to skip. If None (default), every present channel is written.
         metadata_key : str, optional
             Namespaces this interface's entries in ``metadata["TimeSeries"]``, one per written channel.
+            Defaults to ``"inscopix_gpio"``.
         verbose : bool, optional
             Whether to print status messages, default = False.
         """
         super().__init__(file_path=file_path, channels_to_exclude=channels_to_exclude, verbose=verbose)
-        self.metadata_key = metadata_key
+        self.metadata_key = metadata_key or "inscopix_gpio"
 
         gpio = read_gpio(file_path)
         exclude = set(channels_to_exclude or [])
@@ -109,7 +109,7 @@ class InscopixGpioInterface(BaseDataInterface):
 
     def _get_channel_metadata_key(self, channel_name: str) -> str:
         """The ``metadata["TimeSeries"]`` key this interface addresses one channel by."""
-        return f"{self.metadata_key}_{_to_snake_case(channel_name)}"
+        return f"{self.metadata_key}_{to_snake_case(channel_name)}"
 
     def get_metadata(self) -> DeepDict:
         """Get metadata: the session start time, and one ``TimeSeries`` entry per written channel.
@@ -194,8 +194,3 @@ class InscopixGpioInterface(BaseDataInterface):
 def _to_object_name(channel_name: str) -> str:
     """Turn a channel name into a valid NWB object name (no ``/``; spaces to underscores; hyphens kept)."""
     return channel_name.replace("/", "_").replace(" ", "_")
-
-
-def _to_snake_case(name: str) -> str:
-    """``"BNC Sync Output"`` -> ``bnc_sync_output`` (a lowercase name the base writer CamelCases cleanly)."""
-    return re.sub(r"_+", "_", re.sub(r"[^0-9a-zA-Z]+", "_", name)).strip("_").lower()

@@ -10,7 +10,9 @@ from ...tools.icephys import (
     _add_intracellular_electrode_to_nwbfile,
     _add_intracellular_recordings_to_nwbfile,
     _add_patch_clamp_series_to_nwbfile,
+    _add_stimulus_template_series_to_nwbfile,
     _IcephysSeriesData,
+    _IcephysStimulusTemplateData,
 )
 from ...tools.nwb_helpers._metadata_and_file_helpers import _validate_metadata_key
 
@@ -18,7 +20,9 @@ from ...tools.nwb_helpers._metadata_and_file_helpers import _validate_metadata_k
 class BaseIcephysInterface(BaseDataInterface):
     """Base interface for patch-clamp data written as NWB icephys series.
 
-    Concrete interfaces return source data through :meth:`_get_icephys_series_data`. This base owns NWB object
+    Concrete interfaces return source data through :meth:`_get_icephys_series_data`, and a stimulus template through
+    :meth:`_get_icephys_stimulus_template_data` when the source specifies one, with its metadata entry named by
+    ``_stimulus_template_metadata_key``. This base owns NWB object
     construction, metadata-linked electrode resolution, and the per-sweep ``IntracellularRecordings`` rows.
     The hierarchy above those rows remains a converter responsibility, once every interface has contributed.
     """
@@ -32,7 +36,7 @@ class BaseIcephysInterface(BaseDataInterface):
         return self._alignment
 
     def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict | None = None) -> None:
-        """Write this interface's response, optional stimulus, and sweep rows to an NWB file."""
+        """Write this interface's response, optional stimulus and stimulus template, and sweep rows to an NWB file."""
         if metadata is None:
             metadata = self.get_metadata()
 
@@ -46,9 +50,10 @@ class BaseIcephysInterface(BaseDataInterface):
         electrode = _add_intracellular_electrode_to_nwbfile(
             nwbfile=nwbfile,
             metadata=metadata,
-            electrode_metadata_key=response_metadata["electrode_metadata_key"],
+            electrode_metadata_key=response_metadata.get("electrode_metadata_key"),
         )
         response_data, stimulus_data, sweep_sample_ranges = self._get_icephys_series_data()
+        stimulus_template_data = self._get_icephys_stimulus_template_data()
         timestamps = self.temporal_alignment[self._alignment_key].get_times()
         if timestamps.ndim != 1 or len(timestamps) != len(response_data.data):
             raise ValueError("Intracellular timestamps must be one-dimensional with one time per response sample.")
@@ -79,12 +84,28 @@ class BaseIcephysInterface(BaseDataInterface):
                 is_stimulus=True,
             )
 
+        stimulus_template_sweep_series = None
+        if stimulus_template_data is not None:
+            stimulus_template_series = _add_stimulus_template_series_to_nwbfile(
+                nwbfile=nwbfile,
+                metadata=metadata,
+                metadata_key=self._stimulus_template_metadata_key,
+                template_data=stimulus_template_data,
+                electrode=electrode,
+                mode=self._mode,
+            )
+            stimulus_template_sweep_series = [
+                stimulus_template_series[waveform_index]
+                for waveform_index in stimulus_template_data.sweep_waveform_indices
+            ]
+
         _add_intracellular_recordings_to_nwbfile(
             nwbfile=nwbfile,
             electrode=electrode,
             response_series=response_series,
             stimulus_series=stimulus_series,
             stimulus_sweep_sample_ranges=stimulus_sweep_sample_ranges,
+            stimulus_template_sweep_series=stimulus_template_sweep_series,
             sweep_sample_ranges=sweep_sample_ranges,
             protocol_run=self._run_identity,
             stimulus_type=self._get_stimulus_type(),
@@ -98,4 +119,11 @@ class BaseIcephysInterface(BaseDataInterface):
 
     def _get_stimulus_type(self) -> str | None:
         """Return the run's source-described stimulus type, if any."""
+        return None
+
+    def _get_icephys_stimulus_template_data(self) -> _IcephysStimulusTemplateData | None:
+        """Return the stimulus template the source specifies, if any.
+
+        Each waveform is written as its own series from 0.0 at its rate and is not aligned with the response.
+        """
         return None

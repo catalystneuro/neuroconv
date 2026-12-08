@@ -120,6 +120,7 @@ Keypoint estimation
 .. toctree::
     :maxdepth: 1
 
+    Anipose <behavior/anipose>
     DANNCE <behavior/dannce>
     DeepLabCut <behavior/deeplabcut>
     LightningPose <behavior/lightningpose>
@@ -160,11 +161,15 @@ For events recorded in a Plexon PLX file, see :ref:`plexon_recorded_events`.
 .. toctree::
     :maxdepth: 1
 
+    Blackrock <events/blackrock_events>
     CSV <events/csv_events>
     Doric <events/doric_events>
     Inscopix GPIO <events/inscopix_gpio>
     MedPC <events/medpc_events>
+    Neuralynx <events/neuralynx_events>
     NPM <events/npm_events>
+    OpenEphys Binary <events/openephys_events>
+    Plexon2 <events/plexon2_events>
     pyPhotometry <events/pyphotometry_events>
     TDT <events/tdt_events>
 

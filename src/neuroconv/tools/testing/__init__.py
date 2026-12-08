@@ -10,9 +10,9 @@ from .mock_interfaces import (
     MockBehaviorEventInterface,
     MockEventsInterface,
     MockBehavioralSegmentationInterface,
+    MockEthogramInterface,
     MockAudioInterface,
     MockExternalVideoInterface,
-    MockSignalEncodedEventsInterface,
     MockFiberPhotometryInterface,
     MockIcephysInterface,
     MockSpikeGLXNIDQInterface,
@@ -21,5 +21,6 @@ from .mock_interfaces import (
     MockSortingInterface,
     MockTimeSeriesInterface,
     MockPoseEstimationInterface,
+    MockMultiCameraPoseEstimationInterface,
 )
 from .mock_ttl_signals import generate_mock_ttl_signal, regenerate_test_cases

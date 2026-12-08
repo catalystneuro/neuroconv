@@ -66,12 +66,13 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
         # session_start_time is read from the ABF header (a real date for version 2).
         assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 12, 3, 14, 13, 3, 760000)
 
-        # Default identity: the electrode key is the plain file stem plus response channel, and the device key is
-        # the amplifier the header reports (runs on one amplifier meet at one entry, so it is not the stem). NWB
-        # object names are the CamelCase form of the electrode key.
+        # Default identity: the series key is the plain file stem plus response channel, and the device key is
+        # the amplifier the header reports (runs on one amplifier meet at one entry, so it is not the stem). The
+        # file records no electrode identity, so the electrode entry, keyed by the amplifier too, only states the
+        # link to it. NWB series names are the CamelCase form of the series key.
         device_metadata_key = "axopatch_200b"
-        electrode_metadata_key = "user_list_IN0"
-        electrode_name_suffix = "UserListIN0"
+        series_metadata_key = "user_list_IN0"
+        series_name_suffix = "UserListIN0"
 
         expected_device_metadata = {
             device_metadata_key: {
@@ -79,25 +80,19 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
                 "description": "Axon Instruments amplifier (telegraph-reported model).",
             }
         }
-        expected_electrode_metadata = {
-            electrode_metadata_key: {
-                "name": f"IntracellularElectrode{electrode_name_suffix}",
-                "description": "Patch-clamp electrode.",
-                "device_metadata_key": device_metadata_key,
-            }
-        }
+        expected_electrode_metadata = {device_metadata_key: {"device_metadata_key": device_metadata_key}}
         expected_series_metadata = {
-            electrode_metadata_key: {
-                "name": f"VoltageClampSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"VoltageClampSeries{series_name_suffix}",
                 "description": "Intracellular response (voltage_clamp).",
-                "electrode_metadata_key": electrode_metadata_key,
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         # The paired stimulus lives in the parallel PatchClampStimulusSeries registry at the SAME key, with no
         # `_stimulus` suffix and no electrode link (it reuses the response's electrode).
         expected_stimulus_metadata = {
-            electrode_metadata_key: {
-                "name": f"VoltageClampStimulusSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"VoltageClampStimulusSeries{series_name_suffix}",
                 "description": "Intracellular stimulus (voltage_clamp).",
             },
         }
@@ -122,6 +117,10 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
         assert response.rate is None
         assert response.timestamps[:5].tolist() == [0.0, 0.0005, 0.001, 0.0015, 0.002]
         assert response.electrode.device.name == "Axopatch 200B"
+
+        # The file records no electrode identity, so the electrode is the placeholder, linked to the amplifier.
+        expected_electrode_name = "PlaceholderIntracellularElectrode"
+        assert response.electrode.name == expected_electrode_name
 
         # The sweep structure is preserved on the intracellular table: one row per sweep, each addressing its
         # slice of the concatenated series by (start, count) in samples.
@@ -184,34 +183,33 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
             expected_session_start_time = datetime(1900, 1, 1, 14, 15, 0, 711999)
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
-        electrode_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
-        electrode_name_suffix = "Abf1GapfreeBogusEpisodeCount10vm"
+        series_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
+        series_name_suffix = "Abf1GapfreeBogusEpisodeCount10Vm"
 
-        # No stimulus configured -> exactly the response entry, no `_stimulus`.
+        # No stimulus configured -> exactly the response entry, no `_stimulus`. ABF v1 has no telegraph block, so
+        # nothing identifies the amplifier and the series names no electrode: the write path supplies the
+        # placeholder electrode on the placeholder device.
         expected_series_metadata = {
-            electrode_metadata_key: {
-                "name": f"CurrentClampSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"CurrentClampSeries{series_name_suffix}",
                 "description": "Intracellular response (current_clamp).",
-                "electrode_metadata_key": electrode_metadata_key,
             }
         }
 
-        # ABF v1 has no telegraph block, so nothing identifies the amplifier and no device is reported. The
-        # electrode links none either, and the write path supplies its placeholder.
         assert "Devices" not in metadata
-        assert "device_metadata_key" not in metadata["Icephys"]["IntracellularElectrodes"][electrode_metadata_key]
+        assert "IntracellularElectrodes" not in metadata["Icephys"]
         assert metadata["Icephys"]["PatchClampSeries"] == expected_series_metadata
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
-        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10vm"]
+        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10Vm"]
         assert response.rate == 1000.0  # single segment -> uniform rate in Hz, not timestamps
         assert response.timestamps is None
         assert len(nwbfile.stimulus) == 0
         # No telegraph model -> the interface named no amplifier, so the electrode is on the placeholder device.
         # NWB requires the electrode to link one, so the link the metadata no longer states is still written.
         assert list(nwbfile.devices) == ["PlaceholderIntracellularDevice"]
-        electrode = nwbfile.icephys_electrodes["IntracellularElectrodeAbf1GapfreeBogusEpisodeCount10vm"]
+        electrode = nwbfile.icephys_electrodes["PlaceholderIntracellularElectrode"]
         assert electrode.device is nwbfile.devices["PlaceholderIntracellularDevice"]
         intracellular_recordings = nwbfile.intracellular_recordings
         assert len(intracellular_recordings) == 1
@@ -244,8 +242,8 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 7, 2, 9, 29, 4, 849999)
 
         device_metadata_key = "multiclamp_700"
-        electrode_metadata_key = "step_IN0"
-        electrode_name_suffix = "StepIN0"
+        series_metadata_key = "step_IN0"
+        series_name_suffix = "StepIN0"
         assert metadata["Devices"] == {
             device_metadata_key: {
                 "name": "MultiClamp 700",
@@ -253,15 +251,15 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
             }
         }
         assert metadata["Icephys"]["PatchClampSeries"] == {
-            electrode_metadata_key: {
-                "name": f"VoltageClampSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"VoltageClampSeries{series_name_suffix}",
                 "description": "Intracellular response (voltage_clamp).",
-                "electrode_metadata_key": electrode_metadata_key,
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         assert metadata["Icephys"]["PatchClampStimulusSeries"] == {
-            electrode_metadata_key: {
-                "name": f"VoltageClampStimulusSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"VoltageClampStimulusSeries{series_name_suffix}",
                 "description": "Intracellular stimulus (voltage_clamp).",
             },
         }
@@ -319,8 +317,8 @@ class TestAxonIZero(DataInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == datetime(2000, 1, 1, 0, 0)
 
         device_metadata_key = "multiclamp_700"
-        electrode_metadata_key = "abf2_zero_current_clamp_IN0"
-        electrode_name_suffix = "Abf2ZeroCurrentClampIN0"
+        series_metadata_key = "abf2_zero_current_clamp_IN0"
+        series_name_suffix = "Abf2ZeroCurrentClampIN0"
         assert metadata["Devices"] == {
             device_metadata_key: {
                 "name": "MultiClamp 700",
@@ -329,10 +327,10 @@ class TestAxonIZero(DataInterfaceTestMixin):
         }
         # I=0 has no stimulus -> only the response entry.
         assert metadata["Icephys"]["PatchClampSeries"] == {
-            electrode_metadata_key: {
-                "name": f"IZeroClampSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"IZeroClampSeries{series_name_suffix}",
                 "description": "Intracellular response (izero).",
-                "electrode_metadata_key": electrode_metadata_key,
+                "electrode_metadata_key": device_metadata_key,
             }
         }
 
@@ -389,18 +387,19 @@ class TestAxonRecordedMonitorStimulus(DataInterfaceTestMixin):
 
         # A recorded-monitor stimulus produces a paired entry in the parallel PatchClampStimulusSeries registry,
         # at the same key as the response.
-        electrode_metadata_key = "current_clamp_IN0"
-        electrode_name_suffix = "CurrentClampIN0"
+        device_metadata_key = "multiclamp_700"
+        series_metadata_key = "current_clamp_IN0"
+        series_name_suffix = "CurrentClampIN0"
         assert metadata["Icephys"]["PatchClampSeries"] == {
-            electrode_metadata_key: {
-                "name": f"CurrentClampSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"CurrentClampSeries{series_name_suffix}",
                 "description": "Intracellular response (current_clamp).",
-                "electrode_metadata_key": electrode_metadata_key,
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         assert metadata["Icephys"]["PatchClampStimulusSeries"] == {
-            electrode_metadata_key: {
-                "name": f"CurrentClampStimulusSeries{electrode_name_suffix}",
+            series_metadata_key: {
+                "name": f"CurrentClampStimulusSeries{series_name_suffix}",
                 "description": "Intracellular stimulus (current_clamp).",
             },
         }
