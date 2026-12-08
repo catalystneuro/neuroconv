@@ -120,8 +120,8 @@ usually does not carry. Where a field has no source value, the decision is:
    field (``np.nan`` for a numeric wavelength), and better still one NWB Inspector already flags: it
    catches empty and known placeholder descriptions (see its `placeholder best practice
    <https://nwbinspector.readthedocs.io/en/dev/best_practices/general.html#best-practice-placeholders>`_).
-   Note that the Inspector only reads descriptions, so for an object whose only required field is its
-   name there is nothing for it to flag; see "Placeholders for required links" below.
+   For an object whose only required field is its name, the Inspector flags the name instead; see
+   "Placeholders for required links" below.
 4. **Keep placeholders centralized.** Put the string fallbacks in one factory per modality
    (`ophys <https://github.com/catalystneuro/neuroconv/blob/a02fb353ea19112b7ef81542f5f05359f3b5498f/src/neuroconv/tools/roiextractors/roiextractors.py#L83>`_,
    `ecephys <https://github.com/catalystneuro/neuroconv/blob/a02fb353ea19112b7ef81542f5f05359f3b5498f/src/neuroconv/tools/spikeinterface/spikeinterface.py#L84>`_)
@@ -164,10 +164,12 @@ registry entry behind it, so it is built directly with ``nwbfile.create_device``
 **Name a placeholder object so a reader can tell it was defaulted.** They are
 ``PlaceholderElectrodeDevice``, ``PlaceholderMicroscope`` and ``PlaceholderIntracellularDevice``. The
 signal lives in the name rather than the description because a ``Device`` requires nothing but a name,
-so rule 1 of the previous section says the description is omitted, and the Inspector's placeholder check
-reads only descriptions. The prefix also keeps an invented object from colliding with a name a user is
-likely to choose: ``Microscope`` is the commonest device name in published ophys files on DANDI, and
-devices named ``Device`` and ``Amplifier`` are both in use there as stated values.
+so rule 1 of the previous section says the description is omitted. NWB Inspector's
+``check_name_placeholder`` flags any object whose name contains "placeholder" in any case, so every
+placeholder object a modality adds keeps that word in its name. The prefix also keeps an invented object
+from colliding with a name a user is likely to choose: ``Microscope`` is the most common device name in
+published ophys files on DANDI, and devices named ``Device`` and ``Amplifier`` are both in use there as
+stated values.
 
 A name is the only thing these placeholders carry. Where the linked instrument class is not the same
 across a modality, do not guess it: published files put a digitizer, an amplifier, a rig, the
