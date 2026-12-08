@@ -10,6 +10,33 @@ Install NeuroConv with the additional dependencies necessary for reading TIFF da
 Convert TIFF imaging data to NWB using
 :py:class:`~neuroconv.datainterfaces.ophys.tiff.tiffdatainterface.TiffImagingInterface`.
 
+Preparing a TIFF stack from sequential image files
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If the source format has no NeuroConv interface, but ImageMagick can read
+its individual frames, you can assemble a single-channel movie from those
+frames. This example assumes identically sized grayscale images with
+zero-padded sequential names, so the shell lists the frames in recording
+order. Install ImageMagick 7 separately to use the ``magick`` command:
+
+.. code-block:: bash
+
+    magick frame_*.png -adjoin stack.tif
+
+Keep the original files and verify that the TIFF preserves the expected
+frame count, pixel dimensions, and bit depth. The TIFF stack does not
+supply the acquisition timing. For evenly spaced frames, specify the
+recorded acquisition frequency explicitly:
+
+.. code-block:: python
+
+    from neuroconv.datainterfaces import TiffImagingInterface
+
+    interface = TiffImagingInterface(file_paths=["stack.tif"], sampling_frequency=15.0)
+
+Replace the example frequency with your recording's rate. Follow the
+example below to add the session metadata and write the NWB file.
+
 Single File, Planar and Single-Channel TIFF conversion
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
