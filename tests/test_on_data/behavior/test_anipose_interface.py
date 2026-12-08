@@ -198,7 +198,7 @@ class TestAniposeInterfaceOptimizationWithoutAxes(PoseEstimationInterfaceTestMix
 class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMixin):
     """Points in axes whose transform is not orthogonal, with the transform stated as given in their reference frame.
 
-    The paper fly triangulated with RANSAC by Anipose 1.1.24.
+    The paper fly triangulated with RANSAC by Anipose 1.1.24, the current release.
     """
 
     data_interface_cls = AniposeInterface
@@ -299,7 +299,7 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(PoseEstimationInterfaceTestMix
         nwbfile.read_io.close()
 
 
-class TestAniposeInterfacePlainTriangulation(PoseEstimationInterfaceTestMixin):
+class TestAniposeInterfaceHyphenatedNamesMissingPoints(PoseEstimationInterfaceTestMixin):
     """Positions of hyphenated keypoints with half the points missing, written as NaN.
 
     The paper mouse: two cameras, plain triangulation.
