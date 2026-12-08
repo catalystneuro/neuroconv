@@ -63,8 +63,8 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriespaw1LH_top"
     # Frame 0 of paw1LH_top: its x, y and likelihood columns
-    expected_first_position = [95.11188507080078, 116.18701934814452]
-    expected_first_confidence = 0.989482283592224
+    expected_first_position = [95.11188507080078, 116.18701934814453]
+    expected_first_confidence = 0.9894822835922241
     # The deprecated conversion option above
     expected_reference_frame = "(0,0) corresponds to the top left corner of the video."
 
@@ -113,7 +113,9 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
             }
         )
 
-        cls.test_data = pd.read_csv(cls.interface_kwargs["file_path"], header=[0, 1, 2])["heatmap_tracker"]
+        cls.test_data = pd.read_csv(cls.interface_kwargs["file_path"], header=[0, 1, 2], float_precision="round_trip")[
+            "heatmap_tracker"
+        ]
 
     # TODO: remove test_metadata and check_extracted_metadata_old_format when the legacy
     # metadata["Behavior"]["PoseEstimation"] block is removed (then check_extracted_metadata is the
@@ -317,8 +319,8 @@ class TestLightningPoseDataInterfaceWithStubTest(PoseEstimationInterfaceTestMixi
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriespaw1LH_top"
     # Frame 0 of paw1LH_top: its x, y and likelihood columns
-    expected_first_position = [95.11188507080078, 116.18701934814452]
-    expected_first_confidence = 0.989482283592224
+    expected_first_position = [95.11188507080078, 116.18701934814453]
+    expected_first_confidence = 0.9894822835922241
     expected_reference_frame = (
         "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
     )
