@@ -434,7 +434,7 @@ class TestAniposeInterfaceWithoutTransformColumns(PoseEstimationInterfaceTestMix
 class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTestMixin):
     """Keypoints named with parentheses, `pad(center)` among them kept as a keypoint and not read as the transform.
 
-    A Cheese3D mouse face, converted with no calibration.
+    A Cheese3D mouse face.
     """
 
     data_interface_cls = AniposeInterface
@@ -491,6 +491,15 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
     # Frame 0 of keypoint nose(bottom): nose(bottom)_x, nose(bottom)_y, nose(bottom)_z and nose(bottom)_score
     expected_first_position = [0.9602760377116142, -9.289249638960847, 20.603071687685034]
     expected_first_confidence = 0.9997912049293518
+    # M and center are the `M_*` and `center_*` columns of frame 0, not the columns of the keypoint `pad(center)`
+    expected_reference_frame = (
+        "The world frame of the camera calibration that Anipose triangulated with, transformed by the axes set in "
+        "the Anipose config: each point is X @ M.T - center, where X is the point in the calibration frame, "
+        "M = [[-0.9979247084912395, 0.064050283637288, -0.006620977923085717], "
+        "[0.025067170136008097, 0.4811379411628233, 0.876286436363688], "
+        "[0.0593119984830005, 0.8743019173829955, -0.48174499903618095]] "
+        "and center = [-0.7555083483460601, 66.27476531405773, -50.11872852005378]."
+    )
 
     def check_extracted_metadata(self, metadata: dict):
         container_entry = metadata["Pose"]["MultiCameraPoseEstimations"]["anipose"]
@@ -500,10 +509,6 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
 
         series_keypoint_names = list(container_entry["PoseEstimationSeries"])
         assert series_keypoint_names == self.expected_keypoint_names
-
-        # No per-camera entry exists
-        camera_pose_estimation_entries = dict(metadata["Pose"]["PoseEstimations"])
-        assert camera_pose_estimation_entries == {}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -525,4 +530,10 @@ class TestAniposeInterfaceParenthesizedKeypointNames(PoseEstimationInterfaceTest
 
         first_confidence = series.confidence[0]
         assert first_confidence == self.expected_first_confidence
+
+        # Every keypoint is in the same frame
+        reference_frames = {
+            keypoint_series.reference_frame for keypoint_series in container.pose_estimation_series.values()
+        }
+        assert reference_frames == {self.expected_reference_frame}
         nwbfile.read_io.close()
