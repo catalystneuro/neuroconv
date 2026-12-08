@@ -1427,8 +1427,8 @@ class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 100
-    # No calibration is given, so DANNCE names its one camera
-    expected_camera_names = ["Camera1"]
+    # No calibration is given, so DANNCE names its one camera and records no calibration for it
+    expected_camera_setup = {"Camera1": {}}
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"
@@ -1515,8 +1515,129 @@ class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestM
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 100
-    # One camera per `*_cam<N>_params.mat` file of the calibration folder
-    expected_camera_names = ["Camera1", "Camera2", "Camera3", "Camera4", "Camera5", "Camera6"]
+    # Per camera, from `kyle_cam<N>_params.mat` as stored: `K`, `r`, `t`, and `RDistort` followed by `TDistort`
+    expected_camera_setup = {
+        "Camera1": dict(
+            intrinsic_matrix=[
+                [1667.6630893666434, 0.0, 0.0],
+                [-5.815297323043985, 1674.1735126013668, 0.0],
+                [603.8818041611794, 492.9650501453859, 1.0],
+            ],
+            rotation_matrix=[
+                [0.5769218123029004, 0.002681321597725439, 0.816794976113117],
+                [-0.8166808215546448, 0.01893087407240568, 0.5767790371638739],
+                [-0.013916112746308329, -0.9998171995526703, 0.01311141810361316],
+            ],
+            translation_vector=[10.338580016679686, 66.41483648768745, 236.69919956717897],
+            distortion_coefficients=[
+                -0.1592557805259285,
+                0.9403375998041251,
+                -2.711642813194041,
+                -0.001091105964320344,
+                -0.003791994942348964,
+            ],
+        ),
+        "Camera2": dict(
+            intrinsic_matrix=[
+                [1637.4307219768623, 0.0, 0.0],
+                [1.3888382230964176, 1648.5958116598993, 0.0],
+                [618.4530053508122, 433.26765760988104, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.49706035589652053, 0.19070252099769458, -0.8465007685059409],
+                [0.8672310167259619, 0.141791570990623, -0.47728975897714987],
+                [0.02900631352790259, -0.9713535395936617, -0.23586210991676054],
+            ],
+            translation_vector=[-32.40553513041116, 49.66509160701449, 410.1897214359559],
+            distortion_coefficients=[
+                -0.15105165548863206,
+                0.9001297159067286,
+                -3.0223069079471934,
+                -0.010990221006801767,
+                -0.0014817954750753317,
+            ],
+        ),
+        "Camera3": dict(
+            intrinsic_matrix=[
+                [1656.9930735653993, 0.0, 0.0],
+                [-0.9124352299985317, 1665.1086426244979, 0.0],
+                [617.0236756899324, 479.9363098686648, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.998116293584576, 0.02038541130829319, 0.05786449245245666],
+                [-0.057544041027791044, 0.01597082535480496, -0.9982152153116468],
+                [-0.021273171441526906, -0.9996646276343271, -0.014767682063931722],
+            ],
+            translation_vector=[45.98903105431408, 64.99540984020383, 354.83547983088397],
+            distortion_coefficients=[
+                -0.0851419717596436,
+                0.04167838120829686,
+                0.24343774484247593,
+                -0.002330673754410169,
+                -0.0066008116200681035,
+            ],
+        ),
+        "Camera4": dict(
+            intrinsic_matrix=[
+                [1668.6964868124414, 0.0, 0.0],
+                [-5.8895124183675565, 1674.157107681728, 0.0],
+                [583.3660099087356, 549.914938231804, 1.0],
+            ],
+            rotation_matrix=[
+                [0.39649463590772505, 0.016853756736113334, -0.9178823206600507],
+                [0.9179966025232312, 0.0021053246797052005, 0.39658265892975825],
+                [0.008616347962113302, -0.9998557488417379, -0.014636941481157961],
+            ],
+            translation_vector=[-70.5057849460348, 57.8715839307201, 327.5531933556305],
+            distortion_coefficients=[
+                -0.09997293084548438,
+                0.04546365018769431,
+                -0.9931352102043131,
+                0.0004959923824988749,
+                -0.000885313980948212,
+            ],
+        ),
+        "Camera5": dict(
+            intrinsic_matrix=[
+                [1665.3137269116864, 0.0, 0.0],
+                [-1.2712081670316253, 1671.8644198749844, 0.0],
+                [639.54938125511, 460.60209427209577, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.41033197914470587, -0.2531739048234111, 0.876088260854838],
+                [-0.911912953405771, 0.10705217407519324, -0.39617495811388503],
+                [0.006514008132678328, -0.9614794880507027, -0.274799493732806],
+            ],
+            translation_vector=[57.15918254723549, 60.49705430450285, 307.2286549381414],
+            distortion_coefficients=[
+                -0.07822206416796117,
+                -0.1592814216662366,
+                0.5342105157197078,
+                -0.008324220028309036,
+                0.0018482466099001785,
+            ],
+        ),
+        "Camera6": dict(
+            intrinsic_matrix=[
+                [1668.247255697755, 0.0, 0.0],
+                [-4.925928496213535, 1673.1219722366927, 0.0],
+                [613.5314114420645, 523.325719271642, 1.0],
+            ],
+            rotation_matrix=[
+                [0.98147172405482, 0.056990222519583175, -0.18293542417483577],
+                [0.19093250115462035, -0.37093553684776265, 0.9088187979494609],
+                [-0.016063464249646164, -0.9269082705643699, -0.3749440265901961],
+            ],
+            translation_vector=[-64.82020413260253, 50.924839636935346, 294.3873736134678],
+            distortion_coefficients=[
+                -0.0656335192082112,
+                -0.07389816460212034,
+                0.15110730717123252,
+                0.0017215669856454662,
+                -0.0005613478396010272,
+            ],
+        ),
+    }
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"
@@ -1581,8 +1702,8 @@ class TestDANNCEInterfaceMultiAnimal(MultiCameraPoseEstimationInterfaceTestMixin
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 50
-    # No calibration is given, so DANNCE names its one camera
-    expected_camera_names = ["Camera1"]
+    # No calibration is given, so DANNCE names its one camera and records no calibration for it
+    expected_camera_setup = {"Camera1": {}}
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"
