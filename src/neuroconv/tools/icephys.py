@@ -236,8 +236,9 @@ def _get_icephys_metadata_placeholders() -> DeepDict:
       files put an amplifier, a digitizer, a rig or the pipette itself behind this link, so a default
       cannot pick one. An electrode links its own device with ``device_metadata_key``; an electrode that
       names none gets this one.
-    - ``Icephys.IntracellularElectrodes[key]``: the patch electrode. ``description`` is schema-required,
-      so it carries a ``"no description"`` placeholder.
+    - ``Icephys.IntracellularElectrodes[key]``: the patch electrode. The formats record no electrode identity, so
+      the electrode a series names no entry for, or an entry that states no name, is this single placeholder.
+      ``description`` is schema-required, so it carries a ``"no description"`` placeholder.
     - ``Icephys.PatchClampSeries[key]``: the response series, linked to its electrode by
       ``electrode_metadata_key``.
     - ``Icephys.PatchClampStimulusSeries[key]``: the optional paired stimulus, in a parallel registry at the
@@ -254,7 +255,7 @@ def _get_icephys_metadata_placeholders() -> DeepDict:
     metadata["Icephys"] = {
         "IntracellularElectrodes": {
             DEFAULT_METADATA_KEY: {
-                "name": "IntracellularElectrode",
+                "name": "PlaceholderIntracellularElectrode",
                 "description": "no description",
             }
         },
@@ -279,40 +280,55 @@ def _get_icephys_metadata_placeholders() -> DeepDict:
     return metadata
 
 
-def _add_intracellular_electrode_to_nwbfile(nwbfile: NWBFile, metadata: dict, electrode_metadata_key: str):
+def _add_intracellular_electrode_to_nwbfile(nwbfile: NWBFile, metadata: dict, electrode_metadata_key: str | None):
     """Return the intracellular electrode named by the metadata entry ``electrode_metadata_key``, reusing an
     existing one by name or creating it (and its device) if absent.
 
     Resolves the electrode entry, follows its ``device_metadata_key`` link where it states one, and fills any
     schema-required field the entry omits from :func:`_get_icephys_metadata_placeholders` (defaults are applied
-    here, at write time, so an interface's ``get_metadata`` only returns what the source provides). The electrode
-    dedups by ``name``, and so does the device, so several interfaces pointing at one entry share a single object.
+    here, at write time, so an interface's ``get_metadata`` only returns what the source provides). A series that
+    names no electrode entry gets the placeholder electrode on the placeholder device. The electrode dedups by
+    ``name``, and so does the device, so several interfaces pointing at one entry share a single object.
     """
     placeholders = _get_icephys_metadata_placeholders()
-    _validate_metadata_key(
-        metadata,
-        metadata_path=("Icephys", "IntracellularElectrodes"),
-        metadata_key=electrode_metadata_key,
-    )
-    electrode_metadata = {
-        **placeholders["Icephys"]["IntracellularElectrodes"][DEFAULT_METADATA_KEY],
-        **metadata["Icephys"]["IntracellularElectrodes"][electrode_metadata_key],
-    }
-
-    name = electrode_metadata["name"]
-    if name in nwbfile.icephys_electrodes:
-        return nwbfile.icephys_electrodes[name]
+    electrode_metadata = dict(placeholders["Icephys"]["IntracellularElectrodes"][DEFAULT_METADATA_KEY])
+    if electrode_metadata_key is not None:
+        _validate_metadata_key(
+            metadata,
+            metadata_path=("Icephys", "IntracellularElectrodes"),
+            metadata_key=electrode_metadata_key,
+        )
+        electrode_metadata.update(metadata["Icephys"]["IntracellularElectrodes"][electrode_metadata_key])
 
     # An electrode naming no device gets the placeholder: a plain Device carrying the one field NWB
     # requires, built here rather than through the registry writer, since there is no registry entry to
     # key it against. Reused by name, so several electrodes naming no device land on one device.
     device_metadata_key = electrode_metadata.pop("device_metadata_key", None)
     if device_metadata_key is None:
-        placeholder_device_metadata = placeholders["Devices"][DEFAULT_METADATA_KEY]
-        placeholder_device_name = placeholder_device_metadata["name"]
-        if placeholder_device_name not in nwbfile.devices:
-            nwbfile.create_device(**placeholder_device_metadata)
-        device = nwbfile.devices[placeholder_device_name]
+        device_name = placeholders["Devices"][DEFAULT_METADATA_KEY]["name"]
+    else:
+        _validate_metadata_key(metadata, metadata_path=("Devices",), metadata_key=device_metadata_key)
+        device_name = metadata["Devices"][device_metadata_key]["name"]
+
+    # Reusing an electrode that went through another device would put this series on the wrong amplifier. With
+    # the placeholder electrode this happens when one conversion mixes amplifiers, which the user resolves by
+    # stating the electrodes.
+    name = electrode_metadata["name"]
+    if name in nwbfile.icephys_electrodes:
+        electrode = nwbfile.icephys_electrodes[name]
+        if electrode.device.name != device_name:
+            raise ValueError(
+                f"The intracellular electrode '{name}' was written with the device '{electrode.device.name}', and "
+                f"another series links it to the device '{device_name}'. One electrode can't go through two "
+                "devices. Give each electrode its own entry in metadata['Icephys']['IntracellularElectrodes'], "
+                "with a name, and point each series at its entry with `electrode_metadata_key`."
+            )
+        return electrode
+
+    if device_metadata_key is None:
+        if device_name not in nwbfile.devices:
+            nwbfile.create_device(**placeholders["Devices"][DEFAULT_METADATA_KEY])
+        device = nwbfile.devices[device_name]
     else:
         device = _add_device_to_nwbfile(nwbfile=nwbfile, metadata=metadata, metadata_key=device_metadata_key)
     # Every other field of the entry is an IntracellularElectrode argument, so pynwb rejects a key that is not one.

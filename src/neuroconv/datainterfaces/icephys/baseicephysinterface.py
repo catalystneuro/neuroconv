@@ -50,7 +50,7 @@ class BaseIcephysInterface(BaseDataInterface):
         electrode = _add_intracellular_electrode_to_nwbfile(
             nwbfile=nwbfile,
             metadata=metadata,
-            electrode_metadata_key=response_metadata["electrode_metadata_key"],
+            electrode_metadata_key=response_metadata.get("electrode_metadata_key"),
         )
         response_data, stimulus_data, sweep_sample_ranges = self._get_icephys_series_data()
         stimulus_template_data = self._get_icephys_stimulus_template_data()
