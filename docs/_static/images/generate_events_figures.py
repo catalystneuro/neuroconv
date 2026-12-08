@@ -1,4 +1,4 @@
-"""Generate the diagrams for the "extract events from a sampled signal" how-to.
+"""Generate the diagrams for the "configure event extraction" how-to.
 
 Run from the repository root::
 
@@ -11,12 +11,12 @@ Produces eight figures:
 - ``events_two_stages.png``              - the same pipeline walked concretely on one analog trace. Kept as
   the alternative to the abstract spine figure; not currently used by the page.
 - ``events_conditioning_binarize.png``   - the ``binarize`` cut: a magnitude cut at a level.
-- ``events_conditioning_bits.png``       - the ``bits`` cut: one wire picked out of a packed word.
-- ``events_five_readings.png``           - the detection vocabulary: three point readings and two durative ones.
+- ``events_conditioning_bits.png``       - ``detection.lines``: one line picked out of a digital word.
+- ``events_five_readings.png``           - the five forms of ``on_change``: three with an onset only, two with an end.
 - ``events_several_levels.png``          - one signal read at three cut points, giving three nested durative events.
 - ``events_high_period_limit.png``       - where a duration reading breaks down: the grid, not the pulse.
-- ``events_event_time_convention.png`` - which time an event gets: one edge with the legend, then each reading
-  under the three conventions.
+- ``events_event_time_convention.png`` - which time an event gets: one edge with the legend, then each form of
+  ``on_change`` under the three values of ``timestamp_estimate``.
 
 One figure per conditioning cut, deliberately: a cut added later is a new builder and a new figure beside
 its own paragraph, rather than a redraw of a comparison that has to grow a panel.
@@ -295,23 +295,33 @@ def build_conditioning_binarize():
     plt.close(fig)
 
 
+# How each form of ``on_change`` is written in a configuration, keyed by the name the builders use for its row.
+ON_CHANGE_LABELS = {
+    "rising": '"onset": "rising"',
+    "falling": '"onset": "falling"',
+    "value_change": '"onset": "either"',
+    "high_period": '"onset": "rising", "end": "falling"',
+    "low_period": '"onset": "falling", "end": "rising"',
+}
+
+
 def build_conditioning_bits():
-    """``bits`` picks one wire out of a packed integer word, giving the line below it.
+    """``detection.lines`` picks one line out of a digital word, giving the line below it.
 
     The bit grid is the point: the word's value per sample is not a magnitude, it is several independent
-    lines carried at once, and one of them is what a spec asks for.
+    lines carried at once, and one of them is what an entry asks for.
     """
     word = np.array([13, 15, 15, 11, 9, 1])
     selected_bit = 1
 
     fig, ax = plt.subplots(figsize=(8.0, 5.0))
     ax.vlines(_CUT_SAMPLES, -0.55, 4.35, color=GUIDE, lw=0.9, zorder=0)
-    ax.text(-2.1, 4.5, "a packed word: bits are separate wires", ha="left", va="center", fontsize=11, color=NOTE)
+    ax.text(-2.1, 4.5, "a digital word: each bit is a line", ha="left", va="center", fontsize=11, color=NOTE)
     bit_y = {0: 2.02, 1: 2.44, 2: 2.86, 3: 3.28}
     cell = 0.3
     for bit, y in bit_y.items():
         selected = bit == selected_bit
-        ax.text(-0.45, y, f"bit {bit}", ha="right", va="center", fontsize=10.5, color=RED if selected else BLACK)
+        ax.text(-0.45, y, f"line {bit}", ha="right", va="center", fontsize=10.5, color=RED if selected else BLACK)
         for x, value in zip(_CUT_SAMPLES, word):
             filled = bool((value >> bit) & 1)
             ax.add_patch(
@@ -330,18 +340,18 @@ def build_conditioning_bits():
         )
     )
     ax.annotate("", xy=(2.5, 1.02), xytext=(2.5, 1.62), arrowprops=dict(arrowstyle="-|>", color=NOTE, lw=1.6))
-    ax.text(2.72, 1.32, "read one wire out", ha="left", va="center", fontsize=11, color=NOTE)
+    ax.text(2.72, 1.32, "read one line out", ha="left", va="center", fontsize=11, color=NOTE)
     _draw_cut_output(ax, ((word >> selected_bit) & 1).astype(int))
     # The line follows the wire, never the size of the number, and the sample at 9 is where that shows:
     # 9 is larger than 1 but bit 1 is 0 in both, so the line is low across the pair. Spelled out because a
     # reader tracking the word values instead of the boxed row reads the drop as a magnitude threshold.
     ax.text(
         2.5, -1.95,
-        "the line follows the wire, not the size of the word:\n"
-        "9 is bigger than 1, but bit 1 is 0 in both",
+        "the line follows its bit, not the size of the word:\n"
+        "9 is bigger than 1, but line 1 is low in both",
         ha="center", va="center", fontsize=10.5, color=NOTE,
     )
-    clean(ax, xlim=_CUT_X_LIM, ylim=(-2.6, 4.75), title='{"bits": [1]}')
+    clean(ax, xlim=_CUT_X_LIM, ylim=(-2.6, 4.75), title='"lines": [1]')
 
     fig.tight_layout()
     fig.savefig(OUTDIR / "events_conditioning_bits.png", dpi=200, bbox_inches="tight")
@@ -349,12 +359,12 @@ def build_conditioning_bits():
 
 
 def build_five_readings():
-    """The detection vocabulary: five readings of one line, in two families.
+    """The five forms of ``on_change`` on one line, in two families.
 
-    Because conditioning always returns a two-valued signal, none of these readings needs a threshold of
-    its own; each is a statement about transitions. The three point readings write a timestamp per edge,
-    the two durative ones write a timestamp and a duration per pulse, and the rows share the line's time
-    axis so each marker sits under the edge it came from.
+    A line has two values, so none of these forms needs a threshold of its own; each is a statement about
+    changes. The three forms with only an onset write a timestamp per change, the two with an end write a
+    timestamp and a duration per pulse, and the rows share the line's time axis so each marker sits under
+    the change it came from.
     """
     edges_up = np.array([1.5, 6.5, 11.5])
     edges_down = np.array([4.0, 9.5, 13.5])
@@ -364,44 +374,44 @@ def build_five_readings():
 
     y_low, y_high = 3.9, 4.6
     rows = {"rising": 2.6, "falling": 2.0, "value_change": 1.4, "high_period": 0.2, "low_period": -0.4}
-    x_lim = (-6.9, 26.8)
+    x_lim = (-13.4, 26.8)
     right_column = 15.9
 
-    fig, ax = plt.subplots(figsize=(10.5, 5.4))
+    fig, ax = plt.subplots(figsize=(12.5, 5.4))
 
     ax.vlines(all_edges, -0.72, y_high, color=GUIDE, lw=0.9, zorder=0)
     two_valued_line(ax, knots_t, knots_v, y_low=y_low, y_high=y_high)
     ax.text(-0.5, (y_low + y_high) / 2, "line", ha="right", va="center", fontsize=11, color=BLACK)
-    ax.text(right_column, (y_low + y_high) / 2, "  the two-valued output of conditioning", ha="left", va="center", fontsize=10.5, color=NOTE)
+    ax.text(right_column, (y_low + y_high) / 2, "  a line: two values", ha="left", va="center", fontsize=10.5, color=NOTE)
 
     def group_header(y_rule, text):
         ax.hlines(y_rule, x_lim[0] + 0.2, x_lim[1] - 0.2, color="0.82", lw=0.9)
         ax.text(x_lim[0] + 0.3, y_rule - 0.12, text, ha="left", va="top", fontsize=10.5, color=NOTE)
 
-    group_header(3.35, "point readings: a timestamp per edge, no payload")
-    group_header(0.95, "durative readings: a timestamp and a duration per pulse")
+    group_header(3.35, "an onset only: a timestamp per change")
+    group_header(0.95, "an onset and an end: a timestamp and a duration per pulse")
 
     def row_label(name, note):
         y = rows[name]
-        ax.text(-0.5, y, name, ha="right", va="center", fontsize=11, color=BLACK)
+        ax.text(-0.5, y, ON_CHANGE_LABELS[name], ha="right", va="center", fontsize=11, color=BLACK)
         ax.text(right_column, y, "  " + note, ha="left", va="center", fontsize=10.5, color=NOTE)
 
     ax.hlines([rows["rising"], rows["falling"], rows["value_change"]], -0.15, 15.4, color="0.75", lw=1.2)
     point_events(ax, rows["rising"] + 0.1, edges_up)
     point_events(ax, rows["falling"] + 0.1, edges_down)
     point_events(ax, rows["value_change"] + 0.1, all_edges)
-    row_label("rising", "each low-to-high transition")
-    row_label("falling", "each high-to-low transition")
-    row_label("value_change", "every transition, both directions, in one table")
+    row_label("rising", "each low-to-high change")
+    row_label("falling", "each high-to-low change")
+    row_label("value_change", "every change, both directions, in one table")
 
     for start, stop in zip(edges_up, edges_down):
         durative_event(ax, rows["high_period"], start, stop)
     for start, stop in zip(edges_down[:-1], edges_up[1:]):
         durative_event(ax, rows["low_period"], start, stop)
-    row_label("high_period", "each rising edge to the next falling one")
-    row_label("low_period", "each falling edge to the next rising one")
+    row_label("high_period", "each rising change to the next falling one")
+    row_label("low_period", "each falling change to the next rising one")
 
-    clean(ax, xlim=x_lim, ylim=(-0.95, 5.05), title="Five readings of the same line")
+    clean(ax, xlim=x_lim, ylim=(-0.95, 5.05), title="The five forms of on_change on the same line")
     fig.tight_layout()
     fig.savefig(OUTDIR / "events_five_readings.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -473,12 +483,12 @@ def build_several_levels():
 
 
 def build_high_period_limit():
-    """Where a durative reading stops being about the pulse: a duration is measured in sampling periods.
+    """Where a duration stops being about the pulse: a duration is measured in sampling periods.
 
     Every pulse in this train is the same width, but the sampling grid is coarser than the pulse, so one
     pulse covers a single sample and the next covers two. The duration written out is 7.69 ms or 15.38 ms
-    depending only on where the pulse landed on the grid. ``rising`` writes one time per pulse instead and
-    is the honest reading for such a line.
+    depending only on where the pulse landed on the grid. An onset with no end writes one time per pulse
+    instead and is the form to use on such a line.
     """
     period = 1000.0 / 130.0  # a 130 Hz line samples every 7.69 ms
     grid = np.arange(0.0, 100.0, period)
@@ -533,19 +543,19 @@ def build_high_period_limit():
             f"{stop - start:.2f} ms\n({run.size} sample{'s' if run.size > 1 else ''})",
             ha="center", va="bottom", fontsize=10, color=RED,
         )
-    ax.text(-1.5, y_period, "high_period", ha="right", va="center", fontsize=11, color=RED)
+    ax.text(-1.5, y_period, '"onset": "rising",\n"end": "falling"', ha="right", va="center", fontsize=11, color=RED)
     ax.text(right_column, y_period, "  what is written is the grid,\n  not the pulse", ha="left", va="center", fontsize=10.5, color=NOTE)
 
     # -- the honest reading ------------------------------------------------------------------------
     ax.hlines(y_rising, -1.0, 100.0, color=BLACK, lw=2.4)
     point_events(ax, y_rising + 0.13, [grid[run[0]] for run in runs])
-    ax.text(-1.5, y_rising + 0.13, "rising", ha="right", va="center", fontsize=11, color=BLACK)
+    ax.text(-1.5, y_rising + 0.13, ON_CHANGE_LABELS["rising"], ha="right", va="center", fontsize=11, color=BLACK)
     ax.text(right_column, y_rising + 0.1, "  one time per pulse: use this", ha="left", va="center", fontsize=10.5, color=NOTE)
 
     ax.text(
         -33.0 + 1.0, -1.05,
         "Every pulse is identical, but a 9 ms pulse on a 7.69 ms grid covers one sample or two depending on where it started.\n"
-        "A durative reading earns its place once the high period covers roughly ten samples or more.",
+        "A duration is worth writing once the high period covers roughly ten samples or more.",
         ha="left", va="center", fontsize=10.5, color=NOTE,
     )
 
@@ -555,21 +565,21 @@ def build_high_period_limit():
     plt.close(fig)
 
 
-# Each convention keeps one colour and one description across both panels of its figure.
-EVENT_TIME_CONVENTION_COLORS = {"sample_after_transition": RED, "halfway_between_samples": BLACK, "sample_before_transition": REF}
+# Each value of ``timestamp_estimate`` keeps one colour and one description across both panels of its figure.
+EVENT_TIME_CONVENTION_COLORS = {"first_sample_after_change": RED, "halfway_between_samples": BLACK, "last_sample_before_change": REF}
 EVENT_TIME_CONVENTION_DESCRIPTIONS = {
-    "sample_after_transition": "the first sample at the new level (default)",
+    "first_sample_after_change": "the first sample at the new level (default)",
     "halfway_between_samples": "the middle of the gap",
-    "sample_before_transition": "the last sample at the old level",
+    "last_sample_before_change": "the last sample at the old level",
 }
 EVENT_TIME_CONVENTION_TIMES = {
-    "sample_after_transition": lambda gap: gap[1],
+    "first_sample_after_change": lambda gap: gap[1],
     "halfway_between_samples": lambda gap: sum(gap) / 2,
-    "sample_before_transition": lambda gap: gap[0],
+    "last_sample_before_change": lambda gap: gap[0],
 }
 # Both panels share this horizontal scale and label column, so the samples of the top panel sit exactly above
 # the first samples of the line in the bottom one.
-EVENT_TIME_CONVENTION_X_LIM = (-2.2, 9.8)
+EVENT_TIME_CONVENTION_X_LIM = (-4.4, 9.8)
 
 
 def _draw_event_time_convention_edge(ax):
@@ -601,12 +611,12 @@ def _draw_event_time_convention_edge(ax):
         ax,
         xlim=EVENT_TIME_CONVENTION_X_LIM,
         ylim=(0.6, 3.75),
-        title="The true edge falls between two samples, and each convention times the event around it",
+        title="The true edge falls between two samples, and each estimate times the event around it",
     )
 
 
 def _draw_event_time_convention_readings(ax):
-    """The five readings of one line, each drawn under all three conventions, across the full width."""
+    """The five forms of ``on_change`` on one line, each drawn under all three estimates, across the full width."""
     values = np.array([0, 0, 1, 1, 1, 0, 0, 0, 1, 1])
     samples = np.arange(values.size)
     edges = [1.25, 4.6, 7.3]  # where the line is drawn changing, inside each gap; the first matches the top panel
@@ -624,8 +634,8 @@ def _draw_event_time_convention_readings(ax):
         ax.hlines(y_rule, x_lim[0] + 0.1, x_lim[1] - 0.1, color="0.82", lw=0.9)
         ax.text(x_lim[0] + 0.15, y_rule - 0.12, text, ha="left", va="top", fontsize=10.5, color=NOTE)
 
-    group_header(4.75, "point readings: every time moves to the chosen side of its gap")
-    group_header(2.15, "durative readings: both ends move together, so the duration does not change")
+    group_header(4.75, "an onset only: every time moves to the chosen side of its gap")
+    group_header(2.15, "an onset and an end: both ends move together, so the duration does not change")
 
     # -- point readings: one marker per convention at each edge ----------------------------------
     point_gaps = {"rising": rising_gaps, "falling": falling_gaps, "value_change": sorted(rising_gaps + falling_gaps)}
@@ -634,7 +644,7 @@ def _draw_event_time_convention_readings(ax):
         ax.hlines(y, -0.15, samples[-1] + 0.3, color="0.75", lw=1.2)
         for name, color in EVENT_TIME_CONVENTION_COLORS.items():
             point_events(ax, y + 0.08, [EVENT_TIME_CONVENTION_TIMES[name](gap) for gap in gaps], color=color)
-        ax.text(-0.5, y + 0.08, reading, ha="right", va="center", fontsize=11, color=BLACK)
+        ax.text(-0.5, y + 0.08, ON_CHANGE_LABELS[reading], ha="right", va="center", fontsize=11, color=BLACK)
 
     # -- durative readings: one span per convention for each event, stacked ----------------------
     events = {"high_period": (rising_gaps[0], falling_gaps[0]), "low_period": (falling_gaps[0], rising_gaps[1])}
@@ -643,19 +653,19 @@ def _draw_event_time_convention_readings(ax):
         for offset, (name, color) in zip((0.25, 0.0, -0.25), EVENT_TIME_CONVENTION_COLORS.items()):
             times = EVENT_TIME_CONVENTION_TIMES[name]
             durative_event(ax, y + offset, times(opening), times(closing), color=color, lw=2.0, cap=0.08)
-        ax.text(-0.5, y, reading, ha="right", va="center", fontsize=11, color=BLACK)
+        ax.text(-0.5, y, ON_CHANGE_LABELS[reading], ha="right", va="center", fontsize=11, color=BLACK)
 
-    clean(ax, xlim=x_lim, ylim=(-0.05, 6.0), title="How the convention moves the events of each reading")
+    clean(ax, xlim=x_lim, ylim=(-0.05, 6.0), title="How the estimate moves the events of each form of on_change")
 
 
 def build_event_time_convention():
-    """Which time an event gets from its transition, in two panels sharing one horizontal scale.
+    """Which time an event gets from the change of its line, in two panels sharing one horizontal scale.
 
     The top panel is one edge: the line changes somewhere between two samples, at a true edge the recording
-    does not keep, and each ``event_time_convention`` puts the event at a different place around it. It also
+    does not keep, and each ``timestamp_estimate`` puts the event at a different place around it. It also
     holds the legend, so each colour is defined next to the samples it refers to. The bottom panel is the
-    five readings of one line under the three conventions: point readings show every marker moving to its
-    side of the gap, and durative readings show a whole interval shifting with its duration unchanged.
+    five forms of ``on_change`` on one line under the three estimates: with only an onset every marker moves
+    to its side of the gap, and with an end a whole interval shifts with its duration unchanged.
     """
     fig, (edge_ax, readings_ax) = plt.subplots(2, 1, figsize=(10.5, 9.2), gridspec_kw={"height_ratios": [3.2, 6.0]})
     _draw_event_time_convention_edge(edge_ax)
