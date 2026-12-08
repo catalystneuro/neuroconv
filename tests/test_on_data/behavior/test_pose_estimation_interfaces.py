@@ -1425,6 +1425,8 @@ class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 100
+    # No calibration is given, so DANNCE names its one camera
+    expected_camera_names = ["Camera1"]
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"
@@ -1437,9 +1439,6 @@ class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = "dannce"
         skeleton_name = "SkeletonPoseEstimationDANNCE"
-        device_name = "Camera1"
-
-        assert device_name in metadata["Devices"]
 
         pose_metadata = metadata["Pose"]
 
@@ -1456,12 +1455,6 @@ class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
         assert container["source_software"] == "DANNCE"
         assert container["skeleton_metadata_key"] == metadata_key
 
-        camera_names = [
-            pose_metadata["PoseEstimations"][key]["device_metadata_key"]
-            for key in container["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == [device_name]
-
         # Check PoseEstimationSeries
         series = container["PoseEstimationSeries"]
         assert len(series) == 22
@@ -1476,8 +1469,6 @@ class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
 class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestMixin):
     """Real-data coverage for the DANNCE-specific multi-camera + calibration-parsing path, which
     the plain `TestDANNCEInterface` above (single camera, no calibration) does not exercise."""
-
-    camera_names = [f"Camera{i}" for i in range(1, 7)]
 
     data_interface_cls = DANNCEInterface
     expected_temporal_alignment_keys = ("dannce",)
@@ -1522,6 +1513,8 @@ class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestM
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 100
+    # One camera per `*_cam<N>_params.mat` file of the calibration folder
+    expected_camera_names = ["Camera1", "Camera2", "Camera3", "Camera4", "Camera5", "Camera6"]
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"
@@ -1530,17 +1523,6 @@ class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestM
     expected_first_confidence = 0.8955988883972168
     # The .mat file does not record the frame, so the pose writer fills the field ndx-pose requires
     expected_reference_frame = "unknown"
-
-    def check_extracted_metadata(self, metadata: dict):
-        for camera_name in self.camera_names:
-            assert camera_name in metadata["Devices"]
-
-        container = metadata["Pose"]["MultiCameraPoseEstimations"]["dannce"]
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.camera_names
 
 
 @pytest.mark.skipif(
@@ -1597,6 +1579,8 @@ class TestDANNCEInterfaceMultiAnimal(MultiCameraPoseEstimationInterfaceTestMixin
     ]
     # Frames of `pred` in the .mat file
     expected_number_of_frames = 50
+    # No calibration is given, so DANNCE names its one camera
+    expected_camera_names = ["Camera1"]
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLandmark0"

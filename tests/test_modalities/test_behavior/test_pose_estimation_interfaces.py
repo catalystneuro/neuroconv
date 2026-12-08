@@ -63,6 +63,8 @@ class TestMockMultiCameraPoseEstimationInterface(MultiCameraPoseEstimationInterf
 
     expected_keypoint_names = ["head", "neck", "tail"]
     expected_number_of_frames = 100
+    # Two cameras, named from 0
+    expected_camera_names = ["Camera0", "Camera1"]
     expected_rate = 30.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSerieshead"

@@ -1671,6 +1671,28 @@ class MultiCameraPoseEstimationInterfaceTestMixin(PoseEstimationInterfaceTestMix
     links one camera, written inside the container without series.
     """
 
+    # The cameras the source records, stated as the other ``expected_*`` values. ``None`` for a source that records
+    # no cameras.
+    expected_camera_names: list[str] | None
+
+    def check_read_nwb(self, nwbfile_path: str):
+        """The parent's checks, and the interface's container links one camera per name the source records."""
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        metadata = _get_metadata_for_writing(self.interface)
+        container_name = metadata["Pose"]["MultiCameraPoseEstimations"][self.interface.metadata_key]["name"]
+        nwbfile = read_nwb(nwbfile_path)
+        container = nwbfile.processing["behavior"][container_name]
+
+        camera_names = [
+            camera_pose_estimation.device.name for camera_pose_estimation in container.pose_estimations.values()
+        ]
+        if self.expected_camera_names is None:
+            assert camera_names == []
+        else:
+            # The file keeps no order among the cameras, so they are compared sorted
+            assert sorted(camera_names) == sorted(self.expected_camera_names)
+        nwbfile.read_io.close()
+
     @staticmethod
     def _get_container_entries(pose_metadata: dict) -> dict:
         """The metadata entries of the containers that carry the series."""

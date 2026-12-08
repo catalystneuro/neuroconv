@@ -67,6 +67,8 @@ class TestAniposeInterfaceOptimizationReflectedAxes(MultiCameraPoseEstimationInt
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -120,6 +122,8 @@ class TestAniposeInterfaceOptimizationWithoutAxes(MultiCameraPoseEstimationInter
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesHandD"
@@ -185,6 +189,8 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(MultiCameraPoseEstimationInter
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -219,6 +225,8 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(MultiCameraPoseEstimation
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -266,6 +274,8 @@ class TestAniposeInterfaceWithoutTransformColumns(MultiCameraPoseEstimationInter
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -330,6 +340,8 @@ class TestAniposeInterfaceParenthesizedKeypointNames(MultiCameraPoseEstimationIn
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 300
+    # No calibration is given
+    expected_camera_names = None
     expected_rate = 100.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesNoseBottom"
