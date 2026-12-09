@@ -10,7 +10,9 @@ Install NeuroConv with the additional dependencies necessary for reading Anipose
 Convert the 3D pose that Anipose triangulates, one pose-3d CSV per recording, to NWB using
 :py:class:`~neuroconv.datainterfaces.behavior.anipose.aniposedatainterface.AniposeInterface`. The
 ``calibration.toml`` the recording was triangulated with is optional; with it, each camera is written as a
-calibrated camera device.
+calibrated camera device. The reprojection error and the number of cameras of each point are written as two time
+series beside the pose, and the reprojection error is what flags the far-off points that aniposelib 0.8.0 and
+earlier triangulate with fisheye cameras (`aniposelib issue #30 <https://github.com/lambdaloop/aniposelib/issues/30>`_).
 
 .. code-block:: python
 
