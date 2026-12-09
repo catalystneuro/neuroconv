@@ -27,7 +27,7 @@ class AxonEventsInterface(BaseEventsInterface):
         metadata_key: str | None = None,
         verbose: bool = False,
     ):
-        """Read tags from one file, optionally separating them by recorded payload fields.
+        """Read tags from one file, optionally keeping only those with some payload value.
 
         The default writes every tag of the file to one event table, ``tags``, with its type in ``tag_type``.
 
@@ -37,15 +37,17 @@ class AxonEventsInterface(BaseEventsInterface):
             Axon Binary Format file containing the tags.
         event_extraction_configuration : dict, optional
             Named extraction entries. Each reads the file-wide source ``tags``, which may be omitted.
-            Use ``separation.by_payload_fields`` to group rows by one or two fields and ``select`` to
-            request particular values or pairs.
+            Use ``event_selection`` to keep only the tags with some payload value, for example
+            ``{"tag_type": ["comment"]}``. One entry is one event type.
         metadata_key : str, optional
             Key for this file in the events metadata. Defaults to the file stem followed by ``_axon_events``.
         verbose : bool, default: False
             Display conversion progress.
         """
         self._abf_tags = read_abf_tags(file_path)
-        available_sources = {"tags": {"supported_operations": ["separation"]}}
+        if len(self._abf_tags.tags) == 0:
+            raise ValueError(f"'{Path(file_path).name}' holds no tags.")
+        available_sources = {"tags": {"supported_operations": ["event_selection"]}}
         self._configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self.metadata_key = metadata_key or f"{Path(file_path).stem}_axon_events"
         super().__init__(
@@ -74,7 +76,7 @@ class AxonEventsInterface(BaseEventsInterface):
         }
         configuration = self._configuration
         if configuration is None:
-            configuration = {"tags": {}} if len(tags) > 0 else {}
+            configuration = {"tags": {}}
         events_by_entry = {
             entry_name: _EventsData(
                 event_type_source_id=entry_name,

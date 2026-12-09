@@ -1,4 +1,4 @@
-from pynwb import NWBHDF5IO
+import pytest
 
 from neuroconv.datainterfaces import AxonEventsInterface
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
@@ -100,37 +100,34 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
     expected_columns_per_table = {"Tags": _TAG_COLUMNS}
 
 
-class TestTagsSeparatedByType(EventsInterfaceTestMixin):
-    """Separating by ``tag_type`` with ``"all"`` gives one table per type in the file."""
+class TestTagsSelectedByType(EventsInterfaceTestMixin):
+    """Selecting each ``tag_type`` with ``event_selection`` in its own entry gives one table per type."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {
         "file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf",
         "event_extraction_configuration": {
-            "tags": {"separation": {"by_payload_fields": ["tag_type"], "select": "all"}}
+            "time_tags": {"event_selection": {"tag_type": ["time"]}},
+            "comment_tags": {"event_selection": {"tag_type": ["comment"]}},
+            "voice_tags": {"event_selection": {"tag_type": ["voice"]}},
+            "annotation_tags": {"event_selection": {"tag_type": ["annotation"]}},
         },
     }
-    expected_temporal_alignment_keys = ("tags_time", "tags_comment", "tags_voice", "tags_annotation")
+    expected_temporal_alignment_keys = ("time_tags", "comment_tags", "voice_tags", "annotation_tags")
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TagsTime": 1, "TagsComment": 1, "TagsVoice": 1, "TagsAnnotation": 1}
+    expected_rows_per_table = {"TimeTags": 1, "CommentTags": 1, "VoiceTags": 1, "AnnotationTags": 1}
     expected_columns_per_table = {
-        "TagsTime": _TAG_COLUMNS,
-        "TagsComment": _TAG_COLUMNS,
-        "TagsVoice": _TAG_COLUMNS,
-        "TagsAnnotation": _TAG_COLUMNS,
+        "TimeTags": _TAG_COLUMNS,
+        "CommentTags": _TAG_COLUMNS,
+        "VoiceTags": _TAG_COLUMNS,
+        "AnnotationTags": _TAG_COLUMNS,
     }
 
 
-def test_untagged_file_round_trip(tmp_path):
-    untagged = TAG_PATH.parent / "abf2_zero_current_clamp.abf"
+def test_untagged_file_raises():
     # abf2_zero_current_clamp.abf holds no tags.
-    expected_untagged_source_ids = []
-    interface = AxonEventsInterface(file_path=untagged)
-    untagged_source_ids = interface.get_event_type_source_ids()
-    assert untagged_source_ids == expected_untagged_source_ids
-    interface.run_conversion(nwbfile_path=tmp_path / "untagged.nwb")
-    with NWBHDF5IO(tmp_path / "untagged.nwb", "r") as io:
-        assert not io.read().events
+    with pytest.raises(ValueError, match="'abf2_zero_current_clamp.abf' holds no tags."):
+        AxonEventsInterface(file_path=TAG_PATH.parent / "abf2_zero_current_clamp.abf")
 
 
 def test_untagged_file_lists_no_sources():

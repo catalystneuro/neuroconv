@@ -15,12 +15,12 @@ recorded during acquisition, including tags between sweeps. All tags go in one e
     ['tags']
     >>> interface.run_conversion(nwbfile_path=f"{path_to_save_nwbfile}")
 
-To select only comment tags, specify the type by name. An explicitly requested type with no
-matching tags produces an empty table.
+To keep only the comment tags, select their type in ``tag_type`` with ``event_selection``. A
+selected type with no matching tags produces an empty table.
 
 .. code-block:: python
 
-    >>> configuration = {"markers": {"separation": {"by_payload_fields": ["tag_type"], "select": ["comment"]}}}
+    >>> configuration = {"comment_tags": {"event_selection": {"tag_type": ["comment"]}}}
     >>> interface = AxonEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
     >>> interface.get_event_type_source_ids()
-    ['markers_comment']
+    ['comment_tags']
