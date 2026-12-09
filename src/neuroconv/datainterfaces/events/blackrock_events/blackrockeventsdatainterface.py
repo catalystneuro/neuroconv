@@ -144,9 +144,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
             Path to the Blackrock event file (``.nev``).
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier, each on the source ``"digital_inputs"``, ``"serial_input"``,
-            ``"comments"`` or ``"recording_events"``. ``separation`` makes one event type per value of a payload
-            field, for example ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a
-            strobe, or ``{"by_payload_fields": ["received_byte"], "select": "all"}`` for the bytes of the serial input.
+            ``"comments"`` or ``"recording_events"``. ``event_selection`` keeps the events with given values of a payload
+            field, for example ``{"unparsed_data": [59136]}`` for one word captured at a strobe, or
+            ``{"received_byte": [65]}`` for one byte of the serial input. Each entry is one event type, so one
+            entry per value gives one event type per value.
             ``event_detection`` reads events on the lines of the digital input port only, not on ``"serial_input"``,
             bit ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"``
             every packet holds the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and
@@ -171,13 +172,13 @@ class BlackrockEventsInterface(BaseEventsInterface):
         self._events = read_event_file(file_path)
         available_sources = {}
         if len(self._events.digital_events) > 0:
-            available_sources["digital_inputs"] = {"supported_operations": ["event_detection", "separation"]}
+            available_sources["digital_inputs"] = {"supported_operations": ["event_detection", "event_selection"]}
         if len(self._events.serial_events) > 0:
-            available_sources["serial_input"] = {"supported_operations": ["separation"]}
+            available_sources["serial_input"] = {"supported_operations": ["event_selection"]}
         if len(self._events.comments) > 0:
-            available_sources["comments"] = {"supported_operations": ["separation"]}
+            available_sources["comments"] = {"supported_operations": ["event_selection"]}
         if len(self._events.recording_events) > 0:
-            available_sources["recording_events"] = {"supported_operations": ["separation"]}
+            available_sources["recording_events"] = {"supported_operations": ["event_selection"]}
         if not available_sources:
             raise ValueError(
                 f"'{self._events.file_path.name}' holds no digital input, serial input, comment or recording event "
@@ -447,8 +448,8 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
     if capture_mode == "16-bit on word strobe":
         raise ValueError(
             f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
-            "where each packet is already a word captured at a strobe. Use 'separation' with "
-            "{'by_payload_fields': ['unparsed_data'], 'select': 'all'} to make one event type per word."
+            "where each packet is already a word captured at a strobe. Use 'event_selection' on 'unparsed_data' "
+            "instead, with one entry per word."
         )
     raise ValueError(
         f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
