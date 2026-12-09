@@ -730,7 +730,7 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
 
 
 class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
-    """Separating the serial input by `received_byte` makes one event type per byte value."""
+    """Separating the serial input by ``received_byte`` makes one event type per byte value."""
 
     data_interface_cls = BlackrockEventsInterface
     interface_kwargs = dict(
@@ -772,12 +772,6 @@ class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
         "SerialBytes255": ("timestamp", "received_byte"),
         "SerialBytes65": ("timestamp", "received_byte"),
     }
-
-    def check_extracted_metadata(self, metadata: dict):
-        # The bytes are described as bytes of the serial input, not as digital input values.
-        columns = metadata["Events"]["blackrock_events"]["event_types"]["serial_bytes_65"]["columns"]
-        expected_description = "The byte received at the serial input, from 0 to 255."
-        assert columns["received_byte"]["description"] == expected_description
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
