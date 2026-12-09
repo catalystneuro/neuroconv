@@ -36,10 +36,11 @@ class PlexonEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
             with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
-            add ``separation={"by_payload_fields": ["strobed_word"], "select": "all"}`` to create one type per
-            distinct word. A list of integer words in ``select`` requests particular words instead, including
-            words with no matches. A supported source explicitly requested with no occurrences yields an empty
-            table. By default, convert all populated experimental event channels.
+            add ``event_selection={"strobed_word": [65281]}`` to keep only the events with that word. Several
+            words in the list keep events with any of them, and the entry is one event type named by its key; write
+            one entry per word for several types. A word with no matches gives an empty table. A supported source
+            explicitly requested with no occurrences yields an empty table. By default, convert all populated
+            experimental event channels.
         metadata_key : str, optional
             Namespace under ``metadata["Events"]``. Defaults to the file stem in snake_case.
         verbose : bool, default: False
@@ -108,7 +109,7 @@ def _describe_sources(sources: dict[str, int]) -> dict[str, dict]:
     descriptors = {}
     for source, channel in sources.items():
         descriptor = {
-            "supported_operations": ["separation"] if channel in _STROBED_CHANNELS else [],
+            "supported_operations": ["event_selection"] if channel in _STROBED_CHANNELS else [],
         }
         if channel in _DEFERRED_CHANNELS:
             descriptor["unsupported_reason"] = "Keyboard and recording-control events are not supported."
