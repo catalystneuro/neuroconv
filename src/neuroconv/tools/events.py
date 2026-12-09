@@ -105,21 +105,6 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                 "minProperties": 1,
                 "additionalProperties": {"type": "array", "minItems": 1},
             },
-            "separation": {
-                "type": "object",
-                "required": ["by_payload_fields", "select"],
-                "properties": {
-                    "by_payload_fields": {
-                        "type": "array",
-                        "items": {"type": "string", "minLength": 1},
-                        "minItems": 1,
-                        "maxItems": 2,
-                        "uniqueItems": True,
-                    },
-                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
-                },
-                "additionalProperties": False,
-            },
         },
         "additionalProperties": False,
     },
@@ -471,19 +456,13 @@ def _select_events(event_selection: dict, events) -> np.ndarray:
 
 
 def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
-    """Apply each entry's ``event_selection`` or ``separation`` to the occurrences read for it, keyed by the resulting
-    identifiers.
+    """Apply each entry's ``event_selection`` to the occurrences read for it, keyed by entry name.
 
-    An entry without ``separation`` is one event type identified by the entry name, with every occurrence, or with
+    Each entry is one event type identified by the entry name, with every occurrence, or with
     ``event_selection`` only the occurrences whose value in each listed payload field is one of the listed values.
-    ``None`` in a list keeps the occurrences with no value. An entry with ``separation``
-    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
-    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
-    name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
-    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
-    Timestamps, durations and every payload field, including the separation fields, are selected with
-    the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
+    ``None`` in a list keeps the occurrences with no value: ``None``, NaN or the value the reader declares in
+    ``missing_values``. Timestamps, durations and every payload field are selected with the same rows, so a
+    selection with no occurrences gives a type with typed empty arrays.
 
     Parameters
     ----------
@@ -496,88 +475,18 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     -------
     dict[str, _EventsData]
         The event types of the interface, keyed by ``event_type_source_id``.
-
-    Raises
-    ------
-    ValueError
-        If two event types get the same identifier, including a field that holds both the text
-        ``"missing"`` and missing values.
     """
     events_by_identifier = {}
-    origins = {}  # identifier -> where the event type came from, to explain a collision
     for entry_name, events in events_by_entry.items():
-        entry = resolved_configuration[entry_name]
-        separation = entry.get("separation")
-        if separation is None:
-            event_selection = entry.get("event_selection")
-            indices = slice(None) if event_selection is None else _select_events(event_selection, events)
-            groups = [(entry_name, f"entry {entry_name!r}", indices)]
-        else:
-            fields = separation["by_payload_fields"]
-            indices_by_values = {}
-            for index in range(len(events.timestamps)):
-                values = tuple(_payload_value(events, field, index) for field in fields)
-                indices_by_values.setdefault(values, []).append(index)
-
-            selection = separation["select"]
-            if selection == "all":
-                requested = list(indices_by_values)
-            elif len(fields) == 1:
-                requested = list(dict.fromkeys((value,) for value in selection))
-            else:
-                requested = list(dict.fromkeys(tuple(item[field] for field in fields) for item in selection))
-
-            groups = []
-            requested_by_identifier = {}
-            for values in requested:
-                labels = ["missing" if value is None else str(value) for value in values]
-                identifier = "_".join([entry_name, *labels])
-                clashing = requested_by_identifier.setdefault(identifier, values)
-                for position, field in enumerate(fields):
-                    if {values[position], clashing[position]} == {None, "missing"}:
-                        # The remedy splits the requests between two entries: the missing values go to the second.
-                        split = {
-                            name: {
-                                "by_payload_fields": fields,
-                                "select": [
-                                    other[0] if len(fields) == 1 else dict(zip(fields, other))
-                                    for other in requested
-                                    if (other[position] is None) == goes_to_second
-                                ],
-                            }
-                            for name, goes_to_second in [(entry_name, False), (f"{entry_name}_without_{field}", True)]
-                        }
-                        raise ValueError(
-                            f"Event extraction entry {entry_name!r} separates by {field!r}, where some occurrences "
-                            f"have the text 'missing' and others have no value (None or NaN). Occurrences with no "
-                            f"value get an event type ending in '_missing', so the two can't be told apart in one "
-                            f"entry. Split it into two entries with the same settings as {entry_name!r} except for the "
-                            f"separation, for example:\n"
-                            + "\n".join(
-                                f"    {name!r}: 'separation': {separation}" for name, separation in split.items()
-                            )
-                        )
-                groups.append(
-                    (
-                        identifier,
-                        f"entry {entry_name!r} with {dict(zip(fields, values))}",
-                        np.asarray(indices_by_values.get(values, []), dtype=int),
-                    )
-                )
-
-        for identifier, origin, indices in groups:
-            if identifier in origins:
-                raise ValueError(
-                    f"Two event types get the identifier {identifier!r}: {origins[identifier]} and {origin}."
-                )
-            origins[identifier] = origin
-            events_by_identifier[identifier] = replace(
-                events,
-                event_type_source_id=identifier,
-                timestamps=events.timestamps[indices],
-                durations=None if events.durations is None else events.durations[indices],
-                payload={field: field_values[indices] for field, field_values in events.payload.items()},
-            )
+        event_selection = resolved_configuration[entry_name].get("event_selection")
+        indices = slice(None) if event_selection is None else _select_events(event_selection, events)
+        events_by_identifier[entry_name] = replace(
+            events,
+            event_type_source_id=entry_name,
+            timestamps=events.timestamps[indices],
+            durations=None if events.durations is None else events.durations[indices],
+            payload={field: field_values[indices] for field, field_values in events.payload.items()},
+        )
     return events_by_identifier
 
 
