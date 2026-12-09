@@ -94,9 +94,15 @@ def _get_calibration(
 
 def _get_calibration_from_dannce_params(params: dict) -> dict:
     """The ``CalibratedCamera`` fields from DANNCE's own ``K``, ``r``, ``t``, ``RDistort``, ``TDistort`` keys."""
+    # MATLAB stores `K` and `r` in the row-vector convention, which DANNCE projects with, so both are transposed to
+    # the column-vector convention NeuroConv writes. MATLAB also numbers pixels from 1, so the principal point moves
+    # to the 0-based pixels of OpenCV, as caldannce does when it reads these files
+    intrinsic_matrix = np.asarray(params["K"], dtype=float).T.copy()
+    intrinsic_matrix[0, 2] -= 1
+    intrinsic_matrix[1, 2] -= 1
     return _get_calibration(
-        intrinsic_matrix=params["K"],
-        rotation_matrix=params["r"],
+        intrinsic_matrix=intrinsic_matrix,
+        rotation_matrix=np.asarray(params["r"]).T,
         translation_vector=params["t"],
         radial_distortion=params["RDistort"],
         tangential_distortion=params["TDistort"],
