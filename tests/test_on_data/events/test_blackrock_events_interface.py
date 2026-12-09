@@ -621,6 +621,169 @@ class TestNoLinesPatternFromRisingEdgeCapture(EventsInterfaceTestMixin):
     }
 
 
+class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
+    """With no configuration, the bytes received at the serial input become their own table, one row per byte.
+
+    A spec 3.0 file where the six bytes of "SERIAL" were injected at the serial input, beside the packets of the
+    digital input port. The serial packets (identifier 0 with bit 7 of the insertion reason) are not in the digital
+    input table.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_ascii_characters"
+        / "serial_input_ascii_characters.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 178 packets of identifier 0, 172 of them of the digital input port.
+    expected_rows_per_table = {"DigitalInputs": 172, "SerialInput": 6, "Comments": 1, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "SerialInput": ("timestamp", "received_byte"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_event_type = {
+            "event_name": "serial_input",
+            "columns": {
+                "received_byte": {
+                    "column_name": "received_byte",
+                    "description": "The byte received at the serial input, from 0 to 255.",
+                },
+            },
+        }
+        event_type = metadata["Events"]["blackrock_events"]["event_types"]["serial_input"]
+        assert event_type == expected_event_type
+
+        # The serial packets do not read as an insertion reason of the digital input.
+        insertion_reason = metadata["Events"]["blackrock_events"]["event_types"]["digital_inputs"]["columns"][
+            "insertion_reason"
+        ]
+        expected_labels = ["data_lines_changed", "strobe_pin_rose"]
+        labels = list(insertion_reason["column_categories"]["labels"])
+        assert labels == expected_labels
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        serial_input = nwbfile.events["SerialInput"]
+
+        # The six packets with insertion reason 129 of the file, in samples over the 30 kHz of the header.
+        expected_timestamps = np.array([172418, 205984, 237722, 269452, 301214, 332984]) / 30_000
+        timestamps = serial_input["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The bytes are 83, 69, 82, 73, 65 and 76, the characters of "SERIAL".
+        expected_received_bytes = [83, 69, 82, 73, 65, 76]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
+
+
+class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
+    """A byte of 0, a byte with the high bit set and a repeated byte are each one row of the serial input table.
+
+    A spec 3.0 file where the bytes 00 01 7f 80 ff 41 41 were injected at the serial input, beside the packets of
+    the digital input port.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_zero_high_bit_and_repeated_bytes"
+        / "serial_input_zero_high_bit_and_repeated_bytes.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 181 packets of identifier 0, 174 of them of the digital input port.
+    expected_rows_per_table = {"DigitalInputs": 174, "SerialInput": 7, "Comments": 1, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "SerialInput": ("timestamp", "received_byte"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        serial_input = nwbfile.events["SerialInput"]
+
+        # The seven packets with insertion reason 129 of the file, in samples over the 30 kHz of the header.
+        expected_timestamps = np.array([160214, 193929, 225641, 257560, 289296, 320957, 352707]) / 30_000
+        timestamps = serial_input["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The repeated byte 65 gives two rows and the byte 0 is kept. The byte 255 is not read as signed.
+        expected_received_bytes = [0, 1, 127, 128, 255, 65, 65]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
+
+
+class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
+    """Separating the serial input by ``received_byte`` makes one event type per byte value."""
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_zero_high_bit_and_repeated_bytes"
+        / "serial_input_zero_high_bit_and_repeated_bytes.nev",
+        event_extraction_configuration={
+            "serial_bytes": {
+                "event_source": "serial_input",
+                "separation": {"by_payload_fields": ["received_byte"], "select": "all"},
+            }
+        },
+    )
+    expected_temporal_alignment_keys = (
+        "serial_bytes_0",
+        "serial_bytes_1",
+        "serial_bytes_127",
+        "serial_bytes_128",
+        "serial_bytes_255",
+        "serial_bytes_65",
+    )
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_rows_per_table = {
+        "SerialBytes0": 1,
+        "SerialBytes1": 1,
+        "SerialBytes127": 1,
+        "SerialBytes128": 1,
+        "SerialBytes255": 1,
+        "SerialBytes65": 2,
+    }
+    expected_columns_per_table = {
+        "SerialBytes0": ("timestamp", "received_byte"),
+        "SerialBytes1": ("timestamp", "received_byte"),
+        "SerialBytes127": ("timestamp", "received_byte"),
+        "SerialBytes128": ("timestamp", "received_byte"),
+        "SerialBytes255": ("timestamp", "received_byte"),
+        "SerialBytes65": ("timestamp", "received_byte"),
+    }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        byte_65 = nwbfile.events["SerialBytes65"]
+
+        # The byte 65 is the sixth and seventh byte of the file.
+        expected_timestamps = np.array([320957, 352707]) / 30_000
+        timestamps = byte_65["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+
 class TestRecordingEventsByDefault(EventsInterfaceTestMixin):
     """With no configuration, the recording events become one table, one row per packet.
 
@@ -742,12 +905,38 @@ class TestBlackrockEventsInterfaceEdgeCases:
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
 
-    def test_file_without_digital_input_comment_or_recording_event_packets_raises(self):
+    def test_file_without_digital_input_serial_input_comment_or_recording_event_packets_raises(self):
         # This file holds spike packets only.
         file_path = (
             ECEPHY_DATA_PATH / "blackrock" / "version_2_0" / "spikes" / "packet_bytes_110" / "packet_bytes_110.nev"
         )
 
-        expected_message = "'packet_bytes_110.nev' holds no digital input, comment or recording event packets."
+        expected_message = (
+            "'packet_bytes_110.nev' holds no digital input, serial input, comment or recording event packets."
+        )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path)
+
+    def test_event_detection_on_serial_input_raises(self):
+        file_path = (
+            ECEPHY_DATA_PATH
+            / "blackrock"
+            / "version_3_0"
+            / "events"
+            / "serial_input_ascii_characters"
+            / "serial_input_ascii_characters.nev"
+        )
+        configuration = {
+            "line_0": {
+                "event_source": "serial_input",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
+        }
+
+        # The bits of a serial byte are not wired lines, so the serial input supports only `separation`.
+        expected_message = (
+            "Event extraction entry 'line_0' requests unsupported operations ['event_detection'] for source "
+            "'serial_input'. Supported operations: ['separation']."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
