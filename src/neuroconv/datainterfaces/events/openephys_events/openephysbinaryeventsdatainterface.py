@@ -35,7 +35,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     it. The time of an event is
     its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
     gives the stream's signals. ``event_extraction_configuration`` chooses sources, keeps the edges of one line,
-    pairs them into pulses, or splits them by payload.
+    pairs them into pulses, or selects them by payload value.
 
     One interface reads one experiment folder (``Record Node 104/experiment1``), and its recordings are read
     together because they share its clock. The session start time is the computer clock at the moment the
@@ -106,9 +106,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             The event types to write, keyed by output name, each reading the event stream named by its
             ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
             see the streams. On a digital input stream, ``event_detection`` with ``lines`` and ``on_change`` keeps the
-            edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
-            splits the edges by a payload field such as ``line``. If None (default), every stream with events is
-            one table with a row per recorded edge or message.
+            edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``event_selection``
+            keeps the edges whose payload field, such as ``line_index``, has one of the listed values, one entry per
+            event type. If None (default), every stream with events is one table with a row per recorded edge or
+            message.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"open_ephys_events"`` is used.
@@ -126,7 +127,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         available_sources = {
             stream_name: {
                 "supported_operations": (
-                    ["separation"] if stream_sources[0]["kind"] == "text" else ["event_detection", "separation"]
+                    ["event_selection"]
+                    if stream_sources[0]["kind"] == "text"
+                    else ["event_detection", "event_selection"]
                 )
             }
             for stream_name, stream_sources in self._streams.items()
@@ -229,7 +232,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         """Build the internal event representation from the streams' ``.npy`` arrays, cached after the first call.
 
         Each entry of the configuration reads every record of its stream. An entry with ``event_detection`` keeps the
-        edges of its line, or pairs them into pulses, and ``separation`` then splits an entry by payload.
+        edges of its line, or pairs them into pulses, and ``event_selection`` then keeps the events by payload value.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
