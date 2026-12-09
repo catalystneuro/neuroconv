@@ -387,10 +387,10 @@ class MockEventsInterface(BaseEventsInterface):
             source_names = ["events", "silent"]
         else:
             source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
-        event_sources = {name: {"supported_operations": ["event_selection", "separation"]} for name in source_names}
-        event_sources["digital_port"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
+        event_sources = {name: {"supported_operations": ["event_selection"]} for name in source_names}
+        event_sources["digital_port"] = {"supported_operations": ["event_detection", "event_selection"]}
         event_sources["analog"] = {"supported_operations": ["signal_conditioning", "event_detection"]}
-        event_sources["line_changes"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
+        event_sources["line_changes"] = {"supported_operations": ["event_detection", "event_selection"]}
         return event_sources
 
     @classmethod
@@ -510,7 +510,7 @@ class MockEventsInterface(BaseEventsInterface):
         return self._events_data_dict
 
     def _read_event_source(self, event_type_source_id: str, source_name: str) -> _EventsData:
-        """Generate the occurrences of one synthetic source, before any separation."""
+        """Generate the occurrences of one synthetic source, before any selection."""
         if source_name == "line_changes":
             # Changes of two lines, each with its time, line and direction. Line 0 pulses twice. Line 1 falls
             # once before it is seen rising, pulses once, and rises again without falling.

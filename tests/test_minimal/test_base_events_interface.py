@@ -656,7 +656,7 @@ class TestEventSourceResolution:
         configuration = {"requested": {"event_source": "events", "event_detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'requested' requests unsupported operations ['event_detection'] "
-            "for source 'events'. Supported operations: ['event_selection', 'separation']."
+            "for source 'events'. Supported operations: ['event_selection']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
@@ -833,38 +833,6 @@ class TestEventDetection:
             np.testing.assert_allclose(table["timestamp"][:], [0.1, 0.3, 0.5, 0.7, 0.8, 0.9, 1.1])
             np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
             assert table["lines_code"].data.dtype == np.dtype("uint8")
-
-    def test_code_change_separated_by_lines_code(self):
-        """Selecting lines_code 1 and 3 keeps the events marked x, as two event types.
-
-        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0         0   1   1   0   0   1   1   0   0   1   1   0
-        line 1         0   0   0   1   1   1   1   1   0   0   0   0
-        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
-        events             *       *       *       *   *   *       *
-        select             x               x               x
-        """
-        configuration = {
-            "codes": {
-                "event_source": "digital_port",
-                "event_detection": {"lines": [0, 1], "on_code_change": {}},
-                "separation": {"by_payload_fields": ["lines_code"], "select": [1, 3]},
-            }
-        }
-        interface = MockEventsInterface(event_extraction_configuration=configuration)
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Codes1", "Codes3"}
-
-        codes_1_table = nwbfile.get_events_table("Codes1")
-        expected_codes_1_timestamps = [0.1, 0.9]
-        np.testing.assert_allclose(codes_1_table["timestamp"][:], expected_codes_1_timestamps)
-        np.testing.assert_array_equal(codes_1_table["lines_code"][:], [1, 1])
-
-        codes_3_table = nwbfile.get_events_table("Codes3")
-        expected_codes_3_timestamps = [0.5]
-        np.testing.assert_allclose(codes_3_table["timestamp"][:], expected_codes_3_timestamps)
-        np.testing.assert_array_equal(codes_3_table["lines_code"][:], [3])
 
     def test_strobe_reads_the_code_at_each_strobe(self):
         """Each rise of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
@@ -1109,194 +1077,6 @@ class TestEventDetection:
         assert list(table["line_change"][:]) == expected_line_changes
 
 
-class TestEventSeparation:
-    """``separation`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
-
-    def test_one_field_gives_one_event_type_per_recorded_value(self):
-        num_events = 8
-        unseparated = MockEventsInterface(
-            num_events=num_events, event_payload="multi value", event_extent="event with duration"
-        )
-        recorded = unseparated._get_events_data_dict()["events"]
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}}
-        }
-        interface = MockEventsInterface(
-            num_events=num_events,
-            event_payload="multi value",
-            event_extent="event with duration",
-            event_extraction_configuration=configuration,
-        )
-
-        expected_identifiers = ["choices_0", "choices_1"]
-        assert interface.get_event_type_source_ids() == expected_identifiers
-        assert list(interface.temporal_alignment.keys()) == expected_identifiers
-
-        expected_rows = {"choices_0": [0, 2, 4, 6], "choices_1": [1, 3, 5, 7]}
-        events_data_dict = interface._get_events_data_dict()
-        for identifier, rows in expected_rows.items():
-            events = events_data_dict[identifier]
-            np.testing.assert_array_equal(interface.get_event_times(identifier), recorded.timestamps[rows])
-            np.testing.assert_array_equal(events.durations, recorded.durations[rows])
-            for field, values in recorded.payload.items():
-                np.testing.assert_array_equal(events.payload[field], values[rows])
-
-    def test_text_field_gives_text_identifiers(self):
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
-        }
-        interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-        expected_times = {"choices_left": [0.1, 0.2], "choices_right": [0.3, 0.4]}
-        assert interface.get_event_type_source_ids() == list(expected_times)
-        for identifier, times in expected_times.items():
-            np.testing.assert_allclose(interface.get_event_times(identifier), times)
-
-    def test_two_fields_give_one_event_type_per_recorded_pair(self):
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "side"], "select": "all"},
-            }
-        }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        expected_times = {
-            "choices_0_left": [0.1, 0.5],
-            "choices_1_left": [0.2, 0.6],
-            "choices_0_right": [0.3, 0.7],
-            "choices_1_right": [0.4, 0.8],
-        }
-        assert interface.get_event_type_source_ids() == list(expected_times)
-        for identifier, times in expected_times.items():
-            np.testing.assert_allclose(interface.get_event_times(identifier), times)
-
-    def test_selected_value_without_occurrences_writes_typed_empty_table(self):
-        selected_outcomes = [1, 2]
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome"], "select": selected_outcomes},
-            }
-        }
-        interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-        expected_identifiers = ["choices_1", "choices_2"]
-        assert interface.get_event_type_source_ids() == expected_identifiers
-        np.testing.assert_allclose(interface.get_event_times("choices_1"), [0.2, 0.4])
-
-        nwbfile = interface.create_nwbfile()
-        empty_table = nwbfile.get_events_table("Choices2")
-        assert len(empty_table) == 0
-        assert empty_table["amplitude"].data.dtype == np.dtype("float32")
-        assert empty_table["side"].data.dtype.kind == "U"
-
-    def test_selected_pair(self):
-        selected_pair = {"outcome": 1, "side": "right"}
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "side"], "select": [selected_pair]},
-            }
-        }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        assert interface.get_event_type_source_ids() == ["choices_1_right"]
-        np.testing.assert_allclose(interface.get_event_times("choices_1_right"), [0.4, 0.8])
-
-    def test_missing_value_gets_an_event_type_of_its_own(self):
-        # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"], "select": "all"}}
-        }
-        interface = MockEventsInterface(
-            num_events=6, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Choices0.0", "Choices1.0", "Choices2.0", "Choices3.0", "ChoicesMissing"}
-        table = nwbfile.get_events_table("ChoicesMissing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
-        np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
-
-    def test_declared_missing_value_gets_the_missing_event_type(self):
-        # The side of events 3 and 4 is "right", declared here as the value that stands for a missing one.
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
-        }
-        interface = MockEventsInterface(
-            num_events=6,
-            event_payload="multi value",
-            event_extraction_configuration=configuration,
-            missing_values={"side": "right"},
-        )
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"ChoicesLeft", "ChoicesMissing"}
-        table = nwbfile.get_events_table("ChoicesMissing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.3, 0.4])
-
-    def test_none_selects_the_missing_value_of_a_pair(self):
-        selected_pair = {"outcome": 0, "amplitude": None}
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "amplitude"], "select": [selected_pair]},
-            }
-        }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Choices0Missing"}
-        table = nwbfile.get_events_table("Choices0Missing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.5])
-
-    def test_text_missing_and_missing_values_in_one_entry_raise(self):
-        # Here the text "missing" is requested; a field that records it next to missing values raises the same way.
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["side"], "select": ["missing", None]},
-            }
-        }
-        expected_message = (
-            "Event extraction entry 'choices' separates by 'side', where some occurrences have the text 'missing' "
-            "and others have no value (None or NaN). Occurrences with no value get an event type ending in "
-            "'_missing', so the two can't be told apart in one entry. Split it into two entries with the same "
-            "settings as 'choices' except for the separation, for example:\n"
-            "    'choices': 'separation': {'by_payload_fields': ['side'], 'select': ['missing']}\n"
-            "    'choices_without_side': 'separation': {'by_payload_fields': ['side'], 'select': [None]}"
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_message)}\Z"):
-            MockEventsInterface(num_events=6, event_payload="multi value", event_extraction_configuration=configuration)
-
-    def test_entry_named_like_a_separated_type_raises(self):
-        configuration = {
-            "choices_1": {"event_source": "events"},
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}},
-        }
-        expected_error = (
-            "Two event types get the identifier 'choices_1': entry 'choices_1' and entry 'choices' with "
-            "{'outcome': 1}."
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-    def test_separation_without_select_raises(self):
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
-        expected_error = (
-            "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-
 class TestEventSelection:
     """``event_selection`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
 
@@ -1476,22 +1256,6 @@ class TestEventSelection:
 
         expected_error = (
             "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: [] should be non-empty"
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-    def test_selection_and_separation_in_one_entry_raise(self):
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "event_selection": {"outcome": [1]},
-                "separation": {"by_payload_fields": ["side"], "select": "all"},
-            }
-        }
-
-        expected_error = (
-            "Event extraction entry 'choices' sets both 'event_selection' and 'separation'. An entry with "
-            "'event_selection' is one event type, so it takes no 'separation'."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
