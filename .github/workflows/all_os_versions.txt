@@ -1,1 +1,1 @@
-["ubuntu-latest", "macos-latest", "windows-latest"]
+["ubuntu-latest", "macos-15", "windows-latest"]
