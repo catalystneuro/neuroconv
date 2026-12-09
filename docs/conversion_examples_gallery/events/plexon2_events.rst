@@ -50,9 +50,9 @@ events, such as ``EVT04`` here, produces an empty table.
     ...     event_extraction_configuration={
     ...         "strobes": {
     ...             "event_source": "Strobed",
-    ...             "separation": {"by_payload_fields": ["strobed_word"], "select": [65281]},
+    ...             "event_selection": {"strobed_word": [65281]},
     ...         }
     ...     },
     ... )
-    >>> selected.get_event_times("strobes_65281").tolist()
+    >>> selected.get_event_times("strobes").tolist()
     [84.161475]
