@@ -17,9 +17,11 @@ How acquisition systems store events
 
 An experiment cares about certain kinds of things that happen: a lever press, a reward delivery, the
 exposure of a camera frame. Each kind is an :dfn:`event type`, and each time it happens is an
-:dfn:`event`: a timestamp, an optional duration, and a payload, the values captured at that moment,
-possibly none. Each value is a :dfn:`payload field`. The events of one event type differ only in their
-time, their duration and the values of the same payload fields.
+:dfn:`event`. An event has a timestamp, an optional duration and a payload. The payload is what was
+captured at that moment, and it can be empty. A :dfn:`payload field` is a named property of the events,
+and each event has a value for it. For example, ``outcome`` is a payload field and ``0`` is its value
+for one trial. The events of one event type differ only in their time, their duration and the values of
+the same payload fields.
 
 These things reach the acquisition system through its inputs. A lever, a photodiode or the pulse of a
 camera is wired to one of them, and the program that runs the task writes messages of its own. An
@@ -59,8 +61,8 @@ with an analog signal, the file holds samples and the events have to be detected
          port read together, and no events yet.
 
 With :dfn:`change-triggered events`, the hardware does not store the signal of the lines. It writes an
-event each time a line changes, with the time of the change and payload fields that describe the lines,
-such as which line changed and whether it rose or fell.
+event each time a line changes. Each event has the time of the change and payload fields that describe
+the lines, such as which line changed and whether it rose or fell.
 
 .. image:: ../_static/images/events_storage_form_change_triggered_events.png
    :width: 760px
@@ -162,14 +164,14 @@ it starts at:
      - :ref:`Selection <events_selection>`
      - Open Ephys messages, Blackrock comments, MedPC arrays
 
-An entry holds only the operations its source supports. One that asks for another raises when the
-interface is constructed and names the operations the source supports.
+An entry holds only the operations its source supports. One that asks for another raises an error
+when the interface is constructed, and the error names the operations the source supports.
 
 Choose an event source
 ----------------------
 
 ``get_available_event_sources`` lists the sources of a recording that the interface can read, in the
-order of the file. It is a class method, so it runs before an interface is built. Pass the arguments
+order of the file. It is a class method and runs before an interface is built. Pass the arguments
 that locate the recording, such as ``file_path``. The synthetic recording of this guide has five
 sources:
 
@@ -179,13 +181,22 @@ sources:
     >>> MockEventsInterface.get_available_event_sources()
     ['events', 'silent', 'digital_port', 'analog', 'line_changes']
 
-``events`` holds stored events and ``silent`` is a source with no events. ``digital_port`` is
-a sampled word of three lines and ``analog`` a sampled analog trace. ``line_changes`` holds the
-timestamped changes of two lines.
+``events`` holds logged events and ``silent`` is a source with no events. ``digital_port`` holds
+sampled lines, a word of three lines, and ``analog`` is an analog signal. ``line_changes`` holds the
+change-triggered events of two lines.
 
-Each entry names its source in ``event_source``. An entry can leave it out when the recording has
-exactly one source. A name that the recording does not have raises, and the error lists the names it
-has:
+Each entry names its source in ``event_source``. This entry reads the ``events`` source as the event
+type ``task_events``:
+
+.. code-block:: python-console
+
+    >>> configuration = {"task_events": {"event_source": "events"}}
+    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
+    >>> interface.get_event_times("task_events").round(2).tolist()
+    [0.1, 0.2, 0.3, 0.4]
+
+An entry can leave ``event_source`` out when the recording has exactly one source. A name that the
+recording does not have raises an error that lists the names it has:
 
 .. code-block:: python-console
 
@@ -195,7 +206,7 @@ has:
     ValueError: Event extraction entry 'trials' requests missing source 'other'. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']. Use MockEventsInterface.get_available_event_sources(...) to inspect the recording.
 
 A source that the recording has can still hold no events. An entry that names it writes an empty
-table, which shows that the source was there and nothing happened on it:
+table. That is, the source was there and nothing happened on it:
 
 .. code-block:: python-console
 
@@ -207,7 +218,7 @@ table, which shows that the source was there and nothing happened on it:
 Without a configuration, an interface writes its default event types: what the format provides,
 usually one table per source that has events, and no empty tables. Some interfaces have no default and
 need a configuration, and the page of each format says what its default is. To leave out the sources
-with no events, the interface reads the events of every source when it is constructed, which is slow on
+with no events, the interface reads the events of every source when it is constructed. This is slow on
 a long recording.
 With a configuration, the interfaces that read sampled signals check the entries against the header of
 the file and read the samples only when the file is written.
@@ -231,17 +242,17 @@ array, and the entry names it:
 Conditioning: how an analog trace becomes a line
 ------------------------------------------------
 
-Only analog signals are conditioned. A digital word already holds lines, so an entry on a digital source
+Only analog signals are conditioned. A digital word already holds lines. So an entry on a digital source
 starts at detection.
 
 ``signal_conditioning`` holds ``binarize``, the level at which the trace is cut into high and low. An
-entry on an analog source has to state it, since there is no default cut.
+entry on an analog source has to state it as there is no default cut.
 
 - ``{"binarize": 550.0}`` cuts at the level given. This is the case of a pulse wired into an analog
   input, or a photodiode trace.
 - ``{"binarize": "midpoint"}`` cuts at ``(min + max) / 2`` of the data. This is for a signal that
   already has two values, whatever they are, such as a pulse between 0 and 5. On a trace with more than
-  two levels the minimum and maximum are whatever extremes the recording reached, so give a number
+  two levels the minimum and maximum are whatever extremes the recording reached. Give a number
   there.
 
 .. image:: ../_static/images/events_conditioning_binarize.png
@@ -348,7 +359,7 @@ the event is timed:
 - ``"first_sample_after_change"``, the default, is the time of the first sample at the new level.
 - ``"last_sample_before_change"`` is the time of the last sample at the old level.
 - ``"halfway_between_samples"`` is the middle of the gap. It is off from the true edge by at most half a
-  sample, where the other two can be off by up to a whole one, and it does not equal any of the signal's
+  sample, where the other two can be off by up to a whole one. It does not equal any of the signal's
   timestamps.
 
 .. image:: ../_static/images/events_event_time_convention.png
@@ -364,7 +375,7 @@ the event is timed:
          markers. For the two forms with an end, each event is drawn three times as spans of the same
          length, shifted by half a sample from one estimate to the next.
 
-The setting applies to the onset and the end alike, so on a regular clock the duration of an event does
+The setting applies to the onset and the end alike. On a regular clock the duration of an event does
 not change. Leave the default unless the events have to line up with times another pipeline already
 produced. A constant offset of exactly one sample against that pipeline is the sign that it assigned its
 edges to the other sample.
@@ -418,7 +429,7 @@ direction given. Two strobes that find the same code give two events.
 ``"on_pattern": {"patterns": [[0], [1]], "onset": "entering", "end": "leaving"}`` writes an event when
 the lines enter one of the patterns, or leave it with ``"onset": "leaving"``. A pattern lists the lines
 that are high, and the other lines of ``lines`` are low. The optional ``end`` gives a duration. The lines
-are in the patterns while they match any of them, so a move from one listed pattern to another starts no
+are in the patterns while they match any of them. A move from one listed pattern to another starts no
 new event, and each event keeps the ``lines_code`` it had at its onset.
 
 .. image:: ../_static/images/events_code_method_on_pattern.png
@@ -432,8 +443,7 @@ new event, and each event keeps the ``lines_code`` it had at its onset.
          note at 0.3 s, where the lines move from the pattern [0] to the pattern [1], says "to [1], same
          event".
 
-This entry is the one of the picture of ``on_strobe``. Line 2 of ``digital_port`` is a strobe for the
-code on lines 0 and 1:
+This entry reads the code on lines 0 and 1 each time line 2 rises, as in the picture of ``on_strobe``:
 
 .. code-block:: python-console
 
@@ -452,7 +462,7 @@ code on lines 0 and 1:
     3        1.0           1
 
 Every source that supports ``event_detection`` reads ``on_change``. The three code methods are not available
-on every source yet. At the moment :doc:`Blackrock <../conversion_examples_gallery/events/blackrock_events>`
+on every source yet. Right now :doc:`Blackrock <../conversion_examples_gallery/events/blackrock_events>`
 reads them on its digital input port.
 
 .. _events_detection_change_triggered:
@@ -462,7 +472,7 @@ Change-triggered events
 
 Some acquisition systems do not store the samples of their digital inputs. They write a timestamped
 event each time a line changes, as Open Ephys does, or each time a strobe arrives. Nothing has to be
-found in samples, so there is no conditioning and no ``timestamp_estimate``: the time of an event is the
+found in samples. There is no conditioning and no ``timestamp_estimate``, and the time of an event is the
 one the hardware recorded.
 
 With no operations, an entry on such a source writes one row per event. The ``line_changes`` source of
@@ -483,8 +493,8 @@ the synthetic recording holds the changes of two lines:
     6       0.45           0     falling
     7       0.70           1      rising
 
-``event_detection`` addresses the lines of such a source as it does on a sampled one, so a rig that moves
-from one acquisition system to another keeps its configuration. ``on_change`` picks the recorded changes of
+``event_detection`` addresses the lines of such a source as it does on a sampled one. So an ``on_change``
+entry written for a sampled port reads the same lines here. ``on_change`` picks the recorded changes of
 the line, and with an ``end`` it pairs each onset with the next end on the same line:
 
 .. code-block:: python-console
@@ -501,8 +511,8 @@ the line, and with an ``end`` it pairs each onset with the next end on the same 
     0        0.3           1      rising      0.12
     1        0.7           1      rising       NaN
 
-Line 1 falls at 0.05 s before any recorded rise, so that change closes an event whose onset is not in
-the recording and is left out. Its last rise at 0.7 s has no fall after it and gets a ``NaN`` duration.
+Line 1 falls at 0.05 s before any recorded rise. That change closes an event whose onset is not in
+the recording, and it is left out. Its last rise at 0.7 s has no fall after it and gets a ``NaN`` duration.
 
 .. _events_selection:
 
@@ -516,7 +526,7 @@ Logged events
 ^^^^^^^^^^^^^
 
 A source of logged events holds finished events: a time and the values recorded with it. With no
-operations, an entry writes them as one event type whose table has a column per value.
+operations, an entry writes them as one event type whose table has a column per payload field.
 
 In the synthetic recording the events of the ``events`` source carry an ``outcome`` of 0 or 1, and each
 entry below is the event type of one outcome:
@@ -547,23 +557,23 @@ entry below is the event type of one outcome:
 
 The event type id of each event type is the key of its entry. ``event_selection`` takes the values as the
 source stores them, here ``0`` and ``1``. The labels that the metadata gives them are applied when the
-file is written. A value with no events in the recording, ``7`` above, gives an empty table, which
-shows that the events were looked for and not found. In ``event_selection``:
+file is written. A value with no events in the recording, ``7`` above, gives an empty table. That is,
+the events were looked for and not found. In ``event_selection``:
 
 - The values of a field are always a list, also when there is one value. A value outside a list, or an
-  empty list, raises when the interface is constructed.
+  empty list, raises an error when the interface is constructed.
 - Several values keep the events that have any of them, as in ``{"outcome": [0, 1]}``.
 - Several fields keep the events that have a listed value in every one of them, as in
   ``{"outcome": [0], "side": ["left"]}``.
 - ``None`` in a list keeps the events that have no value in the field.
-- A value has the type of its field. ``"7"`` for a field of whole numbers raises when the interface is
-  constructed.
+- A value is compared with the values of the field as they are stored. ``"7"`` in a field of whole
+  numbers matches no event and gives an empty table.
 
 Detected and change-triggered events
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ``event_selection`` also applies to the events that ``event_detection`` produced, on the sources that
-support both. At the moment those are the digital inputs of Blackrock and Open Ephys. These entries read
+support both. Right now those are the digital inputs of Blackrock and Open Ephys. These entries read
 the strobed codes of the detection section and write one event type per code:
 
 .. code-block:: python-console
@@ -594,7 +604,7 @@ words listed.
 From event types to tables
 --------------------------
 
-The event type id is the key of the entry. The events metadata is keyed by it, so it is what you
+The event type id is the key of the entry. The events metadata is keyed by it. It is what you
 address to name an event type, describe it or route it into a shared table. By default each event type
 gets its own table, named with the event type id in camel case: ``camera_exposure`` is written as
 ``CameraExposure``.
@@ -608,7 +618,7 @@ changed.
 Doing the detection yourself
 ----------------------------
 
-A configuration states parameters, so anything that needs an algorithm is out of its reach:
+A configuration states parameters. Anything that needs an algorithm is out of its reach:
 
 - hysteresis or a Schmitt trigger, for a trace that chatters across the cut
 - debouncing a mechanical contact
@@ -642,8 +652,8 @@ it, and write it:
 
     configure_and_write_nwbfile(nwbfile, nwbfile_path="session.nwb")
 
-``add_events_table`` puts the table in ``nwbfile.events``, which is where the events interfaces write
-too, so a file assembled this way has the same layout as one written entirely by NeuroConv.
+``add_events_table`` puts the table in ``nwbfile.events``. That is where the events interfaces write
+too. So a file assembled this way has the same layout as one written entirely by NeuroConv.
 
 Limitations and gotchas
 -----------------------
@@ -662,7 +672,8 @@ A selection leaves out the values it does not list
 An entry with ``event_selection`` writes the events that have the listed values, and nothing warns about
 the events that have other values. This matters for a configuration that is saved and applied to many
 sessions: a value that was not listed and first appears in a later session is not in the file. An entry
-on the same source with no ``event_selection`` keeps every event, with the values as columns. It can be
+on the same source with no ``event_selection`` keeps every event, with the payload fields as columns. It
+can be
 written beside the entries that select, with the same ``event_detection`` when they have one:
 
 .. code-block:: python
@@ -678,17 +689,17 @@ Cut points are in stored values
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A ``binarize`` level is compared against the numbers the file holds. The ``TimeSeries`` written for
-the same channel declares its physical unit and a conversion factor, so a level in volts is a different
+the same channel declares its physical unit and a conversion factor. A level in volts is a different
 number. Read the traces of the channel without scaling to see the values your level is compared
 against.
 
 A duration can be the sampling grid
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A duration detected on a sampled line is a whole number of sampling periods, so it carries little
-information when the sampling rate is low for the pulse. A 130 Hz line samples every 7.69 ms, so a 9 ms
-frame pulse of a camera covers one sample or two depending on where it started, and its duration reads
-7.69 ms or 15.38 ms though every pulse is identical.
+A duration detected on a sampled line is a whole number of sampling periods. It carries little
+information when the sampling rate is low for the pulse. A 130 Hz line samples every 7.69 ms. A 9 ms
+frame pulse of a camera covers one sample or two depending on where it started. Its duration reads
+7.69 ms or 15.38 ms, but every pulse is identical.
 
 .. image:: ../_static/images/events_high_period_limit.png
    :width: 700px
@@ -699,5 +710,5 @@ frame pulse of a camera covers one sample or two depending on where it started, 
          identical. The row of an onset of rising alone gives one time per pulse.
 
 Use ``on_change`` without an ``end`` on such a line. A duration is worth writing once the high period
-covers roughly ten samples or more, as for a trial gate or a lever hold, where one sample of
+covers roughly ten samples or more, as for a trial gate or a lever hold. There one sample of
 quantization is a small fraction of the real duration.
