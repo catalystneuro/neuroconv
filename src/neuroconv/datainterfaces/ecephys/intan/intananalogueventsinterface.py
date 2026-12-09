@@ -7,6 +7,7 @@ from pydantic import FilePath, validate_call
 
 from ._utils import _warn_if_split_siblings_detected
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
+from ....tools.events import _on_change_columns
 from ....tools.signal_processing import _detect_occurrences
 
 _ADC_STREAM_NAMES = ("USB board ADC input channel", "USB board ADC output channel")
@@ -67,7 +68,8 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         if not self._channel_streams:
             raise ValueError(f"'{file_path}' carries no channels in its ADC input or output streams.")
         available_sources = {
-            channel: {"supported_operations": ["signal_conditioning", "detection"]} for channel in self._channel_streams
+            channel: {"supported_operations": ["signal_conditioning", "event_detection"]}
+            for channel in self._channel_streams
         }
         self._event_extraction_configuration = self._resolve_event_sources(
             event_extraction_configuration, available_sources
@@ -112,7 +114,10 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         metadata = super().get_metadata()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for event_type_source_id in self.get_event_type_source_ids():
-            event_types[event_type_source_id] = {"event_name": event_type_source_id}
+            event_types[event_type_source_id] = {
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+            }
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -124,13 +129,13 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             recording = self._recording_extractors[self._channel_streams[entry["event_source"]]]
             trace = recording.get_traces(channel_ids=[entry["event_source"]])[:, 0]
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=trace,
                 timestamps=partial(recording.sample_index_to_time, segment_index=0),
             )
             events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id, timestamps=onsets, durations=durations
+                event_type_source_id=event_type_source_id, timestamps=onsets, durations=durations, payload=payload
             )
 
         self._events_data_dict = events_data_dict

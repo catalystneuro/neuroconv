@@ -149,7 +149,7 @@ Configure the line and read the event times back without writing anything:
         event_extraction_configuration={
             "camera_frame": {
                 "event_source": "digital_inputs",
-                "detection": {"lines": [1], "on_change": {"onset": "rising"}},
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
             }
         },
     )

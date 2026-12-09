@@ -120,6 +120,7 @@ Keypoint estimation
 .. toctree::
     :maxdepth: 1
 
+    Anipose <behavior/anipose>
     DANNCE <behavior/dannce>
     DeepLabCut <behavior/deeplabcut>
     LightningPose <behavior/lightningpose>
@@ -144,6 +145,7 @@ Behavior
     Audio <behavior/audio>
     BORIS <behavior/boris>
     EthoVision <behavior/ethovision>
+    Facemap <behavior/facemap>
     FicTrac <behavior/fictrac>
     Neuralynx NVT <behavior/neuralynx_nvt>
     OptiTrack <behavior/optitrack>

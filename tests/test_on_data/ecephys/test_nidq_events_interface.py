@@ -75,7 +75,7 @@ class TestAnalogDerivation:
                 "XA3": {
                     "event_source": "XA3",
                     "signal_conditioning": {"binarize": counts_threshold},
-                    "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
         )
@@ -84,7 +84,7 @@ class TestAnalogDerivation:
 
         assert set(nwbfile.events.keys()) == {"XA3"}
         crossings = nwbfile.events["XA3"]
-        assert crossings.colnames == ("timestamp", "duration")
+        assert crossings.colnames == ("timestamp", "line_change", "duration")
         assert len(crossings) == 1
 
         # On the recording's clock (t_start 5.92), not on a zero-based one, and one sample wide at
@@ -106,11 +106,11 @@ class TestAnalogDerivation:
                 "XA3": {
                     "event_source": "XA3",
                     "signal_conditioning": {"binarize": 550.0},
-                    "detection": {"on_change": {"onset": "rising"}},
+                    "event_detection": {"on_change": {"onset": "rising"}},
                 },
                 "XD0": {
                     "event_source": "XD0",
-                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 },
             },
         )

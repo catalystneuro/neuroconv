@@ -85,14 +85,17 @@ class TestIntanDigitalInterfaceSplit:
         # 6016 samples long). Hardcoded rather than assembled from per-chunk reads, which would only
         # compare the reader against itself.
         edges = (539, 2041, 3543, 5046, 6548, 8050, 9553, 11055, 12558, 14060, 15562, 17065, 18567, 20069, 21572, 23075)
-        # The two enabled but idle lines get no table in a default run, so only the camera's line is written.
-        expected_events_per_line = {"DIGITAL-IN-14": len(edges)}
+        # The two enabled but idle lines get no table in a default run, so only the camera's line is written,
+        # with a rise and a fall for each pulse.
+        expected_events_per_line = {"DIGITAL-IN-14": 2 * len(edges)}
 
         first_file = sorted(DIGITAL_SPLIT_FOLDER.glob("*.rhd"))[0]
         interface = IntanDigitalInterface(file_path=first_file, saved_files_are_split=True)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
-        timestamps = np.asarray(nwbfile.events[self.LINE]["timestamp"][:])
+        table = nwbfile.events[self.LINE]
+        rising = np.asarray(table["line_change"][:]) == "rising"
+        timestamps = np.asarray(table["timestamp"][:])[rising]
 
         assert {name: len(table) for name, table in nwbfile.events.items()} == expected_events_per_line
         expected_timestamps = np.array(edges) / self.SAMPLING_FREQUENCY
@@ -123,7 +126,7 @@ class TestIntanDigitalInterfaceSplit:
             event_extraction_configuration={
                 name: {
                     "event_source": "digital_inputs",
-                    "detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
                 }
                 # This recording's software names its lines from 0, so the name and the position agree.
                 for name, line in (("DIGITAL-IN-12", 12), ("DIGITAL-IN-13", 13), ("DIGITAL-IN-14", 14))

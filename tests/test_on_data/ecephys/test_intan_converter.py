@@ -91,8 +91,9 @@ class TestIntanConverter:
         """A rotated session that carries a digital line: the digital stream is routed like any other.
 
         The converter used to skip it and warn, because the digital interface had no concatenation
-        path and no data to test one against. Its events are read across the whole session: sixteen
-        pulses over the four chunks, where the chunk the converter was pointed at holds four.
+        path and no data to test one against. Its events are read across the whole session: a rise and a
+        fall for each of sixteen pulses over the four chunks, where the chunk the converter was pointed at
+        holds four.
         """
         first_file = sorted(DIGITAL_SPLIT_FOLDER.glob("*.rhd"))[0]
         converter = IntanConverter(file_path=first_file, saved_files_are_split=True)
@@ -102,7 +103,7 @@ class TestIntanConverter:
         converter.add_to_nwbfile(nwbfile)
 
         assert "ElectricalSeries" in nwbfile.acquisition
-        assert len(nwbfile.events["DIGITAL-IN-14"]) == 16
+        assert len(nwbfile.events["DIGITAL-IN-14"]) == 32
 
     def test_event_extraction_configuration_is_routed_by_source(self):
         converter = IntanConverter(
@@ -110,12 +111,12 @@ class TestIntanConverter:
             event_extraction_configuration={
                 "digital_onsets": {
                     "event_source": "digital_inputs",
-                    "detection": {"lines": [13], "on_change": {"onset": "rising"}},
+                    "event_detection": {"lines": [13], "on_change": {"onset": "rising"}},
                 },
                 "analog_onsets": {
                     "event_source": "ANALOG-IN-1",
                     "signal_conditioning": {"binarize": "midpoint"},
-                    "detection": {"on_change": {"onset": "rising"}},
+                    "event_detection": {"on_change": {"onset": "rising"}},
                 },
             },
         )
@@ -215,7 +216,7 @@ class TestStreamDiscoveryAndRouting:
             IntanConverter(
                 file_path=RHD_FILE_PER_SIGNAL,
                 event_extraction_configuration={
-                    "requested": {"event_source": "missing", "detection": {"on_change": {"onset": "rising"}}}
+                    "requested": {"event_source": "missing", "event_detection": {"on_change": {"onset": "rising"}}}
                 },
             )
 

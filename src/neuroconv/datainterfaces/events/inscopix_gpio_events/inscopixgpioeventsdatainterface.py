@@ -5,6 +5,7 @@ from pydantic import FilePath, validate_call
 
 from ..baseeventsinterface import BaseEventsInterface, _EventsData
 from ...ophys.inscopix._inscopix_gpio_reader import get_gpio_channel_inventory, read_gpio
+from ....tools.events import _on_change_columns
 from ....tools.signal_processing import _detect_occurrences
 from ....utils import DeepDict, to_snake_case
 
@@ -28,7 +29,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
     records no analog-versus-digital flag: nothing in the bytes says which channels are lines, which are
     coded levels, and which are continuous signals, so there is no lossless default to derive and a
     channel you do not name is not read. Each channel is a source of its own, and an entry cuts it into a
-    line with ``signal_conditioning`` before ``detection`` reads it. The digital inputs and outputs
+    line with ``signal_conditioning`` before ``event_detection`` reads it. The digital inputs and outputs
     (``Digital GPI 0`` to ``7`` and ``Digital GPO 0`` to ``7``) are not supported as event sources yet;
     :class:`.InscopixGpioInterface` still writes them as ``TimeSeries``. Use :meth:`get_available_channels`
     to inspect the file first: it reports each channel's value set, so a coded channel is visible as one
@@ -62,8 +63,8 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict
             Entries keyed by the event type identifier. Each entry names a channel of the file in
             ``event_source``, cuts it into a line with ``signal_conditioning`` and says which changes are events
-            with ``detection``, for example ``{"frames": {"event_source": "BNC Sync Output",
-            "signal_conditioning": {"binarize": "midpoint"}, "detection": {"on_change": {"onset":
+            with ``event_detection``, for example ``{"frames": {"event_source": "BNC Sync Output",
+            "signal_conditioning": {"binarize": "midpoint"}, "event_detection": {"on_change": {"onset":
             "rising"}}}}``. A channel that is already two-valued takes ``{"binarize": "midpoint"}``, whose
             cut falls strictly between its levels whatever they are (a ``0``/``1`` line and a line at 48
             and 64 alike), and a coded channel takes ``{"binarize": c}`` naming where to cut.
@@ -75,12 +76,12 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
                     "odor_present": {
                         "event_source": "GPIO-2",
                         "signal_conditioning": {"binarize": 136},
-                        "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                        "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                     "odor_high": {
                         "event_source": "GPIO-2",
                         "signal_conditioning": {"binarize": 192},
-                        "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                        "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                 }
 
@@ -98,7 +99,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         self.metadata_key = metadata_key or "inscopix_gpio_events"
         self._channel_indices = self._get_channel_indices(file_path)
         available_sources = {
-            channel_name: {"supported_operations": ["signal_conditioning", "detection"]}
+            channel_name: {"supported_operations": ["signal_conditioning", "event_detection"]}
             for channel_name in self._channel_indices
         }
         for channel_name in available_sources:
@@ -117,7 +118,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         # The stored point before a change is the previous change, which can be seconds earlier, so an
         # estimate that reads the sample before a change has no meaning here.
         for entry_name, entry in self._event_extraction_configuration.items():
-            if "timestamp_estimate" in entry.get("detection", {}):
+            if "timestamp_estimate" in entry.get("event_detection", {}):
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} sets 'timestamp_estimate', which does not apply to an "
                     "Inscopix .gpio file. The file records the time of each change, so each event takes that time."
@@ -181,6 +182,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
                 "event_name": to_snake_case(event_type_source_id),
                 "event_description": f"Events derived from Inscopix GPIO channel '{event_type_source_id}'.",
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
             }
         return metadata
 
@@ -199,7 +201,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["event_source"]])
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=np.asarray(amplitudes, dtype="float64"),
                 timestamps=np.asarray(timestamps_microseconds, dtype="float64") / 1e6,
@@ -208,6 +210,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

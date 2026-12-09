@@ -34,7 +34,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                 "properties": {"binarize": {"anyOf": [{"const": "midpoint"}, {"type": "number"}]}},
                 "additionalProperties": False,
             },
-            "detection": {
+            "event_detection": {
                 "type": "object",
                 # One method per entry. `on_change` watches one line. `on_code_change`, `on_strobe` and
                 # `on_pattern` read the code that the state of several lines forms, so they name them.
@@ -96,6 +96,14 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                     },
                 },
                 "additionalProperties": False,
+            },
+            # A payload field mapped to the values to keep: several values mean any of them, several fields all
+            # of them at once, and None the events with no value.
+            "event_selection": {
+                "type": "object",
+                "propertyNames": {"type": "string", "minLength": 1},
+                "minProperties": 1,
+                "additionalProperties": {"type": "array", "minItems": 1},
             },
             "separation": {
                 "type": "object",
@@ -416,7 +424,7 @@ def _translate_detection_configuration(detection_configuration: dict, line_addre
         detection = {"lines": [line], "on_change": on_change}
         if "event_time_convention" in spec:
             detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-        event_extraction_configuration[event_type_source_id] = {"event_source": source, "detection": detection}
+        event_extraction_configuration[event_type_source_id] = {"event_source": source, "event_detection": detection}
     return event_extraction_configuration
 
 
@@ -439,15 +447,41 @@ def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
     return "_".join([signal_source_id, *components])
 
 
-def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
-    """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
+def _payload_value(events, field: str, index: int):
+    """The value of one payload field at one occurrence, ``None`` when it is missing.
 
-    An entry without ``separation`` is one event type identified by the entry name. An entry with it
+    A value is missing when it is ``None``, NaN or the value the reader declares in ``missing_values``.
+    """
+    value = events.payload[field][index]
+    value = value.item() if isinstance(value, np.generic) else value
+    # Every NaN is one key, held as None, since NaN is not equal to itself.
+    is_nan = isinstance(value, float) and np.isnan(value)
+    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+    return None if is_nan or is_declared_missing else value
+
+
+def _select_events(event_selection: dict, events) -> np.ndarray:
+    """The positions of the occurrences whose value in every field of ``event_selection`` is one of its values."""
+    indices = [
+        index
+        for index in range(len(events.timestamps))
+        if all(_payload_value(events, field, index) in values for field, values in event_selection.items())
+    ]
+    return np.asarray(indices, dtype=int)
+
+
+def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
+    """Apply each entry's ``event_selection`` or ``separation`` to the occurrences read for it, keyed by the resulting
+    identifiers.
+
+    An entry without ``separation`` is one event type identified by the entry name, with every occurrence, or with
+    ``event_selection`` only the occurrences whose value in each listed payload field is one of the listed values.
+    ``None`` in a list keeps the occurrences with no value. An entry with ``separation``
     becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
     distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None`` or NaN, form an event type of their own, requested in ``select`` with
-    ``None`` and written as ``missing`` in the identifier.
+    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
+    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
     Timestamps, durations and every payload field, including the separation fields, are selected with
     the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
 
@@ -472,20 +506,18 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     events_by_identifier = {}
     origins = {}  # identifier -> where the event type came from, to explain a collision
     for entry_name, events in events_by_entry.items():
-        separation = resolved_configuration[entry_name].get("separation")
+        entry = resolved_configuration[entry_name]
+        separation = entry.get("separation")
         if separation is None:
-            groups = [(entry_name, f"entry {entry_name!r}", slice(None))]
+            event_selection = entry.get("event_selection")
+            indices = slice(None) if event_selection is None else _select_events(event_selection, events)
+            groups = [(entry_name, f"entry {entry_name!r}", indices)]
         else:
             fields = separation["by_payload_fields"]
             indices_by_values = {}
             for index in range(len(events.timestamps)):
-                values = []
-                for field in fields:
-                    value = events.payload[field][index]
-                    value = value.item() if isinstance(value, np.generic) else value
-                    # Every NaN is one key, held as None, since NaN is not equal to itself.
-                    values.append(None if isinstance(value, float) and np.isnan(value) else value)
-                indices_by_values.setdefault(tuple(values), []).append(index)
+                values = tuple(_payload_value(events, field, index) for field in fields)
+                indices_by_values.setdefault(values, []).append(index)
 
             selection = separation["select"]
             if selection == "all":
@@ -549,6 +581,22 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     return events_by_identifier
 
 
+def _on_change_columns(entry: dict) -> dict[str, dict]:
+    """Return the ``columns`` metadata of the ``line_index`` and ``line_change`` that ``_detect_occurrences`` gives."""
+    columns = {}
+    if "signal_conditioning" not in entry:
+        columns["line_index"] = {
+            "column_name": "line_index",
+            "description": "The position of the line that changed, counted from 0.",
+        }
+    columns["line_change"] = {
+        "column_name": "line_change",
+        "description": "The direction of the change of the line at the event's timestamp.",
+        "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+    }
+    return columns
+
+
 def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray | None]:
     """Read an ``on_change`` entry on a source whose hardware captured each change of a line, such as Open Ephys
     hardware events.
@@ -578,7 +626,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     """
     lines = edges.payload["line_index"]
     changes = edges.payload["line_change"]
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
     end = detection["on_change"].get("end")
@@ -831,31 +879,36 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
 
         # Finalize: re-sort the table chronologically (stable, so equal timestamps keep insertion
         # order). Works while the columns are in-memory lists.
-        n = len(table.id)
-        order = list(np.argsort(np.asarray(table["timestamp"].data), kind="stable"))
-        if order != list(range(n)):
-            # A ragged column is two datasets, cumulative offsets and the values they slice, and a
-            # row is a span of the second rather than an element of it. Permuting the offsets would
-            # be meaningless and would leave them describing values that had not moved, so its rows
-            # are read out, reordered, and the pair rebuilt from them.
-            ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
-            sliced_by_index = {id(column.target) for column in ragged_columns}
-            for column in ragged_columns:
-                rows = [list(column[row_index]) for row_index in range(n)]
-                reordered = [rows[index] for index in order]
-                column.target.data[:] = [value for row in reordered for value in row]
-                offsets, running_total = [], 0
-                for row in reordered:
-                    running_total += len(row)
-                    offsets.append(running_total)
-                column.data[:] = offsets
-            for column in table.columns:
-                # A ragged column's values are not one per row, and are rebuilt above; its offsets
-                # happen to be one per row and must not be permuted as if they were values.
-                if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
-                    continue
-                if len(column.data) == n:
-                    column.data[:] = [column.data[index] for index in order]
+        _sort_table_rows(table, column_name="timestamp")
+
+
+def _sort_table_rows(table, *, column_name: str) -> None:
+    """Reorder the rows of an in-memory table by ``column_name``, stably, so equal values keep insertion order."""
+    n = len(table.id)
+    order = list(np.argsort(np.asarray(table[column_name].data), kind="stable"))
+    if order != list(range(n)):
+        # A ragged column is two datasets, cumulative offsets and the values they slice, and a
+        # row is a span of the second rather than an element of it. Permuting the offsets would
+        # be meaningless and would leave them describing values that had not moved, so its rows
+        # are read out, reordered, and the pair rebuilt from them.
+        ragged_columns = [column for column in table.columns if isinstance(column, VectorIndex)]
+        sliced_by_index = {id(column.target) for column in ragged_columns}
+        for column in ragged_columns:
+            rows = [list(column[row_index]) for row_index in range(n)]
+            reordered = [rows[index] for index in order]
+            column.target.data[:] = [value for row in reordered for value in row]
+            offsets, running_total = [], 0
+            for row in reordered:
+                running_total += len(row)
+                offsets.append(running_total)
+            column.data[:] = offsets
+        for column in table.columns:
+            # A ragged column's values are not one per row, and are rebuilt above; its offsets
+            # happen to be one per row and must not be permuted as if they were values.
+            if isinstance(column, VectorIndex) or id(column) in sliced_by_index:
+                continue
+            if len(column.data) == n:
+                column.data[:] = [column.data[index] for index in order]
 
 
 def _append_events_to_table(

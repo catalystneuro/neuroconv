@@ -21,7 +21,7 @@ class TestIntanAnalogEventsInterfaceErrors:
         "ANALOG-IN-1": {
             "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         }
     }
 
@@ -44,7 +44,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-IN-1": {
             "event_source": "ANALOG-IN-1",
             "signal_conditioning": {"binarize": "midpoint"},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         }
     }
     data_interface_cls = IntanAnalogEventsInterface
@@ -61,17 +61,12 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-OUT-2",
     )
     expected_rows_per_table = {"ANALOG-IN-1": 4072}
-    expected_columns_per_table = {"ANALOG-IN-1": ("timestamp",)}
+    expected_columns_per_table = {"ANALOG-IN-1": ("timestamp", "line_change")}
     expected_temporal_alignment_keys = ("ANALOG-IN-1",)
     interface_kwargs = dict(
         file_path=FILE_PATH,
         event_extraction_configuration=CONFIGURATION,
     )
-
-    def check_extracted_metadata(self, metadata):
-        assert metadata["Events"] == {
-            "intan_analog_events": {"event_types": {"ANALOG-IN-1": {"event_name": "ANALOG-IN-1"}}}
-        }
 
     def run_custom_checks(self):
         nwbfile = read_nwb(self.nwbfile_path)

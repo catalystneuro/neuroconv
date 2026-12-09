@@ -299,8 +299,8 @@ older file and ``DIGITAL-IN-01`` in a newer one. ``IntanDigitalInterface.get_ava
 lists the ports of a file.
 
 With no ``event_extraction_configuration`` (the default), every line the header exposes becomes one
-event type named after the line, read from each rising change to the next falling change, so each event
-is one high pulse with its duration. A line that was recorded but never toggles gets no
+event type named after the line, with one row per change of the line and ``line_change`` saying whether
+the line rose or fell. A line that was recorded but never toggles gets no
 table.
 
 .. code-block:: python
@@ -336,7 +336,7 @@ names the port in ``event_source`` and the line's position in ``lines``:
     ...     event_extraction_configuration={
     ...         "camera_sync": {
     ...             "event_source": "digital_inputs",
-    ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
+    ...             "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ...     verbose=False,
@@ -365,7 +365,7 @@ continuous trace is also wanted.
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
-    ...             "detection": {"on_change": {"onset": "rising"}},
+    ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ... )
@@ -375,7 +375,7 @@ The threshold is in the stored ADC values.
 .. _intan-event-detections:
 
 **Specifying event detections.** Unlike :py:class:`~neuroconv.datainterfaces.ecephys.intan.intandigitalinterface.IntanDigitalInterface`,
-which by default writes every contiguous high interval on each digital line as an event with a duration,
+which by default writes a row for every change of each digital line,
 :py:class:`~neuroconv.datainterfaces.ecephys.intan.intananalogueventsinterface.IntanAnalogEventsInterface`
 requires an ``event_extraction_configuration``. An ADC trace is continuous, so the configuration supplies
 the threshold that defines its events.
@@ -394,12 +394,12 @@ that become events:
     ...     event_extraction_configuration={
     ...         "DIGITAL-IN-01": {
     ...             "event_source": "digital_inputs",
-    ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
+    ...             "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
-    ...             "detection": {"on_change": {"onset": "rising"}},
+    ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ... )

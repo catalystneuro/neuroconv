@@ -91,6 +91,9 @@ text = [
 behavior_minimal = [  # Keeps the minimal version of the ethogram dependency in the repo
     "ndx-ethogram>=0.2.0",
 ]
+anipose = [
+    "ndx-pose>=0.4.0",  # for MultiCameraPoseEstimation and CalibratedCamera
+]
 audio = [
     "ndx-sound>=0.3.0",  # 0.3.0 allows any number of channels, 0.2.3 fixed the starting_time dtype for hdmf>=6
     "scipy", # for scipy.io.wavfile
@@ -145,11 +148,17 @@ bsoid = [
 boris = [
     "neuroconv[behavior_minimal]",  # a BORIS project is a coding scheme plus its events, and the scheme is an Ethogram
 ]
+facemap = [
+    "ndx-facemap-motionsvd>=0.2.0",
+    "scipy", # for scipy.io.loadmat, which reads the pre-v7.3 container
+    "neuroconv[video]",  # frame times come from the video the outputs were computed from
+]
 ethovision = [
     "openpyxl",  # Excel is one of EthoVision's three Track-export containers
     "neuroconv[behavior_minimal]",  # manual-scoring rows also produce an Ethogram and EthogramBouts
 ]
 behavior = [
+    "neuroconv[anipose]",
     "neuroconv[boris]",
     "neuroconv[bsoid]",
     "neuroconv[ethovision]",
@@ -166,6 +175,7 @@ behavior = [
     "neuroconv[moseq]",
     "neuroconv[optitrack]",
     "neuroconv[vame]",
+    "neuroconv[facemap]",
     "ndx-miniscope>=0.5.1",  # This is for the miniscope behavior data interface, not sure is needed
 ]
 

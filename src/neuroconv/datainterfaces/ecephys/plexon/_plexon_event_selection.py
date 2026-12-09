@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Callable, Iterable
 from functools import cache
-from typing import Annotated, Literal, TypeVar
+from typing import Annotated, TypeVar
 
 from pydantic import ConfigDict, Field, StrictInt, StrictStr
 from typing_extensions import NotRequired, TypedDict
@@ -14,18 +14,17 @@ from ....tools.events import _separate_events
 _STROBED_WORD = "strobed_word"
 
 
-class _Separation(TypedDict):
+class _EventSelection(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    by_payload_fields: Annotated[list[Literal["strobed_word"]], Field(min_length=1, max_length=1)]
-    select: list[StrictInt | None] | Literal["all"]
+    strobed_word: Annotated[list[StrictInt | None], Field(min_length=1)]
 
 
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
     event_source: NotRequired[StrictStr]
-    separation: NotRequired[_Separation]
+    event_selection: NotRequired[_EventSelection]
 
 
 _Channel = TypeVar("_Channel", int, tuple)

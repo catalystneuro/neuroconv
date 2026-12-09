@@ -20,8 +20,7 @@ class IntanConverter(ConverterPipe):
     stream, IntanAnalogInterface for analog streams (auxiliary, ADC inputs/outputs,
     DC amplifier), IntanStimInterface for the RHS stim channel, and
     IntanDigitalInterface for the digital input/output words (by default every enabled line is stored
-    as a high pulse: the event timestamp is the 0->1 rise and the duration is the span to the 1->0 fall,
-    assuming active-high lines; a line that never toggles gets no table).
+    with one row per change of the line; a line that never toggles gets no table).
     """
 
     display_name = "Intan Converter"
@@ -137,8 +136,7 @@ class IntanConverter(ConverterPipe):
         (supply voltage) are skipped automatically. Digital input/output words are
         routed to ``IntanDigitalInterface`` with its default config unless
         ``event_extraction_configuration`` explicitly selects event sources, storing every
-        enabled line as a high pulse (onset at the 0->1 rise, duration to the 1->0
-        fall, assuming active-high lines; a line that never toggles gets no table); pass
+        enabled line with one row per change of the line (a line that never toggles gets no table); pass
         their names to ``exclude_streams`` to skip them.
 
         Parameters
@@ -159,7 +157,7 @@ class IntanConverter(ConverterPipe):
             Each entry names its ``event_source``: a port (``"digital_inputs"``, ``"digital_outputs"``), whose
             entries go to ``IntanDigitalInterface``, or an ADC channel (``"ANALOG-IN-1"``,
             ``"ANALOG-OUT-1"``), whose entries go to ``IntanAnalogEventsInterface``. When omitted, every
-            digital line is read as a high pulse and ADC streams remain raw-only. When supplied, only the
+            digital line gives one row per change and ADC streams remain raw-only. When supplied, only the
             configured entries are derived.
         verbose : bool, default: False
             Whether to output verbose text.

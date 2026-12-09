@@ -6,7 +6,7 @@ from pydantic import FilePath, validate_call
 
 from ._utils import _warn_if_split_siblings_detected
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
-from ....tools.events import _translate_detection_configuration
+from ....tools.events import _on_change_columns, _translate_detection_configuration
 from ....tools.signal_processing import _detect_occurrences
 
 # The two digital words an Intan controller records. A file carries either, both, or neither, and the
@@ -34,10 +34,11 @@ class IntanDigitalInterface(BaseEventsInterface):
     in an older file and ``DIGITAL-IN-01`` in a newer one.
 
     By default every line the header exposes becomes its own event type, named after the line in the
-    header and read as a **high pulse**: the event's timestamp is the rising (0->1) edge and its duration
-    is the span to the falling (1->0) edge. A line that was recorded but never toggles gets no table, so a
-    default run reads every line when the interface is constructed. The high-pulse reading assumes an **active-high** line (idles low, pulses high); for an active-low device (idles
-    high, pulses low), configure ``{"onset": "falling", "end": "rising"}``.
+    header, with **one row per change** of the line: each row's timestamp is the change and its
+    ``line_change`` says whether the line rose or fell. A line that was recorded but never toggles gets no
+    table, so a default run reads every line when the interface is constructed. To read a line as pulses
+    with a duration, configure ``{"onset": "rising", "end": "falling"}`` for an active-high line (idles low,
+    pulses high) or ``{"onset": "falling", "end": "rising"}`` for an active-low one.
 
     Recordings saved with Intan RHX's "new save file every N minutes" option are supported via
     ``saved_files_are_split``, which concatenates the rotated siblings in ``file_path.parent`` in
@@ -78,8 +79,7 @@ class IntanDigitalInterface(BaseEventsInterface):
             both line 0. ``get_available_event_sources`` lists the ports in a file.
 
             If None (default), every recorded line with events becomes an event type named after the line
-            in the header (``DIGITAL-IN-01``), read from each rising change to the next falling change, so
-            each event is one high pulse with its duration. This assumes an active-high line.
+            in the header (``DIGITAL-IN-01``), with one row per change of the line.
         detection_configuration : dict, optional
             Deprecated and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
             The released shape, keyed by the line's header name, is translated to an
@@ -141,17 +141,17 @@ class IntanDigitalInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 channel_id: {
                     "event_source": port,
-                    "detection": {"lines": [line], "on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for port, lines in self._port_lines.items()
                 for line, channel_id in lines.items()
             }
 
-        available_sources = {port: {"supported_operations": ["detection"]} for port in self._port_lines}
+        available_sources = {port: {"supported_operations": ["event_detection"]} for port in self._port_lines}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
             port = entry["event_source"]
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             if line not in self._port_lines[port]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {port!r}, which the file did "
@@ -228,13 +228,16 @@ class IntanDigitalInterface(BaseEventsInterface):
 
         With a configuration the entries come from it and no trace is read: the event types are what was asked
         for, also a line that never fired. With no configuration they are the lines with events, read when the
-        interface was constructed. An Intan file ships no prose for a digital line and a line carries no
-        value column, so each entry is just an ``event_name``.
+        interface was constructed. An Intan file ships no prose for a digital line, so each entry is an
+        ``event_name`` and the columns of the line and its change.
         """
         metadata = super().get_metadata()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for event_type_source_id in self.get_event_type_source_ids():
-            event_types[event_type_source_id] = {"event_name": event_type_source_id}
+            event_types[event_type_source_id] = {
+                "event_name": event_type_source_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+            }
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -257,7 +260,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         channel_ids_by_port = {}
         for entry in self._event_extraction_configuration.values():
             port = entry["event_source"]
-            channel_id = self._port_lines[port][entry["detection"]["lines"][0]]
+            channel_id = self._port_lines[port][entry["event_detection"]["lines"][0]]
             channel_ids_by_port.setdefault(port, []).append(channel_id)
         traces_by_channel_id = {}
         for port, channel_ids in channel_ids_by_port.items():
@@ -269,13 +272,13 @@ class IntanDigitalInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             port = entry["event_source"]
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
             trace = traces_by_channel_id[port, self._port_lines[port][line]]
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its
             # position in the port's word lets the entry address the line as it would in the word itself.
             word = trace.astype("uint16") << line
-            onsets, durations = _detect_occurrences(
+            onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=word,
                 timestamps=partial(recording.sample_index_to_time, segment_index=0),
@@ -284,6 +287,7 @@ class IntanDigitalInterface(BaseEventsInterface):
                 event_type_source_id=event_type_source_id,
                 timestamps=onsets,
                 durations=durations,
+                payload=payload,
             )
 
         self._events_data_dict = events_data_dict

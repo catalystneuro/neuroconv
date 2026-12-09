@@ -16,7 +16,10 @@ from ...datainterfaces.behavior.audio.audiointerface import AudioInterface
 from ...datainterfaces.behavior.basebehavioralsegmentationinterface import (
     BaseBehavioralSegmentationInterface,
 )
-from ...datainterfaces.behavior.baseethograminterface import BaseEthogramInterface
+from ...datainterfaces.behavior.baseethogrameventsinterface import BaseEthogramEventsInterface
+from ...datainterfaces.behavior.basemulticameraposeestimationinterface import (
+    BaseMultiCameraPoseEstimationInterface,
+)
 from ...datainterfaces.behavior.baseposeestimationinterface import (
     BasePoseEstimationInterface,
 )
@@ -316,6 +319,7 @@ class MockEventsInterface(BaseEventsInterface):
             "timestamps only", "single value", "single value variable length", "multi value"
         ] = "timestamps only",
         event_extraction_configuration: dict | None = None,
+        missing_values: dict | None = None,
         verbose: bool = False,
     ):
         """Initialize a mock events interface.
@@ -351,9 +355,12 @@ class MockEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Synthetic sources to read, keyed by output event type. The "silent" source has
             no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
-            "analog" source a sampled magnitude, so both are read through ``detection``. The
+            "analog" source a sampled magnitude, so both are read through ``event_detection``. The
             "line_changes" source holds the timestamped changes of two lines, as Open Ephys records them, also
-            read through ``detection``. These four are excluded from the default output.
+            read through ``event_detection``. These four are excluded from the default output.
+        missing_values : dict, optional
+            The value that stands for a missing value in a payload field, keyed by field, as a reader declares it
+            for a field that cannot hold ``None`` or NaN. Applies to the occurrences of every event type.
         verbose : bool, optional
             Whether to print status messages, by default False.
         """
@@ -361,6 +368,7 @@ class MockEventsInterface(BaseEventsInterface):
         self._num_events = num_events
         self._event_extent = event_extent
         self._event_payload = event_payload
+        self._missing_values = missing_values or {}
         available_sources = self._get_event_source_info(num_event_types)
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._event_extraction_configuration = configuration
@@ -379,10 +387,10 @@ class MockEventsInterface(BaseEventsInterface):
             source_names = ["events", "silent"]
         else:
             source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
-        event_sources = {name: {"supported_operations": ["separation"]} for name in source_names}
-        event_sources["digital_port"] = {"supported_operations": ["detection", "separation"]}
-        event_sources["analog"] = {"supported_operations": ["signal_conditioning", "detection"]}
-        event_sources["line_changes"] = {"supported_operations": ["detection", "separation"]}
+        event_sources = {name: {"supported_operations": ["event_selection", "separation"]} for name in source_names}
+        event_sources["digital_port"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
+        event_sources["analog"] = {"supported_operations": ["signal_conditioning", "event_detection"]}
+        event_sources["line_changes"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
         return event_sources
 
     @classmethod
@@ -407,20 +415,21 @@ class MockEventsInterface(BaseEventsInterface):
                         "description": "The code formed by the selected lines of digital_port.",
                     },
                 }
-            elif "line_index" in payload and "line_change" in payload:
-                # The line changes as the source holds them, before any detection.
-                columns = {
-                    "line_index": {
+            elif "line_change" in payload:
+                # The line changes as the source holds them, or as on_change detects them. A line cut out of an
+                # analog signal has no position.
+                columns = {}
+                if "line_index" in payload:
+                    columns["line_index"] = {
                         "column_name": "line_index",
                         "description": "The position of the line of each edge, counted from 0.",
-                    },
-                    "line_change": {
-                        "column_name": "line_change",
-                        "description": "Whether each edge is rising or falling.",
-                    },
+                    }
+                columns["line_change"] = {
+                    "column_name": "line_change",
+                    "description": "Whether each edge is rising or falling.",
                 }
             elif self._event_payload == "timestamps only" or not payload:
-                # No value column at all. Occurrences detected on_change on a sampled source carry no payload.
+                # No value column at all.
                 columns = {}
             elif self._event_payload == "single value":
                 # One categorical column declaring labels and meanings: display labels plus a MeaningsTable.
@@ -516,7 +525,7 @@ class MockEventsInterface(BaseEventsInterface):
                 },
             )
             entry = self._event_extraction_configuration[event_type_source_id]
-            if "detection" not in entry:
+            if "event_detection" not in entry:
                 return edges
             onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=edges)
             timestamps = edges.timestamps[onset_indices]
@@ -544,7 +553,7 @@ class MockEventsInterface(BaseEventsInterface):
                 # A magnitude that is high from 0.2 to 0.4 s and from 0.6 to 0.8 s.
                 trace = np.array([0.0, 0.1, 4.9, 5.0, 0.2, 0.0, 5.1, 4.8, 0.1, 0.0])
             entry = self._event_extraction_configuration[event_type_source_id]
-            if "on_code_change" in entry["detection"]:
+            if "on_code_change" in entry["event_detection"]:
                 timestamps, lines_codes = _detect_code_changes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
@@ -553,7 +562,7 @@ class MockEventsInterface(BaseEventsInterface):
                     timestamps=timestamps,
                     payload={"lines_code": lines_codes},
                 )
-            if "on_strobe" in entry["detection"]:
+            if "on_strobe" in entry["event_detection"]:
                 timestamps, lines_codes = _detect_strobed_codes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
@@ -562,7 +571,7 @@ class MockEventsInterface(BaseEventsInterface):
                     timestamps=timestamps,
                     payload={"lines_code": lines_codes},
                 )
-            if "on_pattern" in entry["detection"]:
+            if "on_pattern" in entry["event_detection"]:
                 timestamps, durations, lines_codes = _detect_pattern_changes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
@@ -572,10 +581,12 @@ class MockEventsInterface(BaseEventsInterface):
                     durations=durations,
                     payload={"lines_code": lines_codes},
                 )
-            timestamps, durations = _detect_occurrences(
+            timestamps, durations, payload = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
-            return _EventsData(event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations)
+            return _EventsData(
+                event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations, payload=payload
+            )
 
         duration = 0.05 if self._event_extent == "event with duration" else None
         index = self._source_indices[source_name]
@@ -607,10 +618,11 @@ class MockEventsInterface(BaseEventsInterface):
             timestamps=timestamps,
             durations=durations,
             payload=payload,
+            missing_values=self._missing_values,
         )
 
 
-class MockSignalEncodedEventsInterface(BaseEventsInterface):
+class _MockSignalEncodedEventsInterface(BaseEventsInterface):
     """A mock **signal-encoded** events interface: a synthetic digital word, real derivation machinery.
 
     Where :class:`MockEventsInterface` hands the writer finished event records, this one starts a step
@@ -985,7 +997,7 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
         return metadata
 
 
-class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
+class MockEthogramInterface(BaseEthogramEventsInterface):
     """
     A mock manual scorer, for testing purposes: an events interface whose occurrences are written as an
     ``EthogramEvents`` with its catalogue and the bouts derived from its closed states.
@@ -1018,6 +1030,10 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
         self.metadata_key = metadata_key or "mock_ethogram"
         super().__init__(verbose=verbose)
 
+    @classmethod
+    def get_available_event_sources(cls) -> list[str]:
+        return []
+
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -1038,9 +1054,6 @@ class MockEthogramInterface(BaseEthogramInterface, BaseEventsInterface):
             dict(behavior="Grooming", definition="The subject grooms.", behavior_type="state"),
             dict(behavior="Glancing", definition="The subject glances at the object.", behavior_type="point"),
         ]
-
-    def _get_ethogram_events(self) -> dict[str, _EventsData]:
-        return self._get_aligned_events_data_dict()
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
@@ -1853,6 +1866,91 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
             node_name: (self.pose_data[:, index, :], np.ones(self.num_samples))
             for index, node_name in enumerate(self.nodes)
         }
+
+
+class MockMultiCameraPoseEstimationInterface(BaseMultiCameraPoseEstimationInterface):
+    """
+    A mock multi-camera pose estimation interface, for testing purposes: 3D keypoints triangulated from calibrated
+    cameras, written as one ``ndx_pose.MultiCameraPoseEstimation``.
+
+    Each camera is a ``CalibratedCamera`` device linked from the container through a per-camera ``PoseEstimation``
+    without series, the shape ``DANNCEInterface`` and ``AniposeInterface`` write.
+    """
+
+    display_name = "Mock Multi-Camera Pose Estimation"
+    keywords = ("behavior", "pose estimation", "mock")
+    associated_suffixes = []
+    info = "Mock interface for multi-camera pose estimation data testing."
+
+    def __init__(
+        self,
+        *,
+        num_samples: int = 100,
+        num_cameras: int = 2,
+        metadata_key: str | None = None,
+        verbose: bool = False,
+    ):
+        """
+        Initialize a mock multi-camera pose estimation interface.
+
+        Parameters
+        ----------
+        num_samples : int, default: 100
+            Number of frames, at 30 Hz.
+        num_cameras : int, default: 2
+            Number of calibrated cameras, named ``"Camera0"``, ``"Camera1"`` and so on.
+        metadata_key : str, optional
+            Key of the container entry in ``metadata["Pose"]["MultiCameraPoseEstimations"]`` and of the skeleton.
+            Defaults to ``"MockMultiCameraPoseEstimation"``.
+        verbose : bool, default: False
+            Control verbosity.
+        """
+        import ndx_pose  # noqa: F401
+
+        self.metadata_key = metadata_key or "MockMultiCameraPoseEstimation"
+        self._camera_names = [f"Camera{index}" for index in range(num_cameras)]
+        self._keypoint_names = ["head", "neck", "tail"]
+        self._original_timestamps = np.arange(num_samples) / 30.0
+        # Each keypoint moves along its own line in 3D
+        frames = np.arange(num_samples)[:, np.newaxis]
+        self._positions = {
+            keypoint_name: frames * np.array([1.0, 2.0, 3.0]) + keypoint_index
+            for keypoint_index, keypoint_name in enumerate(self._keypoint_names)
+        }
+        super().__init__(num_samples=num_samples, num_cameras=num_cameras, metadata_key=metadata_key, verbose=verbose)
+
+    def _get_original_timestamps(self) -> np.ndarray:
+        return self._original_timestamps
+
+    def _get_keypoint_names(self) -> list[str]:
+        return list(self._keypoint_names)
+
+    def _get_keypoint_data(self) -> dict[str, tuple[np.ndarray, np.ndarray | None]]:
+        return {
+            keypoint_name: (positions, np.ones(len(positions))) for keypoint_name, positions in self._positions.items()
+        }
+
+    def _get_cameras(self) -> dict[str, dict]:
+        return {
+            camera_name: dict(
+                intrinsic_matrix=np.eye(3).tolist(),
+                rotation_matrix=np.eye(3).tolist(),
+                translation_vector=[float(camera_index), 0.0, 0.0],
+            )
+            for camera_index, camera_name in enumerate(self._camera_names)
+        }
+
+    def get_metadata(self) -> DeepDict:
+        metadata = super().get_metadata()
+        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        container_metadata = metadata["Pose"]["MultiCameraPoseEstimations"][self.metadata_key]
+        container_metadata.update(
+            description="Mock 3D keypoints triangulated from calibrated cameras.",
+            source_software="MockSourceSoftware",
+        )
+        for series_metadata in container_metadata["PoseEstimationSeries"].values():
+            series_metadata["reference_frame"] = "The world frame of the camera calibration."
+        return metadata
 
 
 class MockExternalVideoInterface(ExternalVideoInterface):

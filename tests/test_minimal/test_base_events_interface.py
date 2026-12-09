@@ -653,17 +653,17 @@ class TestEventSourceResolution:
             MockInterfaceWithoutEventSources()
 
     def test_extraction_configuration_rejects_unsupported_operation(self):
-        configuration = {"requested": {"event_source": "events", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {"requested": {"event_source": "events", "event_detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
-            "Event extraction entry 'requested' requests unsupported operations ['detection'] for source 'events'. "
-            "Supported operations: ['separation']."
+            "Event extraction entry 'requested' requests unsupported operations ['event_detection'] "
+            "for source 'events'. Supported operations: ['event_selection', 'separation']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
 
 class TestEventDetection:
-    """``detection`` on the sampled sources of ``MockEventsInterface``.
+    """``event_detection`` on the sampled sources of ``MockEventsInterface``.
 
     ``digital_port`` holds three lines sampled every 0.1 s. Line 0 rises at 0.1, 0.5 and 0.9 s and falls at
     0.3, 0.7 and 1.1 s. Line 1 rises at 0.3 s and falls at 0.8 s. Line 2, a strobe, rises at 0.2, 0.4, 0.7
@@ -673,20 +673,47 @@ class TestEventDetection:
 
     def test_lines_selects_one_bit_of_a_digital_port(self):
         configuration = {
-            "camera": {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+            "camera": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
         table = nwbfile.get_events_table("Camera")
-        assert table.colnames == ("timestamp",)
         np.testing.assert_allclose(table["timestamp"][:], [0.3])
+
+        # The line read is the line written, and the direction of the change is written even when the entry fixes it.
+        expected_columns = ("timestamp", "line_index", "line_change")
+        assert table.colnames == expected_columns
+        assert list(table["line_index"][:]) == [1]
+        assert list(table["line_change"][:]) == ["rising"]
+
+    def test_either_onset_on_a_sampled_line_writes_the_direction_of_each_change(self):
+        """With ``"either"``, line 1 rises at 0.3 s and falls at 0.8 s, and ``line_change`` says which is which."""
+        configuration = {
+            "camera": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [1], "on_change": {"onset": "either"}},
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Camera")
+
+        expected_timestamps = [0.3, 0.8]
+        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
+
+        expected_line_changes = ["rising", "falling"]
+        assert list(table["line_change"][:]) == expected_line_changes
 
     def test_onset_and_end_give_an_event_with_duration(self):
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -701,7 +728,7 @@ class TestEventDetection:
             "photodiode": {
                 "event_source": "analog",
                 "signal_conditioning": {"binarize": 2.5},
-                "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -710,6 +737,10 @@ class TestEventDetection:
         table = nwbfile.get_events_table("Photodiode")
         np.testing.assert_allclose(table["timestamp"][:], [0.2, 0.6])
         np.testing.assert_allclose(table["duration"][:], [0.2, 0.2])
+
+        # A line cut out of an analog signal has no position, so no line_index is written.
+        expected_columns = ("timestamp", "line_change", "duration")
+        assert table.colnames == expected_columns
 
     @pytest.mark.parametrize(
         "timestamp_estimate, expected_timestamps",
@@ -723,7 +754,7 @@ class TestEventDetection:
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0],
                     "on_change": {"onset": "rising"},
                     "timestamp_estimate": timestamp_estimate,
@@ -740,7 +771,7 @@ class TestEventDetection:
         configuration = {
             "camera": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "rising"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "rising"}},
             }
         }
         expected_error = (
@@ -751,16 +782,20 @@ class TestEventDetection:
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_a_digital_source_without_lines_raises(self):
-        configuration = {"camera": {"event_source": "digital_port", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {
+            "camera": {"event_source": "digital_port", "event_detection": {"on_change": {"onset": "rising"}}}
+        }
         expected_error = (
             "Event extraction entry 'camera' detects events on 'digital_port' without naming the line to read. "
-            "Set 'lines' in 'detection', for example 'lines': [0]."
+            "Set 'lines' in 'event_detection', for example 'lines': [0]."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
     def test_detection_on_an_analog_source_without_signal_conditioning_raises(self):
-        configuration = {"photodiode": {"event_source": "analog", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {
+            "photodiode": {"event_source": "analog", "event_detection": {"on_change": {"onset": "rising"}}}
+        }
         expected_error = (
             "Event extraction entry 'photodiode' detects events on 'analog' without 'signal_conditioning'. "
             "Set it to say where the signal is cut into high and low, for example "
@@ -776,16 +811,18 @@ class TestEventDetection:
     def test_code_change_gives_one_event_per_change_of_the_code(self, lines, expected_lines_codes, tmp_path):
         """Each change of the code is an event (*), carrying the code it changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        events             *       *       *       *   *   *       *
 
         At 0.3 s both lines change on the same sample, which is one event. With lines [1, 0] line 1 is
         bit 0, so the codes are 2, 1, 3, 1, 0, 2, 0.
         """
-        configuration = {"codes": {"event_source": "digital_port", "detection": {"lines": lines, "on_code_change": {}}}}
+        configuration = {
+            "codes": {"event_source": "digital_port", "event_detection": {"lines": lines, "on_code_change": {}}}
+        }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
         nwbfile_path = tmp_path / "codes.nwb"
         interface.run_conversion(nwbfile_path=nwbfile_path)
@@ -798,19 +835,19 @@ class TestEventDetection:
             assert table["lines_code"].data.dtype == np.dtype("uint8")
 
     def test_code_change_separated_by_lines_code(self):
-        """Selecting codes 1 and 3 keeps the events marked x, as two event types.
+        """Selecting lines_code 1 and 3 keeps the events marked x, as two event types.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
-        select       x               x               x
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        events             *       *       *       *   *   *       *
+        select             x               x               x
         """
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_code_change": {}},
+                "event_detection": {"lines": [0, 1], "on_code_change": {}},
                 "separation": {"by_payload_fields": ["lines_code"], "select": [1, 3]},
             }
         }
@@ -832,19 +869,19 @@ class TestEventDetection:
     def test_strobe_reads_the_code_at_each_strobe(self):
         """Each rise of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events           *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                 *       *           *           *
 
         The strobes at 0.4 and 0.7 s both find code 2, which is two events. The code 3 at 0.5 s is never read.
         """
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
+                "event_detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -862,17 +899,17 @@ class TestEventDetection:
     def test_strobe_reads_the_code_at_each_falling_strobe(self):
         """Each fall of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events               *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                     *       *           *           *
         """
         configuration = {
             "codes": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "falling"}},
+                "event_detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -891,18 +928,18 @@ class TestEventDetection:
         """The patterns [0, 2] and [1, 2] hold where marked (x). Each stretch is an event (*) that ends when the
         lines leave the patterns (|), and its code says which pattern the lines entered.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns         x       x           x           x
-        events           *---|   *---|       *---|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns               x       x           x           x
+        events                 *---|   *---|       *---|       *---|
         """
         configuration = {
             "trials": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[0, 2], [1, 2]], "onset": "entering", "end": "leaving"},
                 },
@@ -926,13 +963,13 @@ class TestEventDetection:
         """The patterns [1] and [1, 2] hold where marked (x). Entering them is an event (*) that ends when the
         lines leave them (|).
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns             x   x           x
-        events               *-------|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns                   x   x           x
+        events                     *-------|       *---|
 
         The move from [1] to [1, 2] at 0.4 s stays inside the patterns, so it is not an event. At 0.5 s line 0
         rises, so the lines leave them.
@@ -940,7 +977,7 @@ class TestEventDetection:
         configuration = {
             "trials": {
                 "event_source": "digital_port",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2],
                     "on_pattern": {"patterns": [[1], [1, 2]], "onset": "entering", "end": "leaving"},
                 },
@@ -963,20 +1000,20 @@ class TestEventDetection:
     def test_pattern_leaving_gives_one_event_per_exit(self):
         """Each time the lines leave the pattern [0] (x) is an event (*), carrying the code they changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        pattern      x                               x
-        events           *                               *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        pattern            x                               x
+        events                 *                               *
 
         Line 0 stays high at 0.2 and 1.0 s, but line 2 rises, so the lines leave the pattern.
         """
         configuration = {
             "exits": {
                 "event_source": "digital_port",
-                "detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
+                "event_detection": {"lines": [0, 1, 2], "on_pattern": {"patterns": [[0]], "onset": "leaving"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -1004,7 +1041,7 @@ class TestEventDetection:
         configuration = {
             "pulses": {
                 "event_source": "line_changes",
-                "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
             }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -1027,7 +1064,10 @@ class TestEventDetection:
         events              *              *
         """
         configuration = {
-            "rises": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "rises": {
+                "event_source": "line_changes",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -1052,7 +1092,10 @@ class TestEventDetection:
         events              *    *         *         *
         """
         configuration = {
-            "changes": {"event_source": "line_changes", "detection": {"lines": [0], "on_change": {"onset": "either"}}}
+            "changes": {
+                "event_source": "line_changes",
+                "event_detection": {"lines": [0], "on_change": {"onset": "either"}},
+            }
         }
         interface = MockEventsInterface(event_extraction_configuration=configuration)
 
@@ -1180,6 +1223,23 @@ class TestEventSeparation:
         np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
         np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
 
+    def test_declared_missing_value_gets_the_missing_event_type(self):
+        # The side of events 3 and 4 is "right", declared here as the value that stands for a missing one.
+        configuration = {
+            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
+        }
+        interface = MockEventsInterface(
+            num_events=6,
+            event_payload="multi value",
+            event_extraction_configuration=configuration,
+            missing_values={"side": "right"},
+        )
+
+        nwbfile = interface.create_nwbfile()
+        assert set(nwbfile.events) == {"ChoicesLeft", "ChoicesMissing"}
+        table = nwbfile.get_events_table("ChoicesMissing")
+        np.testing.assert_allclose(table["timestamp"][:], [0.3, 0.4])
+
     def test_none_selects_the_missing_value_of_a_pair(self):
         selected_pair = {"outcome": 0, "amplitude": None}
         configuration = {
@@ -1232,6 +1292,206 @@ class TestEventSeparation:
         configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
         expected_error = (
             "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+
+class TestEventSelection:
+    """``event_selection`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
+
+    def test_basic_selection(self):
+        """Selecting outcome 1 gives one event type, named by the entry, with the events of outcome 1.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": [1]}}}
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+
+        expected_table_names = {"NoGo"}
+        table_names = set(nwbfile.events)
+        assert table_names == expected_table_names
+
+        table = nwbfile.get_events_table("NoGo")
+
+        # The events whose outcome is 1.
+        expected_timestamps = [0.2, 0.4, 0.6, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+        # The other payload fields come with the selected events.
+        expected_sides = ["left", "right", "left", "right"]
+        sides = list(table["side"][:])
+        assert sides == expected_sides
+
+    def test_select_two_possible_values(self):
+        """Selecting amplitudes 0 and 7 keeps the events with either of them.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"ends": {"event_source": "events", "event_selection": {"amplitude": [0.0, 7.0]}}}
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Ends")
+
+        # The first event has amplitude 0 and the last amplitude 7.
+        expected_timestamps = [0.1, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_values_from_two_fields(self):
+        """Selecting outcome 1 and side right keeps the events with both.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        Two fields work as an intersection, so an event is kept only if it matches every field. A union across
+        fields can be written as one entry per field, but an intersection has no other way to be written. The
+        union needed in practice is within one field, and the list of values already gives it.
+        """
+        configuration = {
+            "no_go_right": {"event_source": "events", "event_selection": {"outcome": [1], "side": ["right"]}}
+        }
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("NoGoRight")
+
+        # The events whose outcome is 1 and whose side is right.
+        expected_timestamps = [0.4, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_none_fetches_missing_values(self):
+        """Selecting None keeps the events with no value, whichever way the field stores it.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        The float field ``amplitude`` stores a missing value as NaN. The integer field ``outcome`` cannot hold NaN,
+        so here outcome 0 is declared in ``missing_values`` as the value that stands for a missing one.
+        """
+        configuration = {
+            "no_amplitude": {"event_source": "events", "event_selection": {"amplitude": [None]}},
+            "no_outcome": {"event_source": "events", "event_selection": {"outcome": [None]}},
+        }
+        interface = MockEventsInterface(
+            num_events=8,
+            event_payload="multi value",
+            event_extraction_configuration=configuration,
+            missing_values={"outcome": 0},
+        )
+
+        nwbfile = interface.create_nwbfile()
+
+        # The amplitude of the fifth and sixth events is NaN.
+        expected_no_amplitude_timestamps = [0.5, 0.6]
+        no_amplitude_timestamps = nwbfile.get_events_table("NoAmplitude")["timestamp"][:]
+        np.testing.assert_allclose(no_amplitude_timestamps, expected_no_amplitude_timestamps)
+
+        # The events whose outcome is the declared missing value 0.
+        expected_no_outcome_timestamps = [0.1, 0.3, 0.5, 0.7]
+        no_outcome_timestamps = nwbfile.get_events_table("NoOutcome")["timestamp"][:]
+        np.testing.assert_allclose(no_outcome_timestamps, expected_no_outcome_timestamps)
+
+    def test_select_value_that_never_occurs(self):
+        """Selecting outcome 2, which no event has, gives an empty table.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {
+            "outcome_with_non_existent_value": {"event_source": "events", "event_selection": {"outcome": [2]}}
+        }
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("OutcomeWithNonExistentValue")
+
+        # No event has outcome 2.
+        expected_number_of_rows = 0
+        number_of_rows = len(table)
+        assert number_of_rows == expected_number_of_rows
+
+    def test_selection_applies_to_the_detected_events(self):
+        """Selecting lines_code 1 keeps the events marked x.
+
+        time        0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0       0   1   1   0   0   1   1   0   0   1   1   0
+        line 1       0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code   0   1   1   2   2   3   3   2   0   1   1   0
+        events           *       *       *       *   *   *       *
+        select           x                               x
+        """
+        configuration = {
+            "lines_code_1": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [0, 1], "on_code_change": {}},
+                "event_selection": {"lines_code": [1]},
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("LinesCode1")
+
+        expected_timestamps = [0.1, 0.9]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_bare_value_raises(self):
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": 1}}}
+
+        expected_error = (
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: 1 is not of type 'array'"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_empty_list_raises(self):
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": []}}}
+
+        expected_error = (
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: [] should be non-empty"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_selection_and_separation_in_one_entry_raise(self):
+        configuration = {
+            "choices": {
+                "event_source": "events",
+                "event_selection": {"outcome": [1]},
+                "separation": {"by_payload_fields": ["side"], "select": "all"},
+            }
+        }
+
+        expected_error = (
+            "Event extraction entry 'choices' sets both 'event_selection' and 'separation'. An entry with "
+            "'event_selection' is one event type, so it takes no 'separation'."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)

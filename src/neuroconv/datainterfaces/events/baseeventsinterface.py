@@ -42,12 +42,17 @@ class _EventsData:
         the field), kept in native dtype. Empty for a timestamp-only event type; one entry for a
         single value; several for a struct (multi-value) payload. Field names are scoped to their
         event type, so two streams may reuse the same field name.
+    missing_values : dict[str, object]
+        The value a payload field holds where the source states none, keyed by field, for a field whose
+        dtype has no missing value of its own (``-1`` in an integer field). ``separation`` and
+        ``event_selection`` treat it as missing, like ``None`` and NaN.
     """
 
     event_type_source_id: str
     timestamps: np.ndarray
     durations: np.ndarray | None = None
     payload: dict[str, np.ndarray] = field(default_factory=dict)
+    missing_values: dict[str, object] = field(default_factory=dict)
 
 
 class BaseEventsInterface(BaseDataInterface):
@@ -170,7 +175,13 @@ class BaseEventsInterface(BaseDataInterface):
                     f"Supported operations: {supported_operations}."
                 )
 
-            detection = entry.get("detection")
+            if "event_selection" in entry and "separation" in entry:
+                raise ValueError(
+                    f"Event extraction entry {entry_name!r} sets both 'event_selection' and 'separation'. An entry "
+                    "with 'event_selection' is one event type, so it takes no 'separation'."
+                )
+
+            detection = entry.get("event_detection")
             if detection is not None:
                 if "signal_conditioning" in supported_operations and "signal_conditioning" not in entry:
                     raise ValueError(
@@ -181,7 +192,7 @@ class BaseEventsInterface(BaseDataInterface):
                 if "signal_conditioning" not in supported_operations and "lines" not in detection:
                     raise ValueError(
                         f"Event extraction entry {entry_name!r} detects events on {source_name!r} without naming "
-                        "the line to read. Set 'lines' in 'detection', for example 'lines': [0]."
+                        "the line to read. Set 'lines' in 'event_detection', for example 'lines': [0]."
                     )
             if detection is not None and "on_change" in detection:
                 onset = detection["on_change"]["onset"]

@@ -31,10 +31,10 @@ class Plexon2EventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Map an event type name to an entry with a native channel name under ``event_source``.
             The source can be omitted if the file declares just one event channel.
-            For a strobed-word channel, separation can split by ["strobed_word"] in
-            by_payload_fields, with "all" under select for one type per distinct word. An integer list
-            under select limits the resulting types to those words, including zero-row types for
-            requested words with no matches.
+            For a strobed-word channel, ``event_selection={"strobed_word": [65281]}`` keeps only the events
+            with that word. Several words in the list keep events with any of them, and the entry is one event type
+            named by its key; write one entry per word for several types. A word with no matches gives an
+            empty table.
             With no configuration, each supported channel containing occurrences is converted.
         metadata_key : str, optional
             Key for this interface's Events metadata. Defaults to the file stem in snake case.

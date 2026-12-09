@@ -124,11 +124,11 @@ word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
     >>> event_extraction_configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "XD0",
-    ...         "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "trial_start": {
     ...         "event_source": "XD0",
-    ...         "detection": {"lines": [1], "on_change": {"onset": "rising"}},
+    ...         "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
     ...     },
     ... }
     >>> interface = SpikeGLXNIDQInterface(
@@ -154,8 +154,8 @@ To customize how these events are named, described and grouped into tables once 
 metadata decides how they are presented.
 
 If ``event_extraction_configuration`` is ``None`` (the default), every line the file's ``niXDChans1``
-header field declares is read from each rising change to the next falling change. That reading is lossless, since every transition is
-preserved. A declared line that never toggles gets no table, so the default reads the lines when the
+header field declares becomes an event type with one row per change of the line. That reading is lossless,
+since every transition is preserved. A declared line that never toggles gets no table, so the default reads the lines when the
 interface is constructed. Pass an explicit configuration naming only the lines you care about, or ``{}``
 to write no events at all while still writing the analog channels.
 
@@ -169,7 +169,7 @@ to get more lines out of a board. Each analog channel is a source of its own, cu
     ...     "lever_press": {
     ...         "event_source": "XA3",
     ...         "signal_conditioning": {"binarize": 550.0},
-    ...         "detection": {"on_change": {"onset": "rising"}},
+    ...         "event_detection": {"on_change": {"onset": "rising"}},
     ...     },
     ... }
 

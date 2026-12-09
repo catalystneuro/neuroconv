@@ -65,8 +65,8 @@ By default, each populated experimental event channel gets its own table. The
 
 Use ``get_available_event_sources(file_path)`` to find the channel names recorded in
 the header, including silent channels. To request specific words from ``Strobed``,
-split the channel by ``strobed_word`` and pass the values in ``select``. Pass ``"all"`` in ``select``
-to convert one type per distinct captured word.
+use ``event_selection`` to map ``strobed_word`` to the words to keep. The entry is one event type
+named by its key, so write one entry per word for several types.
 
 .. code-block:: python
 
@@ -75,11 +75,11 @@ to convert one type per distinct captured word.
     ...     event_extraction_configuration={
     ...         "strobes": {
     ...             "event_source": "Strobed",
-    ...             "separation": {"by_payload_fields": ["strobed_word"], "select": [65281]},
+    ...             "event_selection": {"strobed_word": [65281]},
     ...         },
     ...     },
     ... )
-    >>> interface.get_event_times("strobes_65281").tolist()
+    >>> interface.get_event_times("strobes").tolist()
     [0.681975]
     >>> metadata = interface.get_metadata()
     >>> metadata["NWBFile"].update(session_start_time=session_start_time)

@@ -57,12 +57,12 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Sync Output": {
             "event_source": "BNC Sync Output",
             "signal_conditioning": {"binarize": "midpoint"},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         },
         "GPIO-2": {
             "event_source": "GPIO-2",
             "signal_conditioning": {"binarize": 136},
-            "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+            "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
         },
     }
 
@@ -82,7 +82,10 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Trigger Input",
     )
     expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
-    expected_columns_per_table = {"BncSyncOutput": ("timestamp",), "Gpio2": ("timestamp", "duration")}
+    expected_columns_per_table = {
+        "BncSyncOutput": ("timestamp", "line_change"),
+        "Gpio2": ("timestamp", "line_change", "duration"),
+    }
 
     @pytest.fixture(autouse=True)
     def _read_a_uniquely_named_copy(self, tmp_path):
@@ -143,8 +146,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         # The channel name carries a space and a hyphen, neither of which survives as an NWB object name.
         assert event_types["BNC Sync Output"]["event_name"] == "bnc_sync_output"
         assert event_types["GPIO-2"]["event_name"] == "gpio_2"
-        # No event type seeds a value column: nothing on the signal-encoded path carries a payload.
-        assert all("columns" not in entry for entry in event_types.values())
 
     def test_metadata_key_overrides_the_block_name(self):
         interface = InscopixGpioEventsInterface(
@@ -175,7 +176,9 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
     def test_unknown_channel_raises_at_construction(self):
         # The channel inventory is known at construction, so naming a channel the file does not have fails
         # there rather than at read time.
-        configuration = {"events": {"event_source": "NotAChannel", "detection": {"on_change": {"onset": "rising"}}}}
+        configuration = {
+            "events": {"event_source": "NotAChannel", "event_detection": {"on_change": {"onset": "rising"}}}
+        }
         with pytest.raises(ValueError, match="requests missing source 'NotAChannel'"):
             InscopixGpioEventsInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
 
@@ -184,7 +187,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
             "camera": {
                 "event_source": "Digital GPI 3",
                 "signal_conditioning": {"binarize": "midpoint"},
-                "detection": {"on_change": {"onset": "rising"}},
+                "event_detection": {"on_change": {"onset": "rising"}},
             }
         }
         expected_error = (
@@ -202,7 +205,10 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
             "frames": {
                 "event_source": "BNC Sync Output",
                 "signal_conditioning": {"binarize": "midpoint"},
-                "detection": {"on_change": {"onset": "rising"}, "timestamp_estimate": "last_sample_before_change"},
+                "event_detection": {
+                    "on_change": {"onset": "rising"},
+                    "timestamp_estimate": "last_sample_before_change",
+                },
             },
         }
         expected_error = (

@@ -88,7 +88,9 @@ class TestAxonConverterDualPatch:
         assert len(nwbfile.icephys_sequential_recordings) == 1
         # The two rows of a sweep describe one interval, so the sweeps table has a row per sweep, not per row.
         assert len(nwbfile.intervals["sweeps"]) == n_sweeps
-        assert len(nwbfile.icephys_electrodes) == 2
+        # The file records no electrode identity, so both channels land on the one placeholder electrode until the
+        # user states the two electrodes in the metadata.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
         # Both electrodes are on the same file, so they share one amplifier device (device dedup is by name).
         assert len(nwbfile.devices) == 1
 
@@ -120,6 +122,11 @@ class TestAxonConverterMultiFile:
         assert len(nwbfile.icephys_sequential_recordings) == len(self.run_files)
         # All runs are the same amplifier model, so the files share one device even across files (dedup by name).
         assert len(nwbfile.devices) == 1
+        # The files record no electrode identity, so every protocol run is on the one placeholder electrode, linked
+        # to that amplifier.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
+        electrode = nwbfile.icephys_electrodes["PlaceholderIntracellularElectrode"]
+        assert all(series.electrode is electrode for series in nwbfile.acquisition.values())
 
         start_datetimes = [interface._recording_start_datetime for interface in interfaces]
         earliest = min(start_datetimes)

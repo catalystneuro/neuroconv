@@ -120,7 +120,7 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
     expected_event_sources = ("digital_inputs", "comments")
     expected_rows_per_table = {"DigitalInputs": 14, "Comments": 4}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
     }
 
@@ -131,17 +131,17 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
                 "Comments made during the recording with a Blackrock acquisition system. A comment is a text that the "
                 "experimenter types in Central, Blackrock's recording software, to annotate the session. The system and "
                 "other programs can also write comments, for example notices of data loss. The timestamp of a comment "
-                "is the moment the experimenter started typing it. When the start was not recorded, the timestamp is "
-                "the moment the comment was completed."
+                "is the start recorded with it, which for a comment typed in Central is the first keystroke. When the "
+                "start was not recorded, the timestamp is the moment the comment was completed."
             ),
             "columns": {
                 "comment": {"column_name": "comment", "description": "The text of the comment."},
-                "typing_duration": {
-                    "column_name": "typing_duration",
+                "start_to_entry_duration": {
+                    "column_name": "start_to_entry_duration",
                     "description": (
-                        "The time from the start of the comment until it was completed, in seconds. For a comment "
-                        "typed in Central this is the time from the first keystroke to the press of Enter. Empty when "
-                        "the start of the comment was not recorded."
+                        "The time from the start of the comment until its entry into the recording, in seconds. "
+                        "For a comment typed in Central this is the time from the first keystroke to the press of "
+                        "Enter. Empty when the start of the comment was not recorded."
                     ),
                 },
                 "color": {
@@ -172,9 +172,9 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert comment_texts == expected_comments
 
         # The flag of each packet is 0, so its data field is a color and not a start.
-        expected_typing_durations = np.array([np.nan, np.nan, np.nan, np.nan])
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations, equal_nan=True)
+        expected_start_to_entry_durations = np.array([np.nan, np.nan, np.nan, np.nan])
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations, equal_nan=True)
 
         # The data field of each packet is 16711935, which is 0x00FF00FF.
         expected_colors = ["0x00FF00FF", "0x00FF00FF", "0x00FF00FF", "0x00FF00FF"]
@@ -182,8 +182,8 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
         assert colors == expected_colors
 
 
-class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
-    """A spec 2.3 comment with a recorded start is written at the start, with its typing duration and no color.
+class TestCommentWithStartToEntryDurationAndNoColor(EventsInterfaceTestMixin):
+    """A spec 2.3 comment with a recorded start is written at the start, with its start to entry duration and no color.
 
     In spec 2.3 the start is stored as a timestamp. A file with one comment typed in Central and no digital input
     packets.
@@ -196,7 +196,7 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
-    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "start_to_entry_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -209,9 +209,9 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The timestamp of the packet is 776707, which is 68438 samples after the start.
-        expected_typing_durations = np.array([776707 - 708269]) / 30_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([776707 - 708269]) / 30_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
         # The packet has no color.
         expected_colors = [""]
@@ -220,7 +220,7 @@ class TestCommentWithTypingDurationAndNoColor(EventsInterfaceTestMixin):
 
 
 class TestCommentInPTPTimes(EventsInterfaceTestMixin):
-    """A spec 3.0 comment with PTP times is written at its start, with its typing duration and color.
+    """A spec 3.0 comment with PTP times is written at its start, with its start to entry duration and color.
 
     The comment is two packets, one with its color and one with the time since its start, and becomes one row. A file
     with PTP timestamps in nanoseconds, one comment and no digital input packets.
@@ -238,7 +238,7 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("comments",)
     expected_event_sources = ("comments",)
     expected_rows_per_table = {"Comments": 1}
-    expected_columns_per_table = {"Comments": ("timestamp", "comment", "typing_duration", "color")}
+    expected_columns_per_table = {"Comments": ("timestamp", "comment", "start_to_entry_duration", "color")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -256,9 +256,9 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
         timestamps = comments["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps, rtol=0, atol=1e-6)
 
-        expected_typing_durations = np.array([3531544]) / 1_000_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([3531544]) / 1_000_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
         # The data field of the packet with flag 0 is 0.
         expected_colors = ["0x00000000"]
@@ -282,12 +282,13 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
         / "comment_typed_in_central"
         / "comment_typed_in_central.nev"
     )
-    expected_temporal_alignment_keys = ("digital_inputs", "comments")
-    expected_event_sources = ("digital_inputs", "comments")
-    expected_rows_per_table = {"DigitalInputs": 177, "Comments": 2}
+    expected_temporal_alignment_keys = ("digital_inputs", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "comments", "recording_events")
+    expected_rows_per_table = {"DigitalInputs": 177, "Comments": 2, "RecordingEvents": 2}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "RecordingEvents": ("timestamp", "reason"),
     }
 
     def check_read_nwb(self, nwbfile_path: str):
@@ -303,20 +304,20 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
         # Each comment is two packets with one timestamp, 355816 and 505702 ticks, and the data field of the packet
         # with flag 1 is 326100 and 77602, read as the ticks from the start of the comment to the packet. For the
         # typed comment that is the time from the first key to the press of Enter. The replayed comment was copied
-        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and typing
-        # duration here are not those of the original comment.
+        # unchanged from a spec 2.3 file, where 326100 is the timestamp of its start, so its start and start to
+        # entry duration here are not those of the original comment.
         expected_timestamps = np.array([355816 - 326100, 505702 - 77602]) / 30_000
         timestamps = comments["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps)
 
-        expected_typing_durations = np.array([326100, 77602]) / 30_000
-        typing_durations = comments["typing_duration"][:]
-        assert np.allclose(typing_durations, expected_typing_durations)
+        expected_start_to_entry_durations = np.array([326100, 77602]) / 30_000
+        start_to_entry_durations = comments["start_to_entry_duration"][:]
+        assert np.allclose(start_to_entry_durations, expected_start_to_entry_durations)
 
-        # The typing duration of the typed comment agrees with the 2.567 s that the script measured.
-        expected_measured_typing_duration = 2.567
-        typed_comment_typing_duration = typing_durations[1]
-        assert np.isclose(typed_comment_typing_duration, expected_measured_typing_duration, rtol=0, atol=0.05)
+        # The start to entry duration of the typed comment agrees with the 2.567 s that the script measured.
+        expected_measured_duration = 2.567
+        typed_comment_start_to_entry_duration = start_to_entry_durations[1]
+        assert np.isclose(typed_comment_start_to_entry_duration, expected_measured_duration, rtol=0, atol=0.05)
 
         # The data field of the packet with flag 0 of each comment is 0.
         expected_colors = ["0x00000000", "0x00000000"]
@@ -340,12 +341,13 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
         / "digital_input_8_bit_strobe_8_bit_bit_changes"
         / "digital_input_8_bit_strobe_8_bit_bit_changes.nev"
     )
-    expected_temporal_alignment_keys = ("digital_inputs", "comments")
-    expected_event_sources = ("digital_inputs", "comments")
-    expected_rows_per_table = {"DigitalInputs": 284, "Comments": 2}
+    expected_temporal_alignment_keys = ("digital_inputs", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "comments", "recording_events")
+    expected_rows_per_table = {"DigitalInputs": 284, "Comments": 2, "RecordingEvents": 2}
     expected_columns_per_table = {
-        "Comments": ("timestamp", "comment", "typing_duration", "color"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "RecordingEvents": ("timestamp", "reason"),
     }
 
     def check_read_nwb(self, nwbfile_path: str):
@@ -396,11 +398,11 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "task_codes": {
                 "event_source": "digital_inputs",
-                "detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
+                "event_detection": {"lines": [0, 1, 2, 3, 4, 5, 6, 7], "on_code_change": {}},
             },
             "trial_start": {
                 "event_source": "digital_inputs",
-                "detection": {
+                "event_detection": {
                     "lines": [0, 1, 2, 3, 4, 5, 6, 7],
                     "on_pattern": {"patterns": [[4]], "onset": "entering", "end": "leaving"},
                 },
@@ -487,13 +489,16 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         / "digital_input_16_bit_on_rising_edge.nev",
         digital_inputs_capture_mode="16-bit on rising edge",
         event_extraction_configuration={
-            "line_8": {"event_source": "digital_inputs", "detection": {"lines": [8], "on_change": {"onset": "rising"}}},
+            "line_8": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [8], "on_change": {"onset": "rising"}},
+            },
         },
     )
     expected_temporal_alignment_keys = ("line_8",)
-    expected_event_sources = ("digital_inputs", "comments")
+    expected_event_sources = ("digital_inputs", "comments", "recording_events")
     expected_rows_per_table = {"Line8": 3}
-    expected_columns_per_table = {"Line8": ("timestamp",)}
+    expected_columns_per_table = {"Line8": ("timestamp", "line_index", "line_change")}
 
     def check_extracted_metadata(self, metadata: dict):
         # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
@@ -502,8 +507,21 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         session_start_time = metadata["NWBFile"]["session_start_time"]
         assert session_start_time == expected_session_start_time
 
-        # The rises of one line carry no code, so the event type has no columns to describe.
-        expected_line_8_metadata = {"event_name": "line_8"}
+        # The rises of one line carry no code, only the line and the direction of its change.
+        expected_line_8_metadata = {
+            "event_name": "line_8",
+            "columns": {
+                "line_index": {
+                    "column_name": "line_index",
+                    "description": "The position of the line that changed, counted from 0.",
+                },
+                "line_change": {
+                    "column_name": "line_change",
+                    "description": "The direction of the change of the line at the event's timestamp.",
+                    "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+                },
+            },
+        }
         line_8_metadata = metadata["Events"]["blackrock_events"]["event_types"]["line_8"]
         assert line_8_metadata == expected_line_8_metadata
 
@@ -520,13 +538,347 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
 
+class TestLinesPatternFromBitChangesCapture(EventsInterfaceTestMixin):
+    """With the port captured on bit changes, each packet also carries the state of the 16 lines as text.
+
+    A spec 3.0 file that Central recorded with the port in "16-bit on bit changes", where a packet holds the state
+    of the port right after one or more of its lines changed.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "digital_input_16_bit_on_bit_changes"
+        / "digital_input_16_bit_on_bit_changes.nev",
+        digital_inputs_capture_mode="16-bit on bit changes",
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "comments", "recording_events")
+    expected_rows_per_table = {"DigitalInputs": 190, "Comments": 1, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason", "lines_pattern"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_extracted_metadata(self, metadata: dict):
+        # The description of lines_pattern comes from one place in the interface, so it is checked once, here.
+        expected_lines_pattern_column = {
+            "column_name": "lines_pattern",
+            "description": (
+                "The state of the 16 lines of the digital input port in this packet, in binary, line 15 first, 1 for "
+                "high and 0 for low."
+            ),
+        }
+        columns = metadata["Events"]["blackrock_events"]["event_types"]["digital_inputs"]["columns"]
+        lines_pattern_column = columns["lines_pattern"]
+        assert lines_pattern_column == expected_lines_pattern_column
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        packets = nwbfile.events["DigitalInputs"]
+
+        # The words of the first two packets are 65533 and 65535: line 1 low and every other line high, then
+        # every line high.
+        expected_first_lines_patterns = ["1111111111111101", "1111111111111111"]
+        first_lines_patterns = list(packets["lines_pattern"][:][:2])
+        assert first_lines_patterns == expected_first_lines_patterns
+
+        # The word of the second to last packet is 49151, line 14 low and every other line high.
+        expected_second_to_last_lines_pattern = "1011111111111111"
+        second_to_last_lines_pattern = packets["lines_pattern"][:][-2]
+        assert second_to_last_lines_pattern == expected_second_to_last_lines_pattern
+
+
+class TestNoLinesPatternFromRisingEdgeCapture(EventsInterfaceTestMixin):
+    """With the port captured on rising edges, the packets carry no lines_pattern.
+
+    A spec 3.0 file that Central recorded with the port in "16-bit on rising edge", where a packet holds the lines
+    that rose and not the state of the port, so its value read as the state of the 16 lines would be wrong.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "digital_input_16_bit_on_rising_edge"
+        / "digital_input_16_bit_on_rising_edge.nev",
+        digital_inputs_capture_mode="16-bit on rising edge",
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "comments", "recording_events")
+    expected_rows_per_table = {"DigitalInputs": 95, "Comments": 2, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+
+class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
+    """With no configuration, the bytes received at the serial input become their own table, one row per byte.
+
+    A spec 3.0 file where the six bytes of "SERIAL" were injected at the serial input, beside the packets of the
+    digital input port. The serial packets (identifier 0 with bit 7 of the insertion reason) are not in the digital
+    input table.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_ascii_characters"
+        / "serial_input_ascii_characters.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 178 packets of identifier 0, 172 of them of the digital input port.
+    expected_rows_per_table = {"DigitalInputs": 172, "SerialInput": 6, "Comments": 1, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "SerialInput": ("timestamp", "received_byte"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_event_type = {
+            "event_name": "serial_input",
+            "columns": {
+                "received_byte": {
+                    "column_name": "received_byte",
+                    "description": "The byte received at the serial input, from 0 to 255.",
+                },
+            },
+        }
+        event_type = metadata["Events"]["blackrock_events"]["event_types"]["serial_input"]
+        assert event_type == expected_event_type
+
+        # The serial packets do not read as an insertion reason of the digital input.
+        insertion_reason = metadata["Events"]["blackrock_events"]["event_types"]["digital_inputs"]["columns"][
+            "insertion_reason"
+        ]
+        expected_labels = ["data_lines_changed", "strobe_pin_rose"]
+        labels = list(insertion_reason["column_categories"]["labels"])
+        assert labels == expected_labels
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        serial_input = nwbfile.events["SerialInput"]
+
+        # The six packets with insertion reason 129 of the file, in samples over the 30 kHz of the header.
+        expected_timestamps = np.array([172418, 205984, 237722, 269452, 301214, 332984]) / 30_000
+        timestamps = serial_input["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The bytes are 83, 69, 82, 73, 65 and 76, the characters of "SERIAL".
+        expected_received_bytes = [83, 69, 82, 73, 65, 76]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
+
+
+class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
+    """A byte of 0, a byte with the high bit set and a repeated byte are each one row of the serial input table.
+
+    A spec 3.0 file where the bytes 00 01 7f 80 ff 41 41 were injected at the serial input, beside the packets of
+    the digital input port.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_zero_high_bit_and_repeated_bytes"
+        / "serial_input_zero_high_bit_and_repeated_bytes.nev"
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 181 packets of identifier 0, 174 of them of the digital input port.
+    expected_rows_per_table = {"DigitalInputs": 174, "SerialInput": 7, "Comments": 1, "RecordingEvents": 2}
+    expected_columns_per_table = {
+        "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
+        "SerialInput": ("timestamp", "received_byte"),
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        serial_input = nwbfile.events["SerialInput"]
+
+        # The seven packets with insertion reason 129 of the file, in samples over the 30 kHz of the header.
+        expected_timestamps = np.array([160214, 193929, 225641, 257560, 289296, 320957, 352707]) / 30_000
+        timestamps = serial_input["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        # The repeated byte 65 gives two rows and the byte 0 is kept. The byte 255 is not read as signed.
+        expected_received_bytes = [0, 1, 127, 128, 255, 65, 65]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
+
+
+class TestSerialInputByteSelectedByValue(EventsInterfaceTestMixin):
+    """Selecting the byte 65 of the serial input with ``event_selection`` writes one event type with its two events."""
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "serial_input_zero_high_bit_and_repeated_bytes"
+        / "serial_input_zero_high_bit_and_repeated_bytes.nev",
+        event_extraction_configuration={
+            "byte_65": {
+                "event_source": "serial_input",
+                "event_selection": {"received_byte": [65]},
+            }
+        },
+    )
+    expected_temporal_alignment_keys = ("byte_65",)
+    expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    expected_rows_per_table = {"Byte65": 2}
+    expected_columns_per_table = {"Byte65": ("timestamp", "received_byte")}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        byte_65 = nwbfile.events["Byte65"]
+
+        # The byte 65 is the sixth and seventh byte of the file.
+        expected_timestamps = np.array([320957, 352707]) / 30_000
+        timestamps = byte_65["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        expected_received_bytes = [65, 65]
+        received_bytes = list(byte_65["received_byte"][:])
+        assert received_bytes == expected_received_bytes
+
+
+class TestRecordingEventsByDefault(EventsInterfaceTestMixin):
+    """With no configuration, the recording events become one table, one row per packet.
+
+    A spec 3.0 file with PTP timestamps in nanoseconds, where a recording was started, paused, resumed and stopped.
+    The file also holds a comment and a button trigger, which is not read, and no digital input packets.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH
+        / "blackrock"
+        / "version_3_0"
+        / "events"
+        / "recording_events_and_button_trigger"
+        / "recording_events_and_button_trigger.nev"
+    )
+    expected_temporal_alignment_keys = ("comments", "recording_events")
+    expected_event_sources = ("comments", "recording_events")
+    expected_rows_per_table = {"Comments": 1, "RecordingEvents": 4}
+    expected_columns_per_table = {
+        "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
+        "RecordingEvents": ("timestamp", "reason"),
+    }
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_event_type = {
+            "event_name": "recording_events",
+            "event_description": (
+                "The starts, stops, pauses and resumes of the recording with a Blackrock acquisition system, as the "
+                "system wrote them to the event file. The timestamp of an event is the one stored in its packet."
+            ),
+            "columns": {
+                "reason": {
+                    "column_name": "reason",
+                    "description": "What happened to the recording: it started, stopped, paused or resumed.",
+                    "column_categories": {
+                        "labels": {"start": "start", "stop": "stop", "pause": "pause", "resume": "resume"},
+                        "meanings": {
+                            "start": "The recording started.",
+                            "stop": "The recording stopped.",
+                            "pause": "The recording was paused.",
+                            "resume": "The recording resumed after a pause.",
+                        },
+                    },
+                }
+            },
+        }
+        event_type = metadata["Events"]["blackrock_events"]["event_types"]["recording_events"]
+        assert event_type == expected_event_type
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        recording_events = nwbfile.events["RecordingEvents"]
+
+        # The four recording event packets (identifier 0xFFF9) of the file, in nanoseconds. A time this large is
+        # written to about a quarter of a microsecond, so the times are compared to the microsecond.
+        expected_timestamps = (
+            np.array([1793159866930678947, 1793159872500679855, 1793159876120680504, 1793159907350685468])
+            / 1_000_000_000
+        )
+        timestamps = recording_events["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps, rtol=0, atol=1e-6)
+
+        # The event reasons of the packets are 0, 2, 3 and 1.
+        expected_reasons = ["start", "pause", "resume", "stop"]
+        reasons = list(recording_events["reason"][:])
+        assert reasons == expected_reasons
+
+
+class TestRecordingEventsInTicks(EventsInterfaceTestMixin):
+    """The recording events of a file that counts ticks are written at their stored timestamps.
+
+    A spec 3.0 file from Blackrock with a start and a stop, and with the timestamps in ticks at 30 kHz. The file also
+    holds spike packets besides them.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_3_0" / "file_spec_3_0.nev",
+    )
+    expected_temporal_alignment_keys = ("recording_events",)
+    expected_event_sources = ("recording_events",)
+    expected_rows_per_table = {"RecordingEvents": 2}
+    expected_columns_per_table = {"RecordingEvents": ("timestamp", "reason")}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        recording_events = nwbfile.events["RecordingEvents"]
+
+        # The two packets have the timestamps 26810700 and 27111000, in samples over the 30 kHz of the header, and
+        # the event reasons 0 and 1.
+        expected_timestamps = np.array([26810700, 27111000]) / 30_000
+        timestamps = recording_events["timestamp"][:]
+        assert np.allclose(timestamps, expected_timestamps)
+
+        expected_reasons = ["start", "stop"]
+        reasons = list(recording_events["reason"][:])
+        assert reasons == expected_reasons
+
+
 class TestBlackrockEventsInterfaceEdgeCases:
     """The files and configurations the interface refuses."""
 
     def test_detection_without_capture_mode_raises(self):
         file_path = ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev"
         configuration = {
-            "line_0": {"event_source": "digital_inputs", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+            "line_0": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
         }
 
         expected_message = (
@@ -536,12 +888,38 @@ class TestBlackrockEventsInterfaceEdgeCases:
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
 
-    def test_file_without_digital_input_or_comment_packets_raises(self):
+    def test_file_without_digital_input_serial_input_comment_or_recording_event_packets_raises(self):
         # This file holds spike packets only.
         file_path = (
             ECEPHY_DATA_PATH / "blackrock" / "version_2_0" / "spikes" / "packet_bytes_110" / "packet_bytes_110.nev"
         )
 
-        expected_message = "'packet_bytes_110.nev' holds no digital input or comment packets."
+        expected_message = (
+            "'packet_bytes_110.nev' holds no digital input, serial input, comment or recording event packets."
+        )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path)
+
+    def test_event_detection_on_serial_input_raises(self):
+        file_path = (
+            ECEPHY_DATA_PATH
+            / "blackrock"
+            / "version_3_0"
+            / "events"
+            / "serial_input_ascii_characters"
+            / "serial_input_ascii_characters.nev"
+        )
+        configuration = {
+            "line_0": {
+                "event_source": "serial_input",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            }
+        }
+
+        # The bits of a serial byte are not wired lines, so the serial input supports only `event_selection`.
+        expected_message = (
+            "Event extraction entry 'line_0' requests unsupported operations ['event_detection'] for source "
+            "'serial_input'. Supported operations: ['event_selection']."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)

@@ -400,7 +400,7 @@ _TIMESTAMP_ESTIMATES = {
 
 def _detect_occurrences(
     entry: dict, trace: np.ndarray, timestamps: np.ndarray | Callable[[np.ndarray], np.ndarray]
-) -> tuple[np.ndarray, np.ndarray | None]:
+) -> tuple[np.ndarray, np.ndarray | None, dict[str, np.ndarray]]:
     """Detect the occurrences of one resolved ``event_extraction_configuration`` entry on a sampled signal.
 
     ``signal_conditioning`` cuts an analog signal into a line. Otherwise ``detection.lines`` picks the line
@@ -424,20 +424,31 @@ def _detect_occurrences(
         The time of each occurrence, in seconds.
     durations : numpy.ndarray or None
         The duration of each occurrence when ``on_change`` has an ``end``, otherwise ``None``.
+    payload : dict of str to numpy.ndarray
+        The ``line_change`` of each occurrence, ``"rising"`` or ``"falling"``, and the ``line_index`` from
+        ``detection.lines`` for an entry that reads a line of its source. An entry using ``signal_conditioning``
+        has no line position, so it gets no ``line_index``. ``_on_change_columns`` in ``tools/events.py`` gives
+        their metadata.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     if "signal_conditioning" in entry:
         line = _condition_signal(trace, entry["signal_conditioning"])
     else:
         line = _condition_signal(trace, {"bits": detection["lines"]})
     reading = _ON_CHANGE_READINGS[(detection["on_change"]["onset"], detection["on_change"].get("end"))]
     onset_samples, offset_samples = _detect_events(line, reading)
-    return _samples_to_seconds(
+    onsets, durations = _samples_to_seconds(
         onset_samples=onset_samples,
         offset_samples=offset_samples,
         timestamps=timestamps,
         event_time_convention=_TIMESTAMP_ESTIMATES[detection.get("timestamp_estimate", "first_sample_after_change")],
     )
+    payload = {}
+    if "signal_conditioning" not in entry:
+        payload["line_index"] = np.full(len(onsets), detection["lines"][0])
+    # The onset sample is the first at the new level, so a high line there is a rising change.
+    payload["line_change"] = np.where(line[onset_samples] > 0, "rising", "falling")
+    return onsets, durations, payload
 
 
 def _detect_code_changes(
@@ -466,7 +477,7 @@ def _detect_code_changes(
     lines_codes : numpy.ndarray
         The code each occurrence changed to, as the narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = detection["lines"]
     code = _select_bits(trace=trace, bits=lines)
     onset_samples, _ = _detect_events(code, "value_change")
@@ -506,7 +517,7 @@ def _detect_strobed_codes(
     lines_codes : numpy.ndarray
         The code read at each strobe, as the narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = detection["lines"]
     strobe = detection["on_strobe"]
     code = _select_bits(trace=trace, bits=lines)
@@ -562,7 +573,7 @@ def _detect_pattern_changes(
         The code the lines changed to at each onset, ``detection.lines[k]`` supplying bit ``k``, as the
         narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = list(detection["lines"])
     on_pattern = detection["on_pattern"]
     code = _select_bits(trace=trace, bits=lines)
