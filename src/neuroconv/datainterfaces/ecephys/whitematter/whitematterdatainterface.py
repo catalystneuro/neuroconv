@@ -25,19 +25,27 @@ class WhiteMatterRecordingInterface(BaseRecordingExtractorInterface):
         return WhiteMatterRecordingExtractor
 
     def _initialize_extractor(self, interface_kwargs: dict):
-        """Override to pop all_annotations since WhiteMatter extractor doesn't support it."""
+        """Initialize a single file or concatenate ordered parts."""
         self.extractor_kwargs = interface_kwargs.copy()
         self.extractor_kwargs.pop("verbose", None)
         self.extractor_kwargs.pop("es_key", None)
         self.extractor_kwargs.pop("all_annotations", None)
 
         extractor_class = self.get_extractor_class()
-        extractor_instance = extractor_class(**self.extractor_kwargs)
-        return extractor_instance
+        file_path = self.extractor_kwargs["file_path"]
+        if not isinstance(file_path, list):
+            return extractor_class(**self.extractor_kwargs)
+        if not file_path:
+            raise ValueError("file_path must include at least one WhiteMatter recording file.")
+
+        from spikeinterface import concatenate_recordings
+
+        recordings = [extractor_class(**(self.extractor_kwargs | {"file_path": part})) for part in file_path]
+        return concatenate_recordings(recordings)
 
     def __init__(
         self,
-        file_path: FilePath,
+        file_path: FilePath | list[FilePath],
         *,
         sampling_frequency: float,
         num_channels: int,
@@ -49,12 +57,13 @@ class WhiteMatterRecordingInterface(BaseRecordingExtractorInterface):
         channels_to_exclude: list | None = None,
     ):
         """
-        Initialize reading of OpenEphys binary recording.
+        Initialize reading of a WhiteMatter binary recording.
 
         Parameters
         ----------
-        file_path : Path
-            Path to the binary file.
+        file_path : Path or list of Path
+            Path to one binary file, or paths to consecutive parts in chronological order. All parts must use the
+            same sampling frequency and channel layout. The samples in the supplied order are treated as continuous.
         sampling_frequency : float
             The sampling frequency.
         num_channels : int
