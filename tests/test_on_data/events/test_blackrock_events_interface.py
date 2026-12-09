@@ -643,7 +643,7 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
     expected_rows_per_table = {"DigitalInputs": 172, "SerialInput": 6, "Comments": 1, "RecordingEvents": 2}
     expected_columns_per_table = {
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
-        "SerialInput": ("timestamp", "unparsed_data"),
+        "SerialInput": ("timestamp", "received_byte"),
         "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "RecordingEvents": ("timestamp", "reason"),
     }
@@ -652,8 +652,8 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
         expected_event_type = {
             "event_name": "serial_input",
             "columns": {
-                "unparsed_data": {
-                    "column_name": "unparsed_data",
+                "received_byte": {
+                    "column_name": "received_byte",
                     "description": "The byte received at the serial input, from 0 to 255.",
                 },
             },
@@ -678,9 +678,9 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The bytes are 83, 69, 82, 73, 65 and 76, the characters of "SERIAL".
-        expected_unparsed_data = [83, 69, 82, 73, 65, 76]
-        unparsed_data = list(serial_input["unparsed_data"][:])
-        assert unparsed_data == expected_unparsed_data
+        expected_received_byte = [83, 69, 82, 73, 65, 76]
+        received_byte = list(serial_input["received_byte"][:])
+        assert received_byte == expected_received_byte
 
         # The file has 178 packets of identifier 0, 172 of them of the digital input port.
         expected_number_of_digital_packets = 172
@@ -709,7 +709,7 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
     expected_rows_per_table = {"DigitalInputs": 174, "SerialInput": 7, "Comments": 1, "RecordingEvents": 2}
     expected_columns_per_table = {
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
-        "SerialInput": ("timestamp", "unparsed_data"),
+        "SerialInput": ("timestamp", "received_byte"),
         "Comments": ("timestamp", "comment", "start_to_entry_duration", "color"),
         "RecordingEvents": ("timestamp", "reason"),
     }
@@ -725,9 +725,9 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The repeated byte 65 gives two rows and the byte 0 is kept. The byte 255 is not read as signed.
-        expected_unparsed_data = [0, 1, 127, 128, 255, 65, 65]
-        unparsed_data = list(serial_input["unparsed_data"][:])
-        assert unparsed_data == expected_unparsed_data
+        expected_received_byte = [0, 1, 127, 128, 255, 65, 65]
+        received_byte = list(serial_input["received_byte"][:])
+        assert received_byte == expected_received_byte
 
         # The file has 181 packets of identifier 0, 174 of them of the digital input port.
         expected_number_of_digital_packets = 174
@@ -736,7 +736,7 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
 
 
 class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
-    """Separating the serial input by `unparsed_data` makes one event type per byte value."""
+    """Separating the serial input by `received_byte` makes one event type per byte value."""
 
     data_interface_cls = BlackrockEventsInterface
     interface_kwargs = dict(
@@ -749,7 +749,7 @@ class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "serial_bytes": {
                 "event_source": "serial_input",
-                "separation": {"by_payload_fields": ["unparsed_data"], "select": "all"},
+                "separation": {"by_payload_fields": ["received_byte"], "select": "all"},
             }
         },
     )
@@ -771,19 +771,19 @@ class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
         "SerialBytes65": 2,
     }
     expected_columns_per_table = {
-        "SerialBytes0": ("timestamp", "unparsed_data"),
-        "SerialBytes1": ("timestamp", "unparsed_data"),
-        "SerialBytes127": ("timestamp", "unparsed_data"),
-        "SerialBytes128": ("timestamp", "unparsed_data"),
-        "SerialBytes255": ("timestamp", "unparsed_data"),
-        "SerialBytes65": ("timestamp", "unparsed_data"),
+        "SerialBytes0": ("timestamp", "received_byte"),
+        "SerialBytes1": ("timestamp", "received_byte"),
+        "SerialBytes127": ("timestamp", "received_byte"),
+        "SerialBytes128": ("timestamp", "received_byte"),
+        "SerialBytes255": ("timestamp", "received_byte"),
+        "SerialBytes65": ("timestamp", "received_byte"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
         # The bytes are described as bytes of the serial input, not as digital input values.
         columns = metadata["Events"]["blackrock_events"]["event_types"]["serial_bytes_65"]["columns"]
         expected_description = "The byte received at the serial input, from 0 to 255."
-        assert columns["unparsed_data"]["description"] == expected_description
+        assert columns["received_byte"]["description"] == expected_description
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)

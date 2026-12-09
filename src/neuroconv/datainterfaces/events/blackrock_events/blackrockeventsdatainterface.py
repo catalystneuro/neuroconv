@@ -19,7 +19,7 @@ from ....utils import DeepDict
 
 # The payload fields of an event, each with its description. The column is named after the field. The first two
 # are the fields of a digital input packet, the code is added when events are detected, the next three are
-# those of a comment, and the last is that of a recording event.
+# those of a comment, the next is that of a recording event, and the last is the byte of the serial input.
 _COLUMN_DESCRIPTIONS = {
     "unparsed_data": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
     "insertion_reason": (
@@ -40,10 +40,8 @@ _COLUMN_DESCRIPTIONS = {
     ),
     "color": "The RGBA color code recorded with the comment, in hexadecimal. Empty when none was recorded.",
     "reason": "What happened to the recording: it started, stopped, paused or resumed.",
+    "received_byte": "The byte received at the serial input, from 0 to 255.",
 }
-
-# The description of ``unparsed_data`` on the serial input, where it is the byte received.
-_SERIAL_BYTE_DESCRIPTION = "The byte received at the serial input, from 0 to 255."
 
 # The description of the table of comments.
 _COMMENTS_DESCRIPTION = (
@@ -105,7 +103,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
     one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
     (``unparsed_data``) and the ``insertion_reason`` of the packet as columns. The bytes received at the serial
     input are the source ``serial_input``, written by default as their own table, one row per byte, with the byte
-    (``unparsed_data``, from 0 to 255) as the column. Each byte is its own row, so they are not joined into text
+    (``received_byte``, from 0 to 255) as the column. Each byte is its own row, so they are not joined into text
     and the end of packet character is not read. The serial settings, such as the baud rate, are not in the event
     file. The comments are the source ``comments``, written by default as their own table, one row per comment at
     the moment it was started, with the text (``comment``), the time from its start to its entry into the
@@ -148,7 +146,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             Entries keyed by the event type identifier, each on the source ``"digital_inputs"``, ``"serial_input"``,
             ``"comments"`` or ``"recording_events"``. ``separation`` makes one event type per value of a payload
             field, for example ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a
-            strobe, or for the bytes of the serial input.
+            strobe, or ``{"by_payload_fields": ["received_byte"], "select": "all"}`` for the bytes of the serial input.
             ``event_detection`` reads events on the lines of the digital input port only, not on ``"serial_input"``,
             bit ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"``
             every packet holds the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and
@@ -279,10 +277,6 @@ class BlackrockEventsInterface(BaseEventsInterface):
                     }
                     for field_source_id in events.payload
                 }
-                if self._source_by_event_type[event_type_source_id] == "serial_input" and (
-                    "unparsed_data" in events.payload
-                ):
-                    entry["columns"]["unparsed_data"]["description"] = _SERIAL_BYTE_DESCRIPTION
             if "line_change" in events.payload:
                 entry["columns"]["line_change"]["column_categories"] = {
                     "labels": {"rising": "rising", "falling": "falling"}
@@ -320,12 +314,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
         configuration = self._event_extraction_configuration
         if configuration is None:
             self._events_data_dict = {source: self._read_packets(source) for source in self._available_sources}
-            self._source_by_event_type = {source: source for source in self._available_sources}
             return self._events_data_dict
 
         events_data_dict = {}
         entry_by_event_type = {}
-        self._source_by_event_type = {}
         for entry_name, entry in configuration.items():
             if "event_detection" in entry:
                 events = self._detect_on_digital_inputs(entry)
@@ -340,7 +332,6 @@ class BlackrockEventsInterface(BaseEventsInterface):
                     )
                 events_data_dict[event_type_source_id] = event_type_events
                 entry_by_event_type[event_type_source_id] = entry_name
-                self._source_by_event_type[event_type_source_id] = entry["event_source"]
         self._events_data_dict = events_data_dict
         return self._events_data_dict
 
@@ -354,7 +345,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 payload["lines_pattern"] = np.asarray([format(int(value), "016b") for value in packets["value"]])
         elif source == "serial_input":
             packets = self._events.serial_events
-            payload = dict(unparsed_data=packets["value"])
+            payload = dict(received_byte=packets["value"])
         elif source == "recording_events":
             packets = self._events.recording_events
             payload = dict(reason=packets["reason"])
