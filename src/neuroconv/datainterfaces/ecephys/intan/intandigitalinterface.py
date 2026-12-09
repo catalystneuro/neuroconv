@@ -141,17 +141,17 @@ class IntanDigitalInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 channel_id: {
                     "event_source": port,
-                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for port, lines in self._port_lines.items()
                 for line, channel_id in lines.items()
             }
 
-        available_sources = {port: {"supported_operations": ["detection"]} for port in self._port_lines}
+        available_sources = {port: {"supported_operations": ["event_detection"]} for port in self._port_lines}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
             port = entry["event_source"]
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             if line not in self._port_lines[port]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {port!r}, which the file did "
@@ -260,7 +260,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         channel_ids_by_port = {}
         for entry in self._event_extraction_configuration.values():
             port = entry["event_source"]
-            channel_id = self._port_lines[port][entry["detection"]["lines"][0]]
+            channel_id = self._port_lines[port][entry["event_detection"]["lines"][0]]
             channel_ids_by_port.setdefault(port, []).append(channel_id)
         traces_by_channel_id = {}
         for port, channel_ids in channel_ids_by_port.items():
@@ -272,7 +272,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
             port = entry["event_source"]
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
             trace = traces_by_channel_id[port, self._port_lines[port][line]]
             # python-neo hands each recorded line over as its own 0/1 channel. Placing it back at its

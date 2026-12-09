@@ -1,6 +1,10 @@
 Behavior
 ========
 
+Anipose
+-------
+.. autoclass:: neuroconv.datainterfaces.behavior.anipose.aniposedatainterface.AniposeInterface
+
 Audio
 -----
 .. automodule:: neuroconv.datainterfaces.behavior.audio.audiointerface
@@ -28,6 +32,10 @@ EthoVision
 .. autoclass:: neuroconv.datainterfaces.behavior.ethovision.ethovisiontrackinterface.EthoVisionTrackInterface
 
 .. autoclass:: neuroconv.datainterfaces.behavior.ethovision.ethovisionmanualscoringinterface.EthoVisionManualScoringInterface
+
+Facemap
+-------
+.. autoclass:: neuroconv.datainterfaces.behavior.facemap.facemapdatainterface.FacemapInterface
 
 FicTrac
 -------

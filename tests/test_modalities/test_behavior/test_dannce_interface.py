@@ -119,6 +119,15 @@ def _synthetic_calibration_values(camera_index: int) -> dict:
     )
 
 
+def _to_matlab_form(values: dict) -> dict:
+    """The ``K`` and ``r`` a MATLAB calibration file stores for the synthetic values: transposed to the row-vector
+    convention, with the principal point in the 1-based pixels of MATLAB, as caldannce writes them."""
+    intrinsic_matrix = values["intrinsic_matrix"].copy()
+    intrinsic_matrix[0, 2] += 1
+    intrinsic_matrix[1, 2] += 1
+    return dict(K=intrinsic_matrix.T, r=values["rotation_matrix"].T)
+
+
 @pytest.fixture(params=["hires_", "kyle_"])
 def params_calibration_dir(request, tmp_path):
     """Create a directory of '<prefix>camN_params.mat' files (one per camera), plus a decoy '.old'
@@ -133,8 +142,7 @@ def params_calibration_dir(request, tmp_path):
         savemat(
             str(calibration_dir / f"{prefix}cam{i + 1}_params.mat"),
             dict(
-                K=values["intrinsic_matrix"],
-                r=values["rotation_matrix"],
+                **_to_matlab_form(values),
                 t=values["translation_vector"].reshape(1, 3),
                 RDistort=values["distortion_coefficients"][:2].reshape(1, 2),
                 TDistort=values["distortion_coefficients"][2:].reshape(1, 2),
@@ -180,8 +188,7 @@ def label3d_calibration_mat_file(tmp_path):
     for i in range(len(camera_names)):
         values = _synthetic_calibration_values(i)
         params[0, i] = {
-            "K": values["intrinsic_matrix"],
-            "r": values["rotation_matrix"],
+            **_to_matlab_form(values),
             "t": values["translation_vector"],
             "RDistort": values["distortion_coefficients"][:2],
             "TDistort": values["distortion_coefficients"][2:],

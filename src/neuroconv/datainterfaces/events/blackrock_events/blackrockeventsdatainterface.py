@@ -1,4 +1,4 @@
-"""Interface for the digital input, serial input and comment events of a Blackrock event file (``.nev``)."""
+"""Interface for the digital input, serial input, comment and recording events of a Blackrock event file (``.nev``)."""
 
 import warnings
 from typing import Literal
@@ -18,8 +18,8 @@ from ....tools.signal_processing import (
 from ....utils import DeepDict
 
 # The payload fields of an event, each with its description. The column is named after the field. The first two
-# are the fields of a digital input packet, the code is added when events are detected, and the last three are
-# those of a comment.
+# are the fields of a digital input packet, the code is added when events are detected, the next three are
+# those of a comment, and the last is that of a recording event.
 _COLUMN_DESCRIPTIONS = {
     "unparsed_data": "The native digital input value stored in this packet. Its interpretation depends on capture mode.",
     "insertion_reason": (
@@ -39,6 +39,7 @@ _COLUMN_DESCRIPTIONS = {
         "comment was not recorded."
     ),
     "color": "The RGBA color code recorded with the comment, in hexadecimal. Empty when none was recorded.",
+    "reason": "What happened to the recording: it started, stopped, paused or resumed.",
 }
 
 # The description of ``unparsed_data`` on the serial input, where it is the byte received.
@@ -51,6 +52,24 @@ _COMMENTS_DESCRIPTION = (
     "programs can also write comments, for example notices of data loss. The timestamp of a comment is the start "
     "recorded with it, which for a comment typed in Central is the first keystroke. When the start was not recorded, "
     "the timestamp is the moment the comment was completed."
+)
+
+# The description of the table of recording events.
+_RECORDING_EVENTS_DESCRIPTION = (
+    "The starts, stops, pauses and resumes of the recording with a Blackrock acquisition system, as the system "
+    "wrote them to the event file. The timestamp of an event is the one stored in its packet."
+)
+
+# The words the reader gives for the reason of a recording event, each with its meaning. A number the file
+# specification does not define reads ``unknown_<number>`` and takes the meaning below them.
+_RECORDING_EVENT_REASON_MEANINGS = {
+    "start": "The recording started.",
+    "stop": "The recording stopped.",
+    "pause": "The recording was paused.",
+    "resume": "The recording resumed after a pause.",
+}
+_UNKNOWN_RECORDING_EVENT_REASON_MEANING = (
+    "The file specification does not define this value. What happened to the recording is not known."
 )
 
 # The words the reader gives for the insertion reason of a packet, each with its meaning. A value the file
@@ -79,7 +98,8 @@ _FULL_WORD_CAPTURE_MODES = ("16-bit on bit changes", "16-bit on word strobe")
 
 
 class BlackrockEventsInterface(BaseEventsInterface):
-    """Data interface for the digital input, serial input and comment events of a Blackrock event file (``.nev``).
+    """Data interface for the digital input, serial input, comment and recording events of a Blackrock event file
+    (``.nev``).
 
     The packets of the 16-bit digital input port are the source ``digital_inputs``. By default they are written as
     one ``pynwb.event.EventsTable`` in ``nwbfile.events``, one row per packet, with the digital input value
@@ -89,8 +109,10 @@ class BlackrockEventsInterface(BaseEventsInterface):
     and the end of packet character is not read. The serial settings, such as the baud rate, are not in the event
     file. The comments are the source ``comments``, written by default as their own table, one row per comment at
     the moment it was started, with the text (``comment``), the time from its start to its entry into the
-    recording (``start_to_entry_duration``) and its ``color``. The other kinds of event packet in the file, such
-    as recording events, are not read.
+    recording (``start_to_entry_duration``) and its ``color``. The recording events are the source
+    ``recording_events``, written by default as their own table, one row per packet, with the ``reason`` of the
+    event (``start``, ``stop``, ``pause`` or ``resume``). The other kinds of event packet in the file, such as
+    button triggers, are not read.
 
     The stored digital input value depends on the capture mode. It can contain the states of the port lines
     or identify the lines that changed in one direction. The interface preserves the value as stored, and reads
@@ -104,7 +126,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
     display_name = "Blackrock Events"
     keywords = ("events", "Blackrock", "TTL")
     associated_suffixes = (".nev",)
-    info = "Interface for converting the digital input, serial input and comment events of Blackrock event files."
+    info = "Interface for converting the digital input, serial input, comment and recording events of Blackrock event files."
 
     @validate_call
     def __init__(
@@ -123,12 +145,12 @@ class BlackrockEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to the Blackrock event file (``.nev``).
         event_extraction_configuration : dict, optional
-            Entries keyed by the event type identifier, each on the source ``"digital_inputs"``, ``"serial_input"`` or
-            ``"comments"``. ``separation`` makes one event type per value of a payload field, for example
-            ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a strobe, or for the
-            bytes of the serial input.
-            ``detection`` reads events on the lines of the digital input port only, not on ``"serial_input"``, bit
-            ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"``
+            Entries keyed by the event type identifier, each on the source ``"digital_inputs"``, ``"serial_input"``,
+            ``"comments"`` or ``"recording_events"``. ``separation`` makes one event type per value of a payload
+            field, for example ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a
+            strobe, or for the bytes of the serial input.
+            ``event_detection`` reads events on the lines of the digital input port only, not on ``"serial_input"``,
+            bit ``k`` being line ``k``, and needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"``
             every packet holds the state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and
             ``on_pattern`` all apply. The first packet has no earlier state to change from, so it is never an event.
             With ``"16-bit on rising edge"`` or ``"16-bit on falling edge"`` a packet holds only the lines that changed,
@@ -139,7 +161,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             strobe"``, ``"16-bit on bit changes"``, ``"16-bit on rising edge"``, ``"16-bit on falling edge"``,
             ``"8-bit strobe / 8-bit bit changes"``, ``"8-bit strobe / 8-bit bit rising edge"`` or ``"8-bit
             strobe / 8-bit bit falling edge"``. The event file does not record it. Required only when an entry
-            uses ``detection``. With ``"16-bit on bit changes"`` or ``"16-bit on word strobe"`` the packets of the
+            uses ``event_detection``. With ``"16-bit on bit changes"`` or ``"16-bit on word strobe"`` the packets of the
             port also carry ``lines_pattern``, their value as the state of the 16 lines.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
@@ -151,14 +173,17 @@ class BlackrockEventsInterface(BaseEventsInterface):
         self._events = read_event_file(file_path)
         available_sources = {}
         if len(self._events.digital_events) > 0:
-            available_sources["digital_inputs"] = {"supported_operations": ["detection", "separation"]}
+            available_sources["digital_inputs"] = {"supported_operations": ["event_detection", "separation"]}
         if len(self._events.serial_events) > 0:
             available_sources["serial_input"] = {"supported_operations": ["separation"]}
         if len(self._events.comments) > 0:
             available_sources["comments"] = {"supported_operations": ["separation"]}
+        if len(self._events.recording_events) > 0:
+            available_sources["recording_events"] = {"supported_operations": ["separation"]}
         if not available_sources:
             raise ValueError(
-                f"'{self._events.file_path.name}' holds no digital input, serial input or comment packets."
+                f"'{self._events.file_path.name}' holds no digital input, serial input, comment or recording event "
+                "packets."
             )
         insertion_reasons = self._events.digital_events["insertion_reason"]
         is_reserved = np.char.startswith(insertion_reasons, "reserved_")
@@ -172,10 +197,21 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 "an issue at https://github.com/catalystneuro/neuroconv/issues",
                 stacklevel=2,
             )
+        reasons = self._events.recording_events["reason"]
+        is_unknown = np.char.startswith(reasons, "unknown_")
+        if is_unknown.any():
+            warnings.warn(
+                f"'{self._events.file_path.name}' has {int(is_unknown.sum())} recording event packets with a "
+                "reason that the Blackrock file specification does not define. They are kept in the source "
+                f"'recording_events' with 'reason' set to {', '.join(sorted(set(reasons[is_unknown].tolist())))}. "
+                "If you know what produced these packets, or can share the file, please open an issue at "
+                "https://github.com/catalystneuro/neuroconv/issues",
+                stacklevel=2,
+            )
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in (configuration or {}).items():
-            if "detection" in entry:
-                _check_detection(entry_name, entry["detection"], digital_inputs_capture_mode)
+            if "event_detection" in entry:
+                _check_detection(entry_name, entry["event_detection"], digital_inputs_capture_mode)
         self._event_extraction_configuration = configuration
         self._digital_inputs_capture_mode = digital_inputs_capture_mode
         self._available_sources = list(available_sources)
@@ -200,8 +236,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            The sources with at least one packet in the file, out of ``"digital_inputs"``, ``"serial_input"`` and
-            ``"comments"``, in that order.
+            The sources with at least one packet in the file, out of ``"digital_inputs"``, ``"serial_input"``,
+            ``"comments"`` and ``"recording_events"``, in that order.
         """
         events = read_event_file(file_path)
         sources = []
@@ -211,6 +247,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
             sources.append("serial_input")
         if len(events.comments) > 0:
             sources.append("comments")
+        if len(events.recording_events) > 0:
+            sources.append("recording_events")
         return sources
 
     def get_metadata(self) -> DeepDict:
@@ -231,6 +269,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
             entry = {"event_name": event_type_source_id}
             if "comment" in events.payload:
                 entry["event_description"] = _COMMENTS_DESCRIPTION
+            if "reason" in events.payload:
+                entry["event_description"] = _RECORDING_EVENTS_DESCRIPTION
             if events.payload:
                 entry["columns"] = {
                     field_source_id: {
@@ -258,6 +298,17 @@ class BlackrockEventsInterface(BaseEventsInterface):
                         for reason in reasons
                     },
                 }
+            if "reason" in events.payload:
+                # The four reasons of the specification are always declared, and any other when the file holds it.
+                reasons = ["start", "stop", "pause", "resume"]
+                reasons += sorted(set(self._events.recording_events["reason"].tolist()) - set(reasons))
+                entry["columns"]["reason"]["column_categories"] = {
+                    "labels": {reason: reason for reason in reasons},
+                    "meanings": {
+                        reason: _RECORDING_EVENT_REASON_MEANINGS.get(reason, _UNKNOWN_RECORDING_EVENT_REASON_MEANING)
+                        for reason in reasons
+                    },
+                }
             metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = entry
         return metadata
 
@@ -276,7 +327,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         entry_by_event_type = {}
         self._source_by_event_type = {}
         for entry_name, entry in configuration.items():
-            if "detection" in entry:
+            if "event_detection" in entry:
                 events = self._detect_on_digital_inputs(entry)
             else:
                 events = self._read_packets(entry["event_source"])
@@ -294,7 +345,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
         return self._events_data_dict
 
     def _read_packets(self, source: str) -> _EventsData:
-        """The occurrences of a source as stored: the digital input packets, the serial input bytes or the comments."""
+        """The occurrences of a source as stored: the digital input packets, the serial input bytes, the comments or
+        the recording events."""
         if source == "digital_inputs":
             packets = self._events.digital_events
             payload = dict(unparsed_data=packets["value"], insertion_reason=packets["insertion_reason"])
@@ -303,6 +355,9 @@ class BlackrockEventsInterface(BaseEventsInterface):
         elif source == "serial_input":
             packets = self._events.serial_events
             payload = dict(unparsed_data=packets["value"])
+        elif source == "recording_events":
+            packets = self._events.recording_events
+            payload = dict(reason=packets["reason"])
         else:
             packets = self._events.comments
             payload = dict(
@@ -314,7 +369,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         return _EventsData(event_type_source_id=source, timestamps=timestamps, payload=payload)
 
     def _detect_on_digital_inputs(self, entry: dict) -> _EventsData:
-        """Read the events of a ``detection`` entry on the lines of the digital input port.
+        """Read the events of a ``event_detection`` entry on the lines of the digital input port.
 
         The detection runs on the packets in their order, so each event is found at the index of the packet that
         starts it, and of the packet that ends it for an event with a duration. Those packets give the event its
@@ -323,7 +378,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         packets = self._events.digital_events
         words = packets["value"]
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
-        detection = entry["detection"]
+        detection = entry["event_detection"]
 
         lines_codes = None
         line_payload = {}
@@ -375,7 +430,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
 
 def _check_detection(entry_name: str, detection: dict, capture_mode: str | None) -> None:
-    """Refuse a ``detection`` the capture mode of the digital input port cannot support."""
+    """Refuse a ``event_detection`` the capture mode of the digital input port cannot support."""
     if capture_mode is None:
         raise ValueError(
             f"Event extraction entry {entry_name!r} detects events on the lines of the digital input port, which "
@@ -400,11 +455,11 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
         return
     if capture_mode == "16-bit on word strobe":
         raise ValueError(
-            f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, where each "
-            "packet is already a word captured at a strobe. Use 'separation' with "
+            f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
+            "where each packet is already a word captured at a strobe. Use 'separation' with "
             "{'by_payload_fields': ['unparsed_data'], 'select': 'all'} to make one event type per word."
         )
     raise ValueError(
-        f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, which the "
-        "interface does not read yet."
+        f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
+        "which the interface does not read yet."
     )

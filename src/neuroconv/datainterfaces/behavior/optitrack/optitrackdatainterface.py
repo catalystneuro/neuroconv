@@ -1,6 +1,8 @@
+import re
 import warnings
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +26,8 @@ from ....tools.pose_estimation import _add_multi_camera_pose_estimation_to_nwbfi
 from ....utils import DeepDict, calculate_regular_series_rate, to_camel_case, to_snake_case
 
 _MOTIVE_CAPTURE_START_TIME_FORMATS = ("%Y-%m-%d %I.%M.%S.%f %p", "%Y-%m-%d %I.%M.%S %p")
+# Some 1.22 exports write Unix time in milliseconds kept to a signed 32-bit integer, which repeats every 2**32 ms
+_SIGNED_32_BIT_MILLISECONDS_CYCLE = timedelta(milliseconds=2**32)
 
 # Used in place of an owner to name the container of labeled markers with no owner in their label, as written by
 # exports in format versions 1.1 and 1.2.
@@ -374,6 +378,18 @@ class OptiTrackInterface(BaseDataInterface):
                 return datetime.strptime(capture_start_time, time_format)
             except ValueError:
                 continue
+        # The wrapped 1.22 form, e.g. '26 Dec 1969 09:27:38 -0500'. The cycle closest to the date in Motive's default
+        # take name, e.g. 'Take 2023-01-24 09.35.03 AM', gives the capture start in UTC
+        take_date = re.match(r"Take (\d{4}-\d{2}-\d{2})", self._header.get("Take Name", ""))
+        if take_date is not None:
+            try:
+                wrapped_start_time = parsedate_to_datetime(capture_start_time)
+            except ValueError:
+                wrapped_start_time = None
+            if wrapped_start_time is not None:
+                take_day = datetime.fromisoformat(take_date.group(1)).replace(tzinfo=timezone.utc)
+                cycles = round((take_day - wrapped_start_time) / _SIGNED_32_BIT_MILLISECONDS_CYCLE)
+                return (wrapped_start_time + cycles * _SIGNED_32_BIT_MILLISECONDS_CYCLE).astimezone(timezone.utc)
         warnings.warn(
             f"Could not parse 'Capture Start Time' from the Motive export (got {capture_start_time!r}). "
             f"Expected one of the formats {_MOTIVE_CAPTURE_START_TIME_FORMATS}. Session start time will not be set "

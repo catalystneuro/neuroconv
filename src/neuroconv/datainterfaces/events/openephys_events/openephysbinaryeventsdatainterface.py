@@ -105,7 +105,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             The event types to write, keyed by output name, each reading the event stream named by its
             ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
-            see the streams. On a digital input stream, ``detection`` with ``lines`` and ``on_change`` keeps the
+            see the streams. On a digital input stream, ``event_detection`` with ``lines`` and ``on_change`` keeps the
             edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
             splits the edges by a payload field such as ``line``. If None (default), every stream with events is
             one table with a row per recorded edge or message.
@@ -126,7 +126,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         available_sources = {
             stream_name: {
                 "supported_operations": (
-                    ["separation"] if stream_sources[0]["kind"] == "text" else ["detection", "separation"]
+                    ["separation"] if stream_sources[0]["kind"] == "text" else ["event_detection", "separation"]
                 )
             }
             for stream_name, stream_sources in self._streams.items()
@@ -228,7 +228,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         """Build the internal event representation from the streams' ``.npy`` arrays, cached after the first call.
 
-        Each entry of the configuration reads every record of its stream. An entry with ``detection`` keeps the
+        Each entry of the configuration reads every record of its stream. An entry with ``event_detection`` keeps the
         edges of its line, or pairs them into pulses, and ``separation`` then splits an entry by payload.
         """
         if self._events_data_dict is not None:
@@ -242,7 +242,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
             timestamps, payload = records_by_stream[stream_name]
             records = _EventsData(event_type_source_id=entry_name, timestamps=timestamps, payload=payload)
-            if "detection" in entry:
+            if "event_detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
                 detected_payload = {
@@ -251,7 +251,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 }
                 if "lines_pattern" in payload:
                     # The watched line at the onset, highest line first, and x for the lines the entry does not read.
-                    line = entry["detection"]["lines"][0]
+                    line = entry["event_detection"]["lines"][0]
                     detected_payload["lines_pattern"] = np.asarray(
                         [
                             "x" * (len(pattern) - 1 - line) + ("1" if change == "rising" else "0") + "x" * line

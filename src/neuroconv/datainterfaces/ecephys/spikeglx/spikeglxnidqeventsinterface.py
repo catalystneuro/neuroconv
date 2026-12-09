@@ -153,7 +153,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         available_sources = {
             signal_source_id: {
                 "supported_operations": (
-                    ["detection"] if descriptor["kind"] == "word" else ["signal_conditioning", "detection"]
+                    ["event_detection"] if descriptor["kind"] == "word" else ["signal_conditioning", "event_detection"]
                 )
             }
             for signal_source_id, descriptor in self._available_signals.items()
@@ -163,7 +163,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             descriptor = self._available_signals[entry["event_source"]]
             if descriptor["kind"] != "word":
                 continue
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             if line not in descriptor["bits"]:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of {entry['event_source']!r}, which the "
@@ -280,7 +280,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 )
                 event_extraction_configuration[event_type_source_id] = {
                     "event_source": signal_source_id,
-                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
         return event_extraction_configuration
 
@@ -307,7 +307,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 entry["signal_conditioning"] = dict(conditioning)
             if "event_time_convention" in spec:
                 detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-            entry["detection"] = detection
+            entry["event_detection"] = detection
             event_extraction_configuration[event_type_source_id] = entry
         return event_extraction_configuration
 

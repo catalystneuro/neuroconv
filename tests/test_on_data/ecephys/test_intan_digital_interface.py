@@ -149,7 +149,10 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
 
     def test_the_lines_of_a_port_are_read_in_one_call(self, monkeypatch):
         configuration = {
-            name: {"event_source": "digital_inputs", "detection": {"lines": [line], "on_change": {"onset": "rising"}}}
+            name: {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [line], "on_change": {"onset": "rising"}},
+            }
             for name, line in (("line_12", 12), ("line_13", 13), ("line_14", 14))
         }
         interface = IntanDigitalInterface(file_path=self.FILE_PATH, event_extraction_configuration=configuration)
@@ -164,7 +167,10 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
 
     def test_unrecorded_line_raises(self):
         configuration = {
-            "camera": {"event_source": "digital_inputs", "detection": {"lines": [7], "on_change": {"onset": "rising"}}}
+            "camera": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [7], "on_change": {"onset": "rising"}},
+            }
         }
         expected_error = (
             "Event extraction entry 'camera' reads line 7 of 'digital_inputs', which the file did not record. "
@@ -194,11 +200,11 @@ class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "DIGITAL-IN-01": {
                 "event_source": "digital_inputs",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
             "DIGITAL-IN-14": {
                 "event_source": "digital_inputs",
-                "detection": {"lines": [13], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [13], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
     )

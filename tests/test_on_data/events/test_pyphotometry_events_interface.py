@@ -237,11 +237,11 @@ class TestPyPhotometryConfiguredIdleLine(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "digital_1": {
                 "event_source": "digital",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
             "digital_2": {
                 "event_source": "digital",
-                "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
     )
@@ -284,7 +284,10 @@ class TestPyPhotometryEventsReadings:
         interface = PyPhotometryEventsInterface(
             file_path=self.file_path,
             event_extraction_configuration={
-                "digital_1": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+                "digital_1": {
+                    "event_source": "digital",
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+                }
             },
         )
         nwbfile = mock_NWBFile()
@@ -301,7 +304,7 @@ class TestPyPhotometryEventsReadings:
             event_extraction_configuration={
                 "digital_1": {
                     "event_source": "digital",
-                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
         )
@@ -313,7 +316,10 @@ class TestPyPhotometryEventsReadings:
     def test_naming_a_line_the_file_does_not_have_is_refused(self):
         """How many lines a file carries depends on its mode, so this is a mistake worth naming."""
         configuration = {
-            "digital_3": {"event_source": "digital", "detection": {"lines": [2], "on_change": {"onset": "rising"}}}
+            "digital_3": {
+                "event_source": "digital",
+                "event_detection": {"lines": [2], "on_change": {"onset": "rising"}},
+            }
         }
         expected_error = (
             "Event extraction entry 'digital_3' reads line 2 of 'digital', which the file did not record. "

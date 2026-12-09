@@ -41,23 +41,20 @@ the take again.
     >>> nwbfile_path = f"{path_to_save_nwbfile}"  # This should be something like: "saved_file.nwb"
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
 
-Some exports do not give a session start time that can be read: exports in format version 1.22 write the
-capture start time as a date in 1969, and some locales write the time of day with a localized AM or PM
-marker, or none. ``get_metadata`` then warns and leaves ``session_start_time`` out, and you set it from
-your own records. A take that kept the name Motive gave it, such as ``Take 2023-01-24 09.35.03 AM``, has the
-capture date and time in its name.
+Exports in format version 1.22 write the capture start time as a date in 1969, Unix time in milliseconds
+kept to a signed 32-bit integer. When the take kept the name Motive gave it, such as
+``Take 2023-01-24 09.35.03 AM``, the date in the name recovers the true start, which ``get_metadata`` sets in
+UTC. When the take was renamed, or when a locale writes the time of day with a localized AM or PM marker or none,
+``get_metadata`` warns and leaves ``session_start_time`` out, and you set it from your own records.
 
 .. code-block:: python
 
-    >>> from datetime import datetime
-    >>>
     >>> file_path = BEHAVIOR_DATA_PATH / "optitrack" / "csv_export" / "version_1_22" / "euler_angles_yxz_meters" / "Take 2023-01-24 09.35.03 AM.csv"
     >>> interface = OptiTrackInterface(file_path=file_path)
     >>> metadata = interface.get_metadata()
-    >>> "session_start_time" in metadata["NWBFile"]
-    False
-    >>> session_start_time = datetime(2023, 1, 24, 9, 35, 3, tzinfo=ZoneInfo("America/New_York"))
-    >>> metadata["NWBFile"].update(session_start_time=session_start_time)
+    >>> session_start_time = metadata["NWBFile"]["session_start_time"]
+    >>> print(session_start_time.astimezone(ZoneInfo("America/Montreal")).isoformat(timespec="seconds"))
+    2023-01-24T09:35:03-05:00
 
 NeuroConv aims to automatically add all the metadata annotations that are present in the source format.
 It is often the case that crucial information is not available there, such as the anatomical location,
