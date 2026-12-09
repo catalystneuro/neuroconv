@@ -666,7 +666,9 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
         insertion_reason = metadata["Events"]["blackrock_events"]["event_types"]["digital_inputs"]["columns"][
             "insertion_reason"
         ]
-        assert list(insertion_reason["column_categories"]["labels"]) == ["data_lines_changed", "strobe_pin_rose"]
+        expected_labels = ["data_lines_changed", "strobe_pin_rose"]
+        labels = list(insertion_reason["column_categories"]["labels"])
+        assert labels == expected_labels
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
