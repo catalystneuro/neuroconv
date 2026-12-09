@@ -50,10 +50,8 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
         TETRODE_PATH,
         event_extraction_configuration={
             "silent_input": {"event_source": "EVT32"},
-            "strobes": {
-                "event_source": "Strobed",
-                "separation": {"by_payload_fields": ["strobed_word"], "select": [65282, 65535]},
-            },
+            "strobes_65282": {"event_source": "Strobed", "event_selection": {"strobed_word": [65282]}},
+            "strobes_65535": {"event_source": "Strobed", "event_selection": {"strobed_word": [65535]}},
         },
     )
     assert interface.get_event_type_source_ids() == ["silent_input", "strobes_65282", "strobes_65535"]
@@ -85,9 +83,7 @@ def test_plexon_custom_header_name_and_timestamp_clock():
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {
-                "separation": {"by_payload_fields": ["strobed_word"], "select": [100]},
-            }
+            "strobes_100": {"event_selection": {"strobed_word": [100]}},
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_100"]
@@ -127,10 +123,8 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes": {
-                "event_source": "card_two",
-                "separation": {"by_payload_fields": ["strobed_word"], "select": "all"},
-            },
+            "strobes_65300": {"event_source": "card_two", "event_selection": {"strobed_word": [65300]}},
+            "strobes_65281": {"event_source": "card_two", "event_selection": {"strobed_word": [65281]}},
         },
     )
     assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]

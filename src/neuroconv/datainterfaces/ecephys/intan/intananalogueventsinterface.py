@@ -68,7 +68,8 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         if not self._channel_streams:
             raise ValueError(f"'{file_path}' carries no channels in its ADC input or output streams.")
         available_sources = {
-            channel: {"supported_operations": ["signal_conditioning", "detection"]} for channel in self._channel_streams
+            channel: {"supported_operations": ["signal_conditioning", "event_detection"]}
+            for channel in self._channel_streams
         }
         self._event_extraction_configuration = self._resolve_event_sources(
             event_extraction_configuration, available_sources

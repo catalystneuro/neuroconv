@@ -58,7 +58,10 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface = DoricEventsInterface(
             file_path=self.FILE_PATH,
             event_extraction_configuration={
-                "Camera1": {"event_source": "Camera1", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}
+                "Camera1": {
+                    "event_source": "Camera1",
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+                }
             },
         )
         nwbfile = mock_NWBFile()
@@ -114,11 +117,11 @@ class TestDoricEventsConfiguredIdleLine(EventsInterfaceTestMixin):
         event_extraction_configuration={
             "Camera1": {
                 "event_source": "Camera1",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
             "DigitalCh1": {
                 "event_source": "DigitalIO",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
     )
@@ -228,7 +231,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
             event_extraction_configuration={
                 "CAM1": {
                     "event_source": "CAM1",
-                    "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
         )
@@ -285,7 +288,7 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     def test_unrecorded_line_raises(self):
         """``DI--O-1`` is line 0 of ``DigitalIO``, and the file records no other numbered line."""
         configuration = {
-            "ttl": {"event_source": "DigitalIO", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+            "ttl": {"event_source": "DigitalIO", "event_detection": {"lines": [1], "on_change": {"onset": "rising"}}}
         }
         expected_error = (
             "Event extraction entry 'ttl' reads line 1 of 'DigitalIO', which the file did not record. "

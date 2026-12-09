@@ -111,12 +111,12 @@ class TestIntanConverter:
             event_extraction_configuration={
                 "digital_onsets": {
                     "event_source": "digital_inputs",
-                    "detection": {"lines": [13], "on_change": {"onset": "rising"}},
+                    "event_detection": {"lines": [13], "on_change": {"onset": "rising"}},
                 },
                 "analog_onsets": {
                     "event_source": "ANALOG-IN-1",
                     "signal_conditioning": {"binarize": "midpoint"},
-                    "detection": {"on_change": {"onset": "rising"}},
+                    "event_detection": {"on_change": {"onset": "rising"}},
                 },
             },
         )
@@ -216,7 +216,7 @@ class TestStreamDiscoveryAndRouting:
             IntanConverter(
                 file_path=RHD_FILE_PER_SIGNAL,
                 event_extraction_configuration={
-                    "requested": {"event_source": "missing", "detection": {"on_change": {"onset": "rising"}}}
+                    "requested": {"event_source": "missing", "event_detection": {"on_change": {"onset": "rising"}}}
                 },
             )
 

@@ -60,7 +60,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the event type identifier. Each entry picks one line of the ``"digital"`` source
             in ``detection={"lines": [line], ...}`` and says which changes are events with ``on_change``, for
-            example ``{"camera": {"event_source": "digital", "detection": {"lines": [0], "on_change": {"onset":
+            example ``{"camera": {"event_source": "digital", "event_detection": {"lines": [0], "on_change": {"onset":
             "rising"}}}}``. A line is counted from 0, so ``digital_1`` is line 0.
 
             If None (default), every line the file carries with events becomes an event type named after the
@@ -105,15 +105,15 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             event_extraction_configuration = {
                 self._signal_source_id(digital_signal): {
                     "event_source": "digital",
-                    "detection": {"lines": [line], "on_change": {"onset": "either"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
                 for line, digital_signal in self._digital_signals.items()
             }
 
-        available_sources = {"digital": {"supported_operations": ["detection"]}} if self._digital_signals else {}
+        available_sources = {"digital": {"supported_operations": ["event_detection"]}} if self._digital_signals else {}
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in configuration.items():
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             if line not in self._digital_signals:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} reads line {line} of 'digital', which the file did "
@@ -204,7 +204,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
 
         events_data_dict = {}
         for event_type_source_id, entry in self._event_extraction_configuration.items():
-            line = entry["detection"]["lines"][0]
+            line = entry["event_detection"]["lines"][0]
             digital_signal = self._digital_signals[line]
 
             # A .ppd stores no clock, only a rate, and each line starts when the analog input it shares a
