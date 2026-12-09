@@ -585,8 +585,9 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
     file states its own code width and nothing has to be declared beyond the unit the integer part counts in.
 
     An entry of ``event_extraction_configuration`` names that array as its ``event_source`` and gives one event
-    type holding every event, with each event's code in an ``event_code`` column. Separating by ``event_code`` gives
-    one event type per code instead.
+    type holding every event, with each event's code in an ``event_code`` column. Selecting by ``event_code`` keeps
+    the events of the listed codes, and one entry per code gives one event type per code. ``events_variable`` in
+    place of the configuration gives one event type per code found, named by the code as printed.
 
     Use :class:`MedPCArrayEventsInterface` instead for a file that holds one array per event type. A file that
     keeps its codes in a companion array of the same length, beside the times rather than inside them, is a
@@ -633,13 +634,14 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
             file's syntax tells them apart. The MSN program picks the letter, so it is stated rather than
             defaulted. ``get_available_event_sources`` lists the arrays of the selected session.
             An entry gives one event type with each event's code, as an integer, in an ``event_code`` column.
-            With ``"separation": {"by_payload_fields": ["event_code"], "select": [...]}`` it gives one event type
-            per listed code instead, identified by the entry name and the code (``"event_11"`` for code 11, printed
-            as ``.011`` in the file), and ``"select": "all"`` gives one per code found.
+            With ``"event_selection": {"event_code": [...]}`` it keeps only the events of the listed codes (code
+            11 is printed as ``.011`` in the file), so one entry per code gives one event type per code.
             ex. {"event": {"event_source": "A"}}
-            ex. {"event": {"event_source": "A", "separation": {"by_payload_fields": ["event_code"], "select": [1, 11]}}}
+            ex. {"lick": {"event_source": "A", "event_selection": {"event_code": [1]}}}
         events_variable : str, optional
-            Deprecated, and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
+            The MedPC variable holding every event of the session (ex. 'A'), in place of
+            ``event_extraction_configuration``. It gives one event type per code found, identified by the code as
+            the file prints it (``"011"`` for code 11), with no ``event_code`` column.
         time_unit : str or float, optional
             What one stored value is worth, default = "seconds". Either a named unit, "decaseconds",
             "seconds", "deciseconds", "centiseconds" or "milliseconds", or a number of seconds. MedPC stores
@@ -662,33 +664,26 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         self._header_dict = None
         if events_variable is not None:
             if event_extraction_configuration is not None:
-                raise ValueError("Pass 'event_extraction_configuration' or the deprecated 'events_variable', not both.")
-            warnings.warn(
-                "'events_variable' is deprecated and will be removed in v0.13.0. Use 'event_extraction_configuration' "
-                "instead. The event types change name with it: code 11 of 'events_variable' is the event type '011', "
-                "while an entry 'event' separated by 'event_code' makes it 'event_11'.",
-                FutureWarning,
-                stacklevel=2,
-            )
-            # The released reading is kept as it was, one event type per code identified by the code's digits.
+                raise ValueError("Pass 'event_extraction_configuration' or 'events_variable', not both.")
+            # One event type per code found, identified by the code's digits.
             self._event_extraction_configuration = None
         elif event_extraction_configuration is None:
             raise ValueError(
-                "Pass 'event_extraction_configuration' to say which MedPC variable packs the events. Nothing in "
-                "the file marks an array as events, so there is no default. "
+                "Pass 'event_extraction_configuration' or 'events_variable' to say which MedPC variable packs the "
+                "events. Nothing in the file marks an array as events, so there is no default. "
                 "MedPCPackedEventsInterface.get_available_event_sources(...) lists the arrays of the session."
             )
         else:
             available_arrays = self.get_available_event_sources(file_path=file_path, session_header=session_header)
             configuration = self._resolve_event_sources(
                 event_extraction_configuration,
-                {medpc_name: {"supported_operations": ["separation"]} for medpc_name in available_arrays},
+                {medpc_name: {"supported_operations": ["event_selection"]} for medpc_name in available_arrays},
             )
             for entry_name, entry in configuration.items():
-                fields = entry.get("separation", {}).get("by_payload_fields", ["event_code"])
+                fields = list(entry.get("event_selection", {"event_code": []}))
                 if fields != ["event_code"]:
                     raise ValueError(
-                        f"Event extraction entry {entry_name!r} separates by {fields}, but a packed MedPC event "
+                        f"Event extraction entry {entry_name!r} selects by {fields}, but a packed MedPC event "
                         "carries one field, 'event_code'."
                     )
             self._event_extraction_configuration = configuration
@@ -704,24 +699,13 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         self.metadata_key = metadata_key or "medpc"
 
     def get_event_type_source_ids(self) -> list[str]:
-        """The event types of the configuration, read from the file only for a separation that selects all codes."""
-        configuration = self._event_extraction_configuration
-        if configuration is None or any(
-            entry.get("separation", {}).get("select") == "all" for entry in configuration.values()
-        ):
+        """The keys of the configuration, or the codes found in the file with ``events_variable``."""
+        if self._event_extraction_configuration is None:
             return super().get_event_type_source_ids()
-        event_type_source_ids = []
-        for entry_name, entry in configuration.items():
-            if "separation" not in entry:
-                event_type_source_ids.append(entry_name)
-                continue
-            # Named as `_separate_events` names them: the entry name, then the code, or `missing` for None.
-            for code in dict.fromkeys(entry["separation"]["select"]):
-                event_type_source_ids.append(f"{entry_name}_{'missing' if code is None else code}")
-        return event_type_source_ids
+        return list(self._event_extraction_configuration)
 
     def _read_events(self) -> dict[str, _EventsData]:
-        """Read each entry's array and recover every event's code, then apply each entry's separation."""
+        """Read each entry's array and recover every event's code, then apply each entry's selection."""
         if self._event_extraction_configuration is None:
             return self._read_events_by_code(events_variable=self.source_data["events_variable"])
 
@@ -776,7 +760,7 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         return timestamps, codes
 
     def _read_events_by_code(self, events_variable: str) -> dict[str, _EventsData]:
-        """Read the deprecated way: one event type per code, identified by the code's digits."""
+        """Read with ``events_variable``: one event type per code, identified by the code's digits."""
         timestamps, codes = self._read_packed_array(events_variable=events_variable)
         identifiers = np.asarray(
             [self._format_code(code=code, events_variable=events_variable) for code in codes.tolist()]
