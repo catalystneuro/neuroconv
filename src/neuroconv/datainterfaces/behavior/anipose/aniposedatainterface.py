@@ -16,31 +16,37 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
 
     Anipose writes one pose-3d CSV per recording. Each keypoint is written as a 3D ``PoseEstimationSeries`` of
     an ``ndx_pose.MultiCameraPoseEstimation``, with its ``_score`` column as the confidence. The ``_error`` and
-    ``_ncams`` columns have no field in ``ndx-pose`` and are not written.
+    ``_ncams`` columns have no field in ``ndx-pose`` and are not written. When the ``calibration.toml`` is given,
+    each of its cameras is written as an ``ndx_pose.CalibratedCamera``, linked from the container through an
+    empty per-camera ``PoseEstimation``.
     """
 
     display_name = "Anipose"
     keywords = BaseMultiCameraPoseEstimationInterface.keywords + ("Anipose", "3D pose estimation", "triangulation")
-    associated_suffixes = (".csv",)
-    info = "Interface for the 3D pose that Anipose triangulates (pose-3d CSV)."
+    associated_suffixes = (".csv", ".toml")
+    info = "Interface for the 3D pose that Anipose triangulates (pose-3d CSV and calibration.toml)."
 
     @validate_call
     def __init__(
         self,
         file_path: FilePath,
         *,
+        calibration_file_path: FilePath | None = None,
         sampling_rate: float | None = None,
         metadata_key: str | None = None,
         verbose: bool = False,
     ):
         """
-        Interface for an Anipose pose-3d CSV.
+        Interface for an Anipose pose-3d CSV and, optionally, its ``calibration.toml``.
 
         Parameters
         ----------
         file_path : FilePath
             Path to a CSV in ``pose-3d`` (written by ``anipose triangulate``) or ``pose-3d-filtered`` (written by
             ``anipose filter-3d``), one per recording.
+        calibration_file_path : FilePath, optional
+            Path to the ``calibration.toml`` the recording was triangulated with. Each of its cameras is written as
+            an ``ndx_pose.CalibratedCamera``. Without it, no cameras are written.
         sampling_rate : float, optional
             The frame rate of the videos, in Hz. The CSV records frame indices (``fnum``) and no times, so each
             time is ``fnum / sampling_rate``. Without it, set the times with
@@ -54,7 +60,7 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
         """
         import ndx_pose  # noqa: F401
 
-        from ._anipose_reader import _read_pose_3d
+        from ._anipose_reader import _read_calibration, _read_pose_3d
 
         self.metadata_key = metadata_key or "anipose"
         self._sampling_rate = sampling_rate
@@ -65,6 +71,7 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
         self._positions = pose_3d["positions"]
         self._scores = pose_3d["scores"]
         self._transform = pose_3d["transform"]
+        self._cameras = _read_calibration(Path(calibration_file_path)) if calibration_file_path is not None else {}
 
         if sampling_rate is None:
             warnings.warn(
@@ -78,6 +85,7 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
 
         super().__init__(
             file_path=file_path,
+            calibration_file_path=calibration_file_path,
             sampling_rate=sampling_rate,
             metadata_key=self.metadata_key,
             verbose=verbose,
@@ -103,7 +111,7 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
         }
 
     def _get_cameras(self) -> dict[str, dict]:
-        return {}
+        return self._cameras
 
     def _get_reference_frame(self) -> str | None:
         """The frame of the points, from the transform the CSV records, or ``None`` for files without it."""

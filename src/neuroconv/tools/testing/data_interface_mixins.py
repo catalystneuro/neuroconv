@@ -1705,7 +1705,10 @@ class MultiCameraPoseEstimationInterfaceTestMixin(PoseEstimationInterfaceTestMix
             for field in ("intrinsic_matrix", "rotation_matrix", "translation_vector", "distortion_coefficients"):
                 value = getattr(device, field, None)
                 if field in expected_calibration:
-                    assert_array_equal(value[:], expected_calibration[field])
+                    # A calibration is estimated far more coarsely than one part in a billion, so this tolerance
+                    # only absorbs the last-digit differences of values the interface computes, such as a rotation
+                    # matrix from a rotation vector, and still fails on a wrong camera, field or transpose
+                    assert_allclose(value[:], expected_calibration[field], rtol=1e-9, atol=1e-12)
                 else:
                     # A field the source does not record is not written
                     assert value is None
