@@ -640,6 +640,7 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
     expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 178 packets of identifier 0, 172 of them of the digital input port.
     expected_rows_per_table = {"DigitalInputs": 172, "SerialInput": 6, "Comments": 1, "RecordingEvents": 2}
     expected_columns_per_table = {
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
@@ -682,11 +683,6 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
         received_byte = list(serial_input["received_byte"][:])
         assert received_byte == expected_received_byte
 
-        # The file has 178 packets of identifier 0, 172 of them of the digital input port.
-        expected_number_of_digital_packets = 172
-        number_of_digital_packets = len(nwbfile.events["DigitalInputs"])
-        assert number_of_digital_packets == expected_number_of_digital_packets
-
 
 class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
     """A byte of 0, a byte with the high bit set and a repeated byte are each one row of the serial input table.
@@ -706,6 +702,7 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("digital_inputs", "serial_input", "comments", "recording_events")
     expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
+    # The file has 181 packets of identifier 0, 174 of them of the digital input port.
     expected_rows_per_table = {"DigitalInputs": 174, "SerialInput": 7, "Comments": 1, "RecordingEvents": 2}
     expected_columns_per_table = {
         "DigitalInputs": ("timestamp", "unparsed_data", "insertion_reason"),
@@ -728,11 +725,6 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
         expected_received_byte = [0, 1, 127, 128, 255, 65, 65]
         received_byte = list(serial_input["received_byte"][:])
         assert received_byte == expected_received_byte
-
-        # The file has 181 packets of identifier 0, 174 of them of the digital input port.
-        expected_number_of_digital_packets = 174
-        number_of_digital_packets = len(nwbfile.events["DigitalInputs"])
-        assert number_of_digital_packets == expected_number_of_digital_packets
 
 
 class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
