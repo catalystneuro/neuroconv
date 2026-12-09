@@ -729,8 +729,8 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
         assert received_bytes == expected_received_bytes
 
 
-class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
-    """Separating the serial input by ``received_byte`` makes one event type per byte value."""
+class TestSerialInputByteSelectedByValue(EventsInterfaceTestMixin):
+    """Selecting the byte 65 of the serial input with ``event_selection`` writes one event type with its two events."""
 
     data_interface_cls = BlackrockEventsInterface
     interface_kwargs = dict(
@@ -741,47 +741,30 @@ class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
         / "serial_input_zero_high_bit_and_repeated_bytes"
         / "serial_input_zero_high_bit_and_repeated_bytes.nev",
         event_extraction_configuration={
-            "serial_bytes": {
+            "byte_65": {
                 "event_source": "serial_input",
-                "separation": {"by_payload_fields": ["received_byte"], "select": "all"},
+                "event_selection": {"received_byte": [65]},
             }
         },
     )
-    expected_temporal_alignment_keys = (
-        "serial_bytes_0",
-        "serial_bytes_1",
-        "serial_bytes_127",
-        "serial_bytes_128",
-        "serial_bytes_255",
-        "serial_bytes_65",
-    )
+    expected_temporal_alignment_keys = ("byte_65",)
     expected_event_sources = ("digital_inputs", "serial_input", "comments", "recording_events")
-    expected_rows_per_table = {
-        "SerialBytes0": 1,
-        "SerialBytes1": 1,
-        "SerialBytes127": 1,
-        "SerialBytes128": 1,
-        "SerialBytes255": 1,
-        "SerialBytes65": 2,
-    }
-    expected_columns_per_table = {
-        "SerialBytes0": ("timestamp", "received_byte"),
-        "SerialBytes1": ("timestamp", "received_byte"),
-        "SerialBytes127": ("timestamp", "received_byte"),
-        "SerialBytes128": ("timestamp", "received_byte"),
-        "SerialBytes255": ("timestamp", "received_byte"),
-        "SerialBytes65": ("timestamp", "received_byte"),
-    }
+    expected_rows_per_table = {"Byte65": 2}
+    expected_columns_per_table = {"Byte65": ("timestamp", "received_byte")}
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
-        byte_65 = nwbfile.events["SerialBytes65"]
+        byte_65 = nwbfile.events["Byte65"]
 
         # The byte 65 is the sixth and seventh byte of the file.
         expected_timestamps = np.array([320957, 352707]) / 30_000
         timestamps = byte_65["timestamp"][:]
         assert np.allclose(timestamps, expected_timestamps)
+
+        expected_received_bytes = [65, 65]
+        received_bytes = list(byte_65["received_byte"][:])
+        assert received_bytes == expected_received_bytes
 
 
 class TestRecordingEventsByDefault(EventsInterfaceTestMixin):
@@ -933,10 +916,10 @@ class TestBlackrockEventsInterfaceEdgeCases:
             }
         }
 
-        # The bits of a serial byte are not wired lines, so the serial input supports only `separation`.
+        # The bits of a serial byte are not wired lines, so the serial input supports only `event_selection`.
         expected_message = (
             "Event extraction entry 'line_0' requests unsupported operations ['event_detection'] for source "
-            "'serial_input'. Supported operations: ['separation']."
+            "'serial_input'. Supported operations: ['event_selection']."
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
