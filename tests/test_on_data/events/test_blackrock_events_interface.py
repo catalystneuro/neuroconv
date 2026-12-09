@@ -681,9 +681,9 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The bytes are 83, 69, 82, 73, 65 and 76, the characters of "SERIAL".
-        expected_received_byte = [83, 69, 82, 73, 65, 76]
-        received_byte = list(serial_input["received_byte"][:])
-        assert received_byte == expected_received_byte
+        expected_received_bytes = [83, 69, 82, 73, 65, 76]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
 
 
 class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
@@ -724,9 +724,9 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
         assert np.allclose(timestamps, expected_timestamps)
 
         # The repeated byte 65 gives two rows and the byte 0 is kept. The byte 255 is not read as signed.
-        expected_received_byte = [0, 1, 127, 128, 255, 65, 65]
-        received_byte = list(serial_input["received_byte"][:])
-        assert received_byte == expected_received_byte
+        expected_received_bytes = [0, 1, 127, 128, 255, 65, 65]
+        received_bytes = list(serial_input["received_byte"][:])
+        assert received_bytes == expected_received_bytes
 
 
 class TestSerialInputBytesSeparatedByValue(EventsInterfaceTestMixin):
