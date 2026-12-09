@@ -387,10 +387,10 @@ class MockEventsInterface(BaseEventsInterface):
             source_names = ["events", "silent"]
         else:
             source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
-        event_sources = {name: {"supported_operations": ["separation"]} for name in source_names}
-        event_sources["digital_port"] = {"supported_operations": ["event_detection", "separation"]}
+        event_sources = {name: {"supported_operations": ["event_selection", "separation"]} for name in source_names}
+        event_sources["digital_port"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
         event_sources["analog"] = {"supported_operations": ["signal_conditioning", "event_detection"]}
-        event_sources["line_changes"] = {"supported_operations": ["event_detection", "separation"]}
+        event_sources["line_changes"] = {"supported_operations": ["event_detection", "event_selection", "separation"]}
         return event_sources
 
     @classmethod

@@ -97,6 +97,14 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                 },
                 "additionalProperties": False,
             },
+            # A payload field mapped to the values to keep: several values mean any of them, several fields all
+            # of them at once, and None the events with no value.
+            "event_selection": {
+                "type": "object",
+                "propertyNames": {"type": "string", "minLength": 1},
+                "minProperties": 1,
+                "additionalProperties": {"type": "array", "minItems": 1},
+            },
             "separation": {
                 "type": "object",
                 "required": ["by_payload_fields", "select"],
@@ -439,10 +447,36 @@ def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
     return "_".join([signal_source_id, *components])
 
 
-def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
-    """Apply each entry's ``separation`` to the occurrences read for it, keyed by the resulting identifiers.
+def _payload_value(events, field: str, index: int):
+    """The value of one payload field at one occurrence, ``None`` when it is missing.
 
-    An entry without ``separation`` is one event type identified by the entry name. An entry with it
+    A value is missing when it is ``None``, NaN or the value the reader declares in ``missing_values``.
+    """
+    value = events.payload[field][index]
+    value = value.item() if isinstance(value, np.generic) else value
+    # Every NaN is one key, held as None, since NaN is not equal to itself.
+    is_nan = isinstance(value, float) and np.isnan(value)
+    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
+    return None if is_nan or is_declared_missing else value
+
+
+def _select_events(event_selection: dict, events) -> np.ndarray:
+    """The positions of the occurrences whose value in every field of ``event_selection`` is one of its values."""
+    indices = [
+        index
+        for index in range(len(events.timestamps))
+        if all(_payload_value(events, field, index) in values for field, values in event_selection.items())
+    ]
+    return np.asarray(indices, dtype=int)
+
+
+def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
+    """Apply each entry's ``event_selection`` or ``separation`` to the occurrences read for it, keyed by the resulting
+    identifiers.
+
+    An entry without ``separation`` is one event type identified by the entry name, with every occurrence, or with
+    ``event_selection`` only the occurrences whose value in each listed payload field is one of the listed values.
+    ``None`` in a list keeps the occurrences with no value. An entry with ``separation``
     becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
     distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
     name followed by the values in the order of ``by_payload_fields``, joined with underscores.
@@ -472,22 +506,18 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     events_by_identifier = {}
     origins = {}  # identifier -> where the event type came from, to explain a collision
     for entry_name, events in events_by_entry.items():
-        separation = resolved_configuration[entry_name].get("separation")
+        entry = resolved_configuration[entry_name]
+        separation = entry.get("separation")
         if separation is None:
-            groups = [(entry_name, f"entry {entry_name!r}", slice(None))]
+            event_selection = entry.get("event_selection")
+            indices = slice(None) if event_selection is None else _select_events(event_selection, events)
+            groups = [(entry_name, f"entry {entry_name!r}", indices)]
         else:
             fields = separation["by_payload_fields"]
             indices_by_values = {}
             for index in range(len(events.timestamps)):
-                values = []
-                for field in fields:
-                    value = events.payload[field][index]
-                    value = value.item() if isinstance(value, np.generic) else value
-                    # Every NaN is one key, held as None, since NaN is not equal to itself.
-                    is_nan = isinstance(value, float) and np.isnan(value)
-                    is_declared_missing = field in events.missing_values and value == events.missing_values[field]
-                    values.append(None if is_nan or is_declared_missing else value)
-                indices_by_values.setdefault(tuple(values), []).append(index)
+                values = tuple(_payload_value(events, field, index) for field in fields)
+                indices_by_values.setdefault(values, []).append(index)
 
             selection = separation["select"]
             if selection == "all":
