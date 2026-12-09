@@ -4,8 +4,11 @@ Run from the repository root::
 
     uv run --with matplotlib --with numpy python docs/_static/images/generate_events_figures.py
 
-Produces eight figures:
+Produces twelve figures:
 
+- ``events_storage_form_analog_signals.png``, ``events_storage_form_sampled_lines.png``,
+  ``events_storage_form_change_triggered_events.png`` and ``events_storage_form_logged_events.png`` - one
+  picture per storage form: what the file holds, with the terms of the page pointing at what they name.
 - ``events_pipeline_model.png``          - the spine figure: the two stages, what the data is at each seam,
   and which settings each stage takes.
 - ``events_two_stages.png``              - the same pipeline walked concretely on one analog trace. Kept as
@@ -140,89 +143,566 @@ def build_two_stages():
     plt.close(fig)
 
 
-def build_pipeline_model():
-    """The model as a schematic: what the data looks like at each stage, drawn rather than named.
+# -- the storage forms: one picture per form ---------------------------------------------------------------
 
-    Each box holds a sketch of its own data, an arbitrary trace, a two-valued line, then events, so the
-    shape of the pipeline reads before any vocabulary does. It names no settings on purpose: ``bits``,
-    ``binarize`` and the five readings are introduced by the sections below, and listing them here would
-    put the whole grammar in front of a reader who has not met any of it.
+_FORM_WIDTH = 16.0  # the width of the box of a picture, in the units the pictures are drawn in
+_FORM_X_LIM = (-3.2, _FORM_WIDTH + 3.0)  # the same for every picture, so the boxes line up when concatenated
+_FORM_LEFT, _FORM_RIGHT = -0.5, _FORM_WIDTH + 0.8  # where the terms in the two margins are written
+_FORM_NAME_X, _FORM_CHILD_X, _FORM_TREE_X = 1.0, 1.75, 1.2
+_FORM_RULE = "0.7"
+_FORM_FIGURE_WIDTH = 11.0
+
+# The lines of the digital port at eight samples: line 1 goes up and down, line 2 goes up and stays, and
+# line 0 goes up and down while line 2 is up, so two samples read 101. The sampled lines and the
+# change-triggered events are drawn from these same lines, so the two pictures can be compared.
+_PORT_SAMPLE_X = 5.5 + 1.25 * np.arange(8)
+_PORT_SAMPLE_PERIOD = 0.1
+_PORT_LEVELS = {2: [0, 0, 0, 0, 1, 1, 1, 1], 1: [0, 1, 1, 0, 0, 0, 0, 0], 0: [0, 0, 0, 0, 0, 1, 1, 0]}
+
+
+class _StorageFormPicture:
+    """One picture of the glossary figure: the name of a storage form, a box, and a caption under it.
+
+    The top of the box is at y = 0 and the box is ``height`` tall. Every picture has the same width and
+    the same x limits and is saved without cropping, so the pictures line up when they are concatenated.
+    The terms of the glossary are the blue labels, each one pointing at the thing it names.
     """
-    # One arbitrary trace carried through both stages. The three panels share an x-axis, so the sketches
-    # have to agree: the line is this trace cut, and the events are that line's rising edges. Stacking is
-    # what makes the shared timeline visible instead of asserted, and it is also what makes an inconsistent
-    # set of drawings a visible error rather than a hidden one.
-    # Four crossings of uneven width rather than two: a sparse trace across a wide box reads as an empty
-    # drawing, and uneven widths keep it looking like a recording instead of a test pattern.
+
+    def __init__(self, name, caption, height, name_family=None):
+        self.y_lim = (-height - 1.0, 0.9)
+        figure_height = (self.y_lim[1] - self.y_lim[0]) * _FORM_FIGURE_WIDTH / (_FORM_X_LIM[1] - _FORM_X_LIM[0])
+        self.fig, self.ax = plt.subplots(figsize=(_FORM_FIGURE_WIDTH, figure_height))
+        self.fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
+        self.ax.text(0, 0.42, name, ha="left", va="center", fontsize=12.5, fontweight="bold", color=BLACK, family=name_family)
+        self.ax.text(0, -height - 0.33, caption, ha="left", va="center", fontsize=9.5, color=NOTE)
+        self.ax.add_patch(
+            mpatches.FancyBboxPatch(
+                (0, -height), _FORM_WIDTH, height,
+                boxstyle="round,pad=0.06,rounding_size=0.12",
+                facecolor="none", edgecolor=BLACK, lw=1.8,
+            )
+        )
+
+    def term(self, label, xy_text, xy_target, ha):
+        """Draw one glossary term with a thin pointer to the thing it names."""
+        self.ax.annotate(
+            label, xy=xy_target, xytext=xy_text, ha=ha, va="center",
+            fontsize=10.5, fontweight="bold", color=REF,
+            arrowprops=dict(arrowstyle="-", color=REF, lw=1.1, shrinkA=2, shrinkB=2),
+        )
+
+    def frame(self, x_left, x_right, y_bottom, y_top):
+        """Frame one event of the picture, the thing the term points at."""
+        self.ax.add_patch(
+            mpatches.FancyBboxPatch(
+                (x_left, y_bottom), x_right - x_left, y_top - y_bottom,
+                boxstyle="round,pad=0.02,rounding_size=0.1",
+                facecolor="none", edgecolor=REF, lw=1.3, linestyle=(0, (4, 3)),
+            )
+        )
+
+    def event_source(self, text, y):
+        """Name the event source of the picture and point the term at it."""
+        self.ax.text(_FORM_NAME_X, y, text, ha="left", va="center", fontsize=10, fontweight="bold", color=BLACK)
+        self.term("event source", (_FORM_LEFT, y), (_FORM_NAME_X - 0.1, y), "right")
+
+    def row_label(self, y, text, monospace=False):
+        """Label one row under the event source, indented under its name."""
+        family = "monospace" if monospace else None
+        self.ax.text(_FORM_CHILD_X, y, text, ha="left", va="center", fontsize=9.5, color=BLACK, family=family)
+
+    def lines_of_port(self, y_name, line_y):
+        """Name the three lines of a digital port, joined to the name of the port by a thin tree."""
+        self.ax.vlines(_FORM_TREE_X, min(line_y.values()), y_name - 0.22, color=_FORM_RULE, lw=1.0)
+        for line_index, y in line_y.items():
+            self.ax.hlines(y, _FORM_TREE_X, _FORM_CHILD_X - 0.12, color=_FORM_RULE, lw=1.0)
+            self.row_label(y, f"line {line_index}")
+
+    def save(self, file_name):
+        clean(self.ax, xlim=_FORM_X_LIM, ylim=self.y_lim, title="")
+        self.fig.savefig(OUTDIR / file_name, dpi=200)
+        plt.close(self.fig)
+
+
+def build_storage_form_analog_signals():
+    """Analog signals: an analog channel drawn as a trace with a dot at every sample, shaded where a lever was pressed."""
+    picture = _StorageFormPicture(
+        "Analog signals",
+        "The file holds a voltage at every sample. The presses are in the signal, but nothing in the file marks them.",
+        height=2.65,
+    )
+    ax = picture.ax
+    times = np.arange(15) / 14
+    trace_x = 5.5 + 8.75 * times
+    presses = [(0.16, 0.38), (0.62, 0.86)]  # when the lever was pressed
+    trace = 0.08 + 0.03 * np.sin(2 * np.pi * times / 0.31)
+    for start, stop in presses:
+        trace += 0.8 * (1 / (1 + np.exp(-(times - start) / 0.025)) - 1 / (1 + np.exp(-(times - stop) / 0.025)))
+    trace_y = -2.3 + 1.5 * trace
+    for start, stop in presses:
+        x_start, x_stop = 5.5 + 8.75 * start, 5.5 + 8.75 * stop
+        ax.add_patch(mpatches.Rectangle((x_start, -2.45), x_stop - x_start, 1.85, facecolor="#e3ecf4", edgecolor="none", zorder=0))
+        ax.text((x_start + x_stop) / 2, -0.35, "lever pressed", ha="center", va="center", fontsize=8.5, color=NOTE)
+    ax.vlines(trace_x, -2.45, -0.6, color=GUIDE, lw=0.8, zorder=1)
+    ax.plot(trace_x, trace_y, color=BLACK, lw=1.3)
+    ax.plot(trace_x, trace_y, linestyle="none", marker="o", markersize=4.5, color=BLACK)
+    picture.event_source("analog channel", -1.5)
+    picture.save("events_storage_form_analog_signals.png")
+
+
+def build_storage_form_sampled_lines():
+    """Sampled lines: the lines of a digital port, and the word the file holds at every sample."""
+    picture = _StorageFormPicture(
+        "Sampled lines",
+        "The file holds one number at every sample, the lines of the port read together. No events yet.",
+        height=3.85,
+    )
+    ax = picture.ax
+    port_top = -0.3
+    line_y = {2: port_top - 0.8, 1: port_top - 1.4, 0: port_top - 2.0}
+    binary_y, number_y = port_top - 2.7, port_top - 3.15
+    line_span = 0.3
+    words = [_PORT_LEVELS[0][sample] + 2 * _PORT_LEVELS[1][sample] + 4 * _PORT_LEVELS[2][sample] for sample in range(8)]
+    shaded = 6  # a sample where lines 2 and 0 are high: 101 in binary, 5 as a number
+    ax.add_patch(
+        mpatches.Rectangle(
+            (_PORT_SAMPLE_X[shaded] - 0.38, number_y - 0.24), 0.76, line_y[2] + 0.3 - (number_y - 0.24),
+            facecolor="#f3e2c3", edgecolor="none", zorder=0,
+        )
+    )
+    for line_index, y in line_y.items():
+        level_y = y - line_span / 2 + line_span * np.array(_PORT_LEVELS[line_index])
+        ax.step(np.append(_PORT_SAMPLE_X, 14.9), np.append(level_y, level_y[-1]), where="post", color=BLACK, lw=1.3)
+        ax.plot(_PORT_SAMPLE_X, level_y, linestyle="none", marker="o", markersize=3.5, color=BLACK)
+    picture.lines_of_port(port_top - 0.15, line_y)
+    ax.hlines(port_top - 2.38, _FORM_CHILD_X, 15.0, color=_FORM_RULE, lw=0.9)
+    picture.row_label(binary_y, "in binary")
+    picture.row_label(number_y, "as a number")
+    for x, word in zip(_PORT_SAMPLE_X, words):
+        ax.text(x, binary_y, f"{word:03b}", ha="center", va="center", fontsize=9.5, family="monospace", color=BLACK)
+        ax.text(x, number_y, str(word), ha="center", va="center", fontsize=10, color=BLACK)
+    ax.plot([15.25, 15.37, 15.37, 15.25], [binary_y + 0.15, binary_y + 0.15, number_y - 0.15, number_y - 0.15], color=REF, lw=1.1)
+    picture.event_source("digital port", port_top - 0.15)
+    picture.term("word", (_FORM_RIGHT, (binary_y + number_y) / 2), (15.37, (binary_y + number_y) / 2), "left")
+    picture.term("line", (_FORM_RIGHT, line_y[1]), (14.95, line_y[1] - line_span / 2), "left")
+    picture.save("events_storage_form_sampled_lines.png")
+
+
+def build_storage_form_change_triggered_events():
+    """Change-triggered events: an event at each change of the lines of the sampled port, and nothing in between.
+
+    The signal of each line is drawn as a fine gray line, since the file does not hold it, and each event
+    as a small black triangle on the change it reports, pointing up for rising and down for falling.
+    """
+    picture = _StorageFormPicture(
+        "Change-triggered events",
+        "The same port, but the hardware does not store the signal. The file holds an event at each change and nothing else.",
+        height=4.7,
+    )
+    ax = picture.ax
+    port_top = -0.3
+    line_y = {2: port_top - 1.1, 1: port_top - 1.65, 0: port_top - 2.2}
+    field_y = {"timestamp": port_top - 3.05, "line_index": port_top - 3.55, "line_change": port_top - 4.05}
+    line_span = 0.36
+    signal_color = "0.6"
+    changes = []  # (sample, line_index, line_change), in the order of the file
+    for line_index, y in line_y.items():
+        levels = _PORT_LEVELS[line_index]
+        knot_x, knot_levels = [5.0], [0]
+        for sample in range(1, 8):
+            if levels[sample] != levels[sample - 1]:
+                knot_x.append(_PORT_SAMPLE_X[sample])
+                knot_levels.append(levels[sample])
+                changes.append((sample, line_index, "rising" if levels[sample] else "falling"))
+        knot_x.append(14.9)
+        knot_levels.append(knot_levels[-1])
+        two_valued_line(ax, knot_x, knot_levels, y_low=y - line_span / 2, y_high=y + line_span / 2, color=signal_color, lw=0.8)
+    changes.sort()
+    picture.lines_of_port(port_top - 0.15, line_y)
+    ax.hlines(port_top - 2.65, _FORM_CHILD_X, 15.0, color=_FORM_RULE, lw=0.9)
+    for field in field_y:
+        picture.row_label(field_y[field], field, monospace=True)
+
+    def triangle(x, y, line_change):
+        """Draw one event: a small triangle on the change it reports, pointing the way the line went."""
+        ax.plot([x], [y], linestyle="none", marker="^" if line_change == "rising" else "v", markersize=5.5, color=BLACK)
+
+    for sample, line_index, line_change in changes:
+        x, y = _PORT_SAMPLE_X[sample], line_y[line_index]
+        ax.vlines(x, field_y["timestamp"] + 0.25, y - line_span / 2 - 0.04, color=BLACK, lw=0.9, linestyles=(0, (1, 2)))
+        triangle(x, y, line_change)
+        values = {"timestamp": f"{sample * _PORT_SAMPLE_PERIOD:.2f}", "line_index": str(line_index), "line_change": line_change}
+        for field, value in values.items():
+            ax.text(x, field_y[field], value, ha="center", va="center", fontsize=10, color=BLACK)
+
+    # The key: what the black triangles and the fine gray line are.
+    key_y = port_top - 0.15
+    ax.plot([9.75, 9.95, 9.95, 10.15], [key_y - 0.18, key_y - 0.18, key_y + 0.18, key_y + 0.18], color=signal_color, lw=0.8)
+    triangle(9.95, key_y, "rising")
+    ax.text(10.3, key_y, "a change the hardware captured", ha="left", va="center", fontsize=8.5, color=NOTE)
+    ax.hlines(key_y - 0.45, 9.75, 10.15, color=signal_color, lw=0.8)
+    ax.text(10.3, key_y - 0.45, "the signal, not in the file", ha="left", va="center", fontsize=8.5, color=NOTE)
+
+    framed_sample, framed_line, _ = changes[1]
+    frame_x, frame_top = _PORT_SAMPLE_X[framed_sample], line_y[framed_line] + line_span / 2 + 0.1
+    picture.frame(frame_x - 0.55, frame_x + 0.55, field_y["line_change"] - 0.22, frame_top)
+    picture.term("event", (frame_x, 0.42), (frame_x, frame_top), "center")
+    picture.event_source("digital port", port_top - 0.15)
+    picture.term("payload field", (_FORM_LEFT, field_y["line_change"]), (_FORM_CHILD_X - 0.1, field_y["line_change"]), "right")
+    picture.save("events_storage_form_change_triggered_events.png")
+
+
+def build_storage_form_logged_events():
+    """Logged events: the table a task program wrote, with three payload fields."""
+    picture = _StorageFormPicture(
+        "Logged events",
+        "The task program wrote each event itself, with its time and the values that go with it.",
+        height=3.0,
+    )
+    ax = picture.ax
+    headers = ["timestamp", "outcome", "amplitude", "side"]
+    rows = [["0.1", "0", "0.0", "left"], ["0.2", "1", "1.0", "left"], ["0.3", "0", "2.0", "right"], ["0.4", "1", "3.0", "right"]]
+    columns = [6.3, 8.3, 10.4, 12.5]
+    table_left, table_right = 5.0, 13.7
+    header_y = -0.5
+    row_y = [header_y - 0.55 - index * 0.45 for index in range(len(rows))]
+    ax.add_patch(
+        mpatches.Rectangle(
+            (table_left, row_y[-1] - 0.3), table_right - table_left, header_y + 0.3 - (row_y[-1] - 0.3),
+            facecolor="0.965", edgecolor=_FORM_RULE, lw=0.9,
+        )
+    )
+    ax.hlines(header_y - 0.27, table_left, table_right, color=_FORM_RULE, lw=0.9)
+    for x, header in zip(columns, headers):
+        ax.text(x, header_y, header, ha="center", va="center", fontsize=9.5, family="monospace", color=BLACK)
+    for y, row in zip(row_y, rows):
+        for x, value in zip(columns, row):
+            ax.text(x, y, value, ha="center", va="center", fontsize=10, color=BLACK)
+    picture.event_source("task program", header_y)
+    picture.frame(table_left + 0.1, table_right - 0.1, row_y[1] - 0.19, row_y[1] + 0.19)
+    picture.term("event", (_FORM_LEFT, row_y[1]), (table_left + 0.07, row_y[1]), "right")
+    picture.term("payload field", (_FORM_RIGHT, header_y), (columns[3] + 0.4, header_y), "left")
+    picture.save("events_storage_form_logged_events.png")
+
+
+# -- the code methods: one picture per method, on the digital port of the synthetic recording of the how-to --
+
+# The lines of ``digital_port`` as ``MockEventsInterface`` builds them, one sample every 0.1 s. Lines 0 and
+# 1 hold the code and line 2 is the strobe of ``on_strobe``. The events of each picture are the output of its method on
+# this port.
+_CODE_LEVELS = {
+    0: [0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0],
+    1: [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+    2: [0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+}
+_CODE_SAMPLE_PERIOD = 0.1
+_CODE_SAMPLE_X = 5.9 + 0.8 * np.arange(12)
+_CODE_SHADE = "#f3e2c3"
+_CODE_SHADE_SECOND = "#d3e3f0"  # the tint of a second pattern
+_CODE_LEFT_OUT = "0.6"  # a line of the port that the entry does not list in "lines"
+
+
+def _build_code_method(method, caption, file_name, *, events, shaded=(), value_notes=(), line_2_is_strobe=False):
+    """Draw one code method: the lines of the port, the code of lines 0 and 1 at every sample, and its events.
+
+    ``events`` holds one ``(onset, end, code)`` per event, in seconds, with ``end`` set to ``None`` for an
+    event with no duration. The code of an event is written at its onset. ``shaded`` holds one
+    ``(samples, note, tint)`` per group of samples the method acts on, where ``note`` is written over the
+    group, or is ``None``. ``value_notes`` holds ``(time, text)`` notes written in the row of the codes of
+    the events. Line 2 is not in ``lines``, so it is drawn in gray, unless it is the strobe.
+    """
+    port_top = -0.3
+    has_notes = any(note is not None for _, note, _ in shaded)
+    line_y = {2: -1.1, 1: -2.0, 0: -2.6} if has_notes else {2: -1.1, 1: -1.7, 0: -2.3}
+    lowest_line = line_y[0]
+    code_y = lowest_line - 0.75
+    value_y, events_y = code_y - 0.85, code_y - 1.35
+    time_y = events_y - 0.6
+    line_span = 0.3
+    picture = _StorageFormPicture(method, caption, height=-(time_y - 0.35), name_family="monospace")
+    ax = picture.ax
+
+    def x_of(time):
+        return _CODE_SAMPLE_X[0] + (_CODE_SAMPLE_X[1] - _CODE_SAMPLE_X[0]) * time / _CODE_SAMPLE_PERIOD
+
+    # The shading covers line 2 only when the method reads it.
+    shade_top = (line_y[2] if line_2_is_strobe else line_y[1]) + 0.32
+    for samples, note, tint in shaded:
+        for sample in samples:
+            ax.add_patch(
+                mpatches.Rectangle(
+                    (_CODE_SAMPLE_X[sample] - 0.4, code_y - 0.25), 0.8, shade_top - (code_y - 0.25),
+                    facecolor=tint, edgecolor="none", zorder=0,
+                )
+            )
+        if note is not None:
+            x_centre = np.mean([_CODE_SAMPLE_X[sample] for sample in samples])
+            ax.text(x_centre, shade_top + 0.18, note, ha="center", va="center", fontsize=8.5, color=NOTE, family="monospace")
+    ax.vlines(_CODE_SAMPLE_X, events_y - 0.12, code_y - 0.28, color=GUIDE, lw=0.8, zorder=1)
+
+    # The three lines of the port, as a tree under its name.
+    ax.vlines(_FORM_TREE_X, lowest_line, port_top - 0.37, color=_FORM_RULE, lw=1.0)
+    for line_index, y in line_y.items():
+        left_out = line_index == 2 and not line_2_is_strobe
+        color = _CODE_LEFT_OUT if left_out else BLACK
+        label = f"line {line_index}"
+        if line_index == 2:
+            label = "line 2, the strobe" if line_2_is_strobe else "line 2, not in lines"
+        ax.hlines(y, _FORM_TREE_X, _FORM_CHILD_X - 0.12, color=_FORM_RULE, lw=1.0)
+        ax.text(_FORM_CHILD_X, y, label, ha="left", va="center", fontsize=9.5, color=NOTE if left_out else BLACK)
+        level_y = y - line_span / 2 + line_span * np.array(_CODE_LEVELS[line_index])
+        ax.step(np.append(_CODE_SAMPLE_X, 15.2), np.append(level_y, level_y[-1]), where="post", color=color, lw=1.3)
+        ax.plot(_CODE_SAMPLE_X, level_y, linestyle="none", marker="o", markersize=3.5, color=color)
+    picture.event_source("digital port", port_top - 0.15)
+
+    # A bracket on the lines that the entry lists in "lines".
+    bracket_top, bracket_bottom = line_y[1] + 0.24, line_y[0] - 0.24
+    ax.plot([5.2, 5.05, 5.05, 5.2], [bracket_top, bracket_top, bracket_bottom, bracket_bottom], color=BLACK, lw=1.0)
+    ax.text(
+        4.9, (bracket_top + bracket_bottom) / 2, '"lines": [0, 1]',
+        ha="right", va="center", fontsize=8.5, color=BLACK, family="monospace",
+    )
+
+    # The code that lines 0 and 1 form at every sample.
+    ax.hlines(lowest_line - 0.38, _FORM_CHILD_X, 15.3, color=_FORM_RULE, lw=0.9)
+    picture.row_label(code_y, "code of lines 0 and 1")
+    codes = np.array(_CODE_LEVELS[0]) + 2 * np.array(_CODE_LEVELS[1])
+    for x, code in zip(_CODE_SAMPLE_X, codes):
+        ax.text(x, code_y, str(code), ha="center", va="center", fontsize=10, color=BLACK)
+    picture.term("code", (_FORM_RIGHT, code_y), (15.35, code_y), "left")
+
+    # The events of the method, each with its code.
+    ax.hlines(code_y - 0.38, _FORM_CHILD_X, 15.3, color=BLACK, lw=1.1)
+    picture.row_label(value_y, "lines_code", monospace=True)
+    picture.row_label(events_y, "events")
+    ax.hlines(events_y - 0.12, _CODE_SAMPLE_X[0] - 0.3, 15.2, color=BLACK, lw=1.0)
+    for onset, end, code in events:
+        if end is None:
+            ax.plot([x_of(onset)], [events_y - 0.02], linestyle="none", marker="^", markersize=7, color=BLACK)
+            ax.text(x_of(onset), value_y, str(code), ha="center", va="center", fontsize=10, color=BLACK)
+        else:
+            durative_event(ax, events_y + 0.04, x_of(onset), x_of(end), color=BLACK, lw=2.2, cap=0.12)
+            ax.text(x_of(onset), value_y, str(code), ha="center", va="center", fontsize=10, color=BLACK)
+    for time, note in value_notes:
+        ax.text(x_of(time), value_y, note, ha="left", va="center", fontsize=8.5, color=NOTE)
+
+    ax.text(_FORM_CHILD_X, time_y, "time (s)", ha="left", va="center", fontsize=8.5, color=NOTE)
+    for sample, x in enumerate(_CODE_SAMPLE_X):
+        ax.text(x, time_y, f"{sample * _CODE_SAMPLE_PERIOD:.1f}", ha="center", va="center", fontsize=8.5, color=NOTE)
+    picture.save(file_name)
+
+
+def build_code_method_on_code_change():
+    """``on_code_change``: an event at each sample where the code differs from the one before."""
+    _build_code_method(
+        "on_code_change",
+        "An event each time the code of the lines changes, with the new code. Line 2 rises at 0.4 s and no event is written.",
+        "events_code_method_on_code_change.png",
+        events=[(0.1, None, 1), (0.3, None, 2), (0.5, None, 3), (0.7, None, 2), (0.8, None, 0), (0.9, None, 1), (1.1, None, 0)],
+    )
+
+
+def build_code_method_on_strobe():
+    """``on_strobe``: an event at each rise of the strobe, with the code the lines hold at that sample."""
+    _build_code_method(
+        "on_strobe",
+        "An event at each rise of the strobe, with the code the lines hold then. Two strobes can read the same code.",
+        "events_code_method_on_strobe.png",
+        events=[(0.2, None, 1), (0.4, None, 2), (0.7, None, 2), (1.0, None, 1)],
+        shaded=[([2], None, _CODE_SHADE), ([4], None, _CODE_SHADE), ([7], None, _CODE_SHADE), ([10], None, _CODE_SHADE)],
+        line_2_is_strobe=True,
+    )
+
+
+def build_code_method_on_pattern():
+    """``on_pattern`` with the patterns ``[0]`` and ``[1]``: three events, the first with a move between them."""
+    _build_code_method(
+        "on_pattern",
+        "An event from when the lines enter one of the patterns [0] and [1] until they are in neither. Each event keeps the code of its onset.",
+        "events_code_method_on_pattern.png",
+        events=[(0.1, 0.5, 1), (0.7, 0.8, 2), (0.9, 1.1, 1)],
+        shaded=[
+            ([1, 2], "[0]", _CODE_SHADE),
+            ([3, 4], "[1]", _CODE_SHADE_SECOND),
+            ([7], "[1]", _CODE_SHADE_SECOND),
+            ([9, 10], "[0]", _CODE_SHADE),
+        ],
+        value_notes=[(0.32, "to [1], same event")],
+    )
+
+
+# -- selection: the first example of the selection section of the how-to ----------------------------------
+
+
+def _draw_selection_table(ax, left, right, header_y, columns, rows, empty_note=None):
+    """Draw one table with the columns ``timestamp`` and ``outcome``, or ``empty_note`` when it has no rows."""
+    row_step = 0.42
+    row_y = [header_y - 0.5 - index * row_step for index in range(max(len(rows), 1))]
+    bottom = row_y[-1] - 0.27
+    ax.add_patch(
+        mpatches.Rectangle((left, bottom), right - left, header_y + 0.27 - bottom, facecolor="0.965", edgecolor=_FORM_RULE, lw=0.9)
+    )
+    ax.hlines(header_y - 0.25, left, right, color=_FORM_RULE, lw=0.9)
+    for x, header in zip(columns, ["timestamp", "outcome"]):
+        ax.text(x, header_y, header, ha="center", va="center", fontsize=9.5, family="monospace", color=BLACK)
+    for y, row in zip(row_y, rows):
+        for x, value in zip(columns, row):
+            ax.text(x, y, value, ha="center", va="center", fontsize=10, color=BLACK)
+    if empty_note is not None:
+        ax.text((left + right) / 2, row_y[0], empty_note, ha="center", va="center", fontsize=9, color=NOTE, style="italic")
+
+
+def build_event_selection():
+    """``event_selection``: the table of a source of logged events, and the table of each entry that reads it.
+
+    The events are the ones ``MockEventsInterface(event_payload="single value")`` holds on its ``events``
+    source, and the entries are the ones of the first example of the selection section.
+    """
+    event_times, outcomes = [0.1, 0.2, 0.3, 0.4], [0, 1, 0, 1]
+    entries = [("go_trial", 0), ("no_go_trial", 1), ("aborted_trial", 7)]  # (event type id, outcome kept)
+    picture = _StorageFormPicture(
+        "event_selection",
+        "Each entry is one event type with its own table. A value with no events in the recording gives an empty table.",
+        height=6.15,
+        name_family="monospace",
+    )
+    ax = picture.ax
+    all_rows = [[f"{time:.1f}", str(outcome)] for time, outcome in zip(event_times, outcomes)]
+
+    source_y, source_left, source_right = -2.0, 1.3, 5.7
+    ax.text(_FORM_NAME_X, source_y, "events", ha="left", va="center", fontsize=10, fontweight="bold", color=BLACK, family="monospace")
+    picture.term("event source", (_FORM_LEFT, source_y), (_FORM_NAME_X - 0.1, source_y), "right")
+    _draw_selection_table(ax, source_left, source_right, -2.6, [2.5, 4.6], all_rows)
+    picture.term("payload field", (4.6, -1.1), (4.6, -2.36), "center")
+
+    # One table per entry, joined to the table of the source by an arrow that carries its selection.
+    table_left, table_right = 10.2, 14.6
+    trunk_x, arrow_y, title_y = 7.0, [-1.45, -3.5, -5.4], [-0.45, -2.55, -4.65]
+    ax.plot([source_right + 0.15, trunk_x], [-3.5, -3.5], color=BLACK, lw=1.2)
+    ax.plot([trunk_x, trunk_x], [arrow_y[-1], arrow_y[0]], color=BLACK, lw=1.2)
+    for (event_type_id, kept_outcome), y_title, y_arrow in zip(entries, title_y, arrow_y):
+        rows = [row for row, outcome in zip(all_rows, outcomes) if outcome == kept_outcome]
+        ax.text(table_left, y_title, event_type_id, ha="left", va="center", fontsize=10, fontweight="bold", color=BLACK, family="monospace")
+        _draw_selection_table(ax, table_left, table_right, y_title - 0.5, [11.4, 13.5], rows, empty_note=None if rows else "no events")
+        ax.annotate(
+            "", xy=(table_left - 0.15, y_arrow), xytext=(trunk_x, y_arrow),
+            arrowprops=dict(arrowstyle="-|>", color=BLACK, lw=1.2, shrinkA=0, shrinkB=0),
+        )
+        ax.text(
+            (trunk_x + table_left) / 2, y_arrow + 0.24, f'"outcome": [{kept_outcome}]',
+            ha="center", va="center", fontsize=9, color=NOTE, family="monospace",
+        )
+
+    picture.term("event type id", (13.1, title_y[0]), (11.75, title_y[0]), "left")
+    picture.term("event type", (_FORM_RIGHT, -3.5), (table_right + 0.07, -3.5), "left")
+    picture.save("events_selection.png")
+
+
+def build_pipeline_model():
+    """The three operations and the storage forms whose entries hold them.
+
+    The top row draws the data at each stage: an analog trace, lines, events, and the events that a
+    selection keeps. The operations sit on the arrows between them. Under it there is one row per storage
+    form, which starts under what its file holds and has a box at each operation its entry can hold. A
+    solid box is an operation the entry needs and a dashed box an optional one. No row chains the three
+    operations, because no source supports that.
+    """
     trace = np.array(
         [2.1, 2.5, 3.8, 4.3, 3.6, 2.4, 2.0, 2.6, 4.1, 4.6, 4.0, 2.9, 2.2,
          2.4, 3.5, 4.2, 3.9, 3.3, 2.5, 2.0, 2.8, 3.9, 4.4, 3.1, 2.3]
     )
     samples = np.arange(float(len(trace)))
-    cut = 3.2
-    line = (trace >= cut).astype(int)
+    line = (trace >= 3.2).astype(int)
     rising = samples[1:][np.diff(line) > 0]
+    # A value of a payload field for each event, so that the selection has something to keep.
+    event_values = [1, 2, 2, 1]
+    kept_value = 1
+    faded = "0.72"
 
-    box_w, box_h, gap = 11.0, 1.25, 1.05
-    fig, ax = plt.subplots(figsize=(8.0, 5.0))
+    data_x = {"analog trace": 3.0, "lines": 7.0, "events": 11.0, "the events of\none event type": 15.0}
+    operation_x = {"signal_conditioning": 5.0, "event_detection": 9.0, "event_selection": 13.0}
+    operation_notes = {
+        "signal_conditioning": "a trace becomes a line",
+        "event_detection": "the changes of lines\nbecome events",
+        "event_selection": "the events with the values\nlisted are kept",
+    }
+    # For each storage form, the stage its file holds and the operations of its entry.
+    storage_forms = {
+        "Analog signals": ("analog trace", [("signal_conditioning", "needed"), ("event_detection", "needed")]),
+        "Sampled lines": ("lines", [("event_detection", "needed")]),
+        "Change-triggered events": ("lines", [("event_detection", "optional"), ("event_selection", "optional")]),
+        "Logged events": ("events", [("event_selection", "optional")]),
+    }
+    sketch_y, name_y, half_width = 2.35, 1.15, 0.95
+    end_x = data_x["the events of\none event type"]
 
-    def box(index, label, caption):
-        """Draw one stage's box and its labels, returning the y centre of its drawing area."""
-        y_top = -index * (box_h + gap)
-        y_centre = y_top - box_h / 2
-        ax.add_patch(
-            mpatches.FancyBboxPatch(
-                (0, y_top - box_h), box_w, box_h,
-                boxstyle="round,pad=0.06,rounding_size=0.12",
-                facecolor="white", edgecolor=BLACK, lw=1.8,
-            )
-        )
-        ax.text(-0.35, y_centre + 0.18, label, ha="right", va="center", fontsize=12, color=BLACK)
-        ax.text(-0.35, y_centre - 0.22, caption, ha="right", va="center", fontsize=9.5, color=NOTE)
-        return y_centre
+    fig, ax = plt.subplots(figsize=(10.6, 5.9))
 
-    def to_x(values):
-        """Place sample indices across the boxes' shared inner span."""
-        return 0.6 + values / samples[-1] * (box_w - 1.2)
+    def draw_events(x_centre, kept_only):
+        """Draw the four events with their values, with the ones the selection drops faded."""
+        ax.hlines(sketch_y - 0.2, x_centre - half_width, x_centre + half_width, color=BLACK, lw=1.2)
+        for time, value in zip(rising, event_values):
+            x = x_centre - half_width + time / samples[-1] * 2 * half_width
+            color = faded if (kept_only and value != kept_value) else BLACK
+            ax.plot([x], [sketch_y - 0.12], linestyle="none", marker="^", markersize=6.5, color=color)
+            ax.text(x, sketch_y + 0.22, str(value), ha="center", va="center", fontsize=8.5, color=color)
 
-    # 1. whatever the file carries: a magnitude of some kind, sampled over time.
-    y = box(0, "the file's signal", "any values, one per sample")
+    # The data at each stage.
+    x_centre = data_x["analog trace"]
     ax.plot(
-        to_x(samples), y + (trace - trace.mean()) * 0.28,
-        color=BLACK, lw=2.0, marker="o", markersize=3.4,
+        x_centre - half_width + samples / samples[-1] * 2 * half_width, sketch_y + (trace - trace.mean()) * 0.2,
+        color=BLACK, lw=1.4,
     )
-
-    # 2. the two-valued line conditioning always returns, on the same timeline.
-    y = box(1, "a digital line", "two values, same timeline")
+    x_centre = data_x["lines"]
     two_valued_line(
-        ax, to_x(np.append(samples, samples[-1] + 0.6)), np.append(line, line[-1]),
-        y_low=y - 0.32, y_high=y + 0.32, lw=2.4,
+        ax, x_centre - half_width + np.append(samples, samples[-1] + 0.6) / (samples[-1] + 0.6) * 2 * half_width,
+        np.append(line, line[-1]), y_low=sketch_y - 0.25, y_high=sketch_y + 0.25, lw=1.6,
+    )
+    draw_events(data_x["events"], kept_only=False)
+    draw_events(end_x, kept_only=True)
+    for name, x in data_x.items():
+        is_end = x == end_x
+        ax.text(
+            x, sketch_y + (0.92 if is_end else 0.8), name, ha="center", va="center", fontsize=10.5 if is_end else 9.5,
+            fontweight="bold" if is_end else "normal", color=REF if is_end else NOTE,
+        )
+
+    # The operations, each on the arrow between the data it reads and the data it gives.
+    lowest_row = -(len(storage_forms) - 1)
+    for name, x in operation_x.items():
+        ax.annotate(
+            "", xy=(x + 0.85, sketch_y), xytext=(x - 0.85, sketch_y),
+            arrowprops=dict(arrowstyle="-|>", color=BLACK, lw=1.4, shrinkA=0, shrinkB=0),
+        )
+        ax.text(x, name_y, name, ha="center", va="center", fontsize=11, family="monospace", color=BLACK)
+        ax.text(x, name_y - 0.5, operation_notes[name], ha="center", va="center", fontsize=9, color=NOTE)
+        ax.vlines(x, lowest_row - 0.45, 0.42, color=GUIDE, lw=1.0, zorder=0)
+
+    # One row per storage form.
+    for row, (name, (held, operations)) in enumerate(storage_forms.items()):
+        y = -row
+        ax.text(1.7, y, name, ha="right", va="center", fontsize=11.5, fontweight="bold", color=BLACK)
+        ax.plot([data_x[held]], [y], marker="o", markersize=8, color=BLACK, zorder=2)
+        ax.annotate(
+            "", xy=(end_x, y), xytext=(data_x[held], y),
+            arrowprops=dict(arrowstyle="-|>", color=BLACK, lw=1.8, shrinkA=0, shrinkB=0), zorder=1,
+        )
+        for operation, need in operations:
+            x = operation_x[operation]
+            ax.add_patch(
+                mpatches.FancyBboxPatch(
+                    (x - 0.62, y - 0.24), 1.24, 0.48, boxstyle="round,pad=0.06,rounding_size=0.12",
+                    facecolor="white", edgecolor=BLACK, lw=1.6, zorder=3,
+                    linestyle="solid" if need == "needed" else (0, (4, 2.5)),
+                )
+            )
+            ax.text(x, y, need, ha="center", va="center", fontsize=9.5, color=BLACK, zorder=4)
+    ax.text(
+        2.0, lowest_row - 0.85, "A dashed box is optional, and only on the event sources that offer it.",
+        ha="left", va="center", fontsize=9, color=NOTE,
     )
 
-    # 3. what detection returns: a time wherever the line did the thing you asked for, plus a duration when
-    #    the reading is a durative one. The duration is only worth drawing here because the panels share an
-    #    x-axis: each red span lines up under the pulse it measures, so what a duration *is* needs no
-    #    caption. Side by side it was an unexplained detail and was left out.
-    # Onsets only. Durations were drawn here and taken out again: every placement either floated above the
-    # axis or collided with the markers, and the durative readings are explained in the section below, so
-    # the box carries the one thing every reading produces.
-    y = box(2, "the detected events", "a time per event")
-    ax.hlines(y - 0.16, 0.6, box_w - 0.6, color=BLACK, lw=1.4)
-    point_events(ax, y - 0.1, to_x(rising), size=9)
-
-    for index, (stage, type_change) in enumerate(
-        [("conditioning", "signal to signal"), ("detection", "signal to events")]
-    ):
-        y_gap = -(index + 1) * (box_h + gap) + gap / 2
-        ax.annotate(
-            "", xy=(box_w / 2, y_gap - gap / 2 + 0.08), xytext=(box_w / 2, y_gap + gap / 2 - 0.08),
-            arrowprops=dict(arrowstyle="-|>", color=BLACK, lw=1.8, shrinkA=0, shrinkB=0),
-        )
-        ax.text(box_w / 2 + 0.3, y_gap + 0.14, stage, ha="left", va="center", fontsize=12, color=BLACK)
-        ax.text(box_w / 2 + 0.3, y_gap - 0.2, type_change, ha="left", va="center", fontsize=9.5, color=NOTE)
-
-    bottom = -2 * (box_h + gap) - box_h
-    clean(ax, xlim=(-4.3, box_w + 0.4), ylim=(bottom - 0.3, 0.35), title="", title_loc="left")
+    clean(ax, xlim=(-2.9, 16.4), ylim=(lowest_row - 1.15, sketch_y + 1.35), title="", title_loc="left")
 
     fig.tight_layout()
     fig.savefig(OUTDIR / "events_pipeline_model.png", dpi=200, bbox_inches="tight")
@@ -677,7 +1157,15 @@ def build_event_time_convention():
 
 def main():
     """Generate every event-extraction figure into this directory."""
+    build_storage_form_analog_signals()
+    build_storage_form_sampled_lines()
+    build_storage_form_change_triggered_events()
+    build_storage_form_logged_events()
     build_pipeline_model()
+    build_code_method_on_code_change()
+    build_code_method_on_strobe()
+    build_code_method_on_pattern()
+    build_event_selection()
     build_two_stages()
     build_conditioning_binarize()
     build_conditioning_bits()

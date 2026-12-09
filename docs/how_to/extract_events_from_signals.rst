@@ -12,80 +12,155 @@ format and shows a conversion of real data.
 What the event types are called and how they are laid out in the file is set in the events metadata,
 covered in :ref:`annotate_events_metadata`.
 
-Glossary
---------
+How acquisition systems store events
+------------------------------------
 
-Source
-    One input of the recording that holds events, under the name the format gives it: a digital port, an
-    analog channel, a message stream. ``get_available_event_sources`` lists the sources of a recording.
+An experiment cares about certain kinds of things that happen: a lever press, a reward delivery, the
+exposure of a camera frame. Each kind is an :dfn:`event type`, and each time it happens is an
+:dfn:`event`: a timestamp, an optional duration, and a payload, the values captured at that moment,
+possibly none. Each value is a :dfn:`payload field`. The events of one event type differ only in their
+time, their duration and the values of the same payload fields.
 
-Line
-    One digital input with two values, high and low. A digital port carries several lines.
+These things reach the acquisition system through its inputs. A lever, a photodiode or the pulse of a
+camera is wired to one of them, and the program that runs the task writes messages of its own. An
+:dfn:`event source` is one input of the recording that holds events, under the name the format gives
+it: a digital port, an analog channel, a message stream.
 
-Event
-    One thing that happened at one time: a timestamp, an optional duration, and the values recorded with
-    it.
+Acquisition systems do not all write the same thing for an event source. Some store the signal of the
+input and leave the events to be found in it, and others write the events themselves. There are four
+storage forms. The picture after each one shows what the file holds, with the terms of this section in
+blue pointing at what they name.
 
-Payload field
-    One of the values an event carries, such as the word on a port or the text of a message.
+With :dfn:`analog signals`, the system stores the voltage of an analog channel at every sample. A lever
+press is a stretch where the voltage is high, and nothing in the file marks where it starts or ends.
 
-Event type
-    The events of one kind, under one identifier and with the same payload fields. Each entry of the
-    configuration defines one event type, or several with ``separation``.
+.. image:: ../_static/images/events_storage_form_analog_signals.png
+   :width: 760px
+   :align: center
+   :alt: Analog signals: an analog channel, labelled as an event source, drawn as a trace with a dot at
+         every sample. Two stretches where the trace is high are shaded and labelled lever pressed. The
+         caption says that the file holds a voltage at every sample and that the presses are in the
+         signal, but nothing in the file marks them.
 
-How a recording stores its events
----------------------------------
+With :dfn:`sampled lines`, the system stores a digital port at every sample. A :dfn:`line` is one
+digital input with two values, high and low. A port carries several lines. Many systems store them
+read together as one number, a :dfn:`word`, and others store each line on its own. A task often sends a
+number on some of those lines, such as the number of a stimulus, and that number is a :dfn:`code`. As
+with an analog signal, the file holds samples and the events have to be detected in them.
 
-What a configuration can ask of a source depends on how the recording stores it. There are three forms.
+.. image:: ../_static/images/events_storage_form_sampled_lines.png
+   :width: 760px
+   :align: center
+   :alt: Sampled lines: a digital port, labelled as an event source, with its three lines drawn under
+         its name at eight samples. One of them is labelled as a line. Two rows under the lines give
+         the value of the port at every sample, in binary and as a number, and are labelled together as
+         a word. One sample is shaded, where lines 2 and 0 are high and the word is 101 in binary and 5
+         as a number. The caption says that the file holds one number at every sample, the lines of the
+         port read together, and no events yet.
 
-.. list-table::
-   :header-rows: 1
-   :widths: 18 42 22 18
+With :dfn:`change-triggered events`, the hardware does not store the signal of the lines. It writes an
+event each time a line changes, with the time of the change and payload fields that describe the lines,
+such as which line changed and whether it rose or fell.
 
-   * - Form
-     - What the file holds
-     - Operations
-     - Examples
-   * - Sampled signals
-     - A value at every sample: a digital word whose bits are lines, or an analog trace. The events are
-       detected in the samples.
-     - ``signal_conditioning`` for an analog trace, then ``detection``
-     - Intan, SpikeGLX NIDQ, Doric, pyPhotometry, Inscopix GPIO
-   * - Captured line state
-     - A timestamped record that the hardware wrote when a line changed or a strobe arrived. The record
-       still describes the lines.
-     - ``detection`` on the readers that offer it, and ``separation``
-     - The digital inputs of Open Ephys, Blackrock, Neuralynx and Plexon
-   * - Posted or stored events
-     - Finished events, each a time and its values: a message, a comment, an array written by a
-       behavior program.
-     - ``separation``
-     - Open Ephys messages, Blackrock comments, MedPC arrays
+.. image:: ../_static/images/events_storage_form_change_triggered_events.png
+   :width: 760px
+   :align: center
+   :alt: Change-triggered events: the same three lines of a digital port as a fine gray line, which a
+         key names as the signal that is not in the file, with a small black triangle on each of their
+         five changes, pointing up or down, which the key names as a change the hardware captured.
+         Under each triangle are a timestamp, a line index and a line change that is rising or falling.
+         One of the five is framed and labelled as an event, and the row of line changes is labelled as
+         a payload field. The caption says that the hardware does not store the signal and that the
+         file holds an event at each change and nothing else.
 
-The three operations are applied in this order:
+With :dfn:`logged events`, the acquisition software or the task program writes finished events, each
+with its time and its values: a message, a comment, an array written by a behavior program.
 
-- ``signal_conditioning`` turns an analog trace into a line.
-- ``detection`` turns lines into events.
-- ``separation`` splits events into event types by the value of a payload field.
+.. image:: ../_static/images/events_storage_form_logged_events.png
+   :width: 760px
+   :align: center
+   :alt: Logged events: a task program, labelled as an event source, and a table of four rows with the
+         columns timestamp, outcome, amplitude and side. One row is framed and labelled as an event and
+         the column side as a payload field. The caption says that the task program wrote each event
+         itself, with its time and the values that go with it.
+
+An acquisition system does not know what its inputs mean. It tells events apart by the event source
+they arrive on, by a value of a payload field, or by a change in a signal. The configuration is where
+you say which of those is an event type. It has one :dfn:`entry` per event type: a key and its
+settings. The key is the :dfn:`event type id`, the string that refers to that event type in the rest
+of NeuroConv.
 
 The shape of a configuration
 ----------------------------
 
-A configuration is a dictionary with one entry per event type. The key is the identifier of the event
-type, and the entry says where it is read and which operations produce it:
+A configuration is a dictionary with one entry per event type. The key is the event type id, and the
+entry says where the event type is read and which operations produce it:
 
 .. code-block:: python
 
     event_extraction_configuration = {
-        "<event type>": {
+        "<event type id>": {
             "event_source": "<source>",       # the source of the recording that is read
             "signal_conditioning": {...},     # an analog trace becomes a line
-            "detection": {...},               # lines become events
-            "separation": {...},              # events are split by their values
+            "event_detection": {...},         # lines become events
+            "event_selection": {...},         # the events with the values listed are kept
             "event_source_options": {...},    # options that only one format has
         },
         # more event types
     }
+
+The three operations are applied in this order:
+
+- ``signal_conditioning`` turns an analog trace into a line.
+- ``event_detection`` turns lines into events.
+- ``event_selection`` keeps the events whose payload fields have the values listed.
+
+The top row of the figure shows the data at each stage: an analog trace, lines, events, and the events
+that a selection keeps. Each row under it is one storage form. It starts under what its file holds and
+has a box at each operation that its entry can hold.
+
+.. image:: ../_static/images/events_pipeline_model.png
+   :width: 760px
+   :align: center
+   :alt: A top row with four small drawings joined by arrows: an analog trace, lines, four events with the
+         values 1, 2, 2 and 1, and the same events with the two of value 2 faded, labelled "the events of
+         one event type". Under the arrows are the three operations: signal_conditioning, "a trace becomes a
+         line"; event_detection, "the changes of lines become events"; event_selection, "the events with the
+         values listed are kept". Four rows follow, one per storage form. Analog signals starts under the
+         analog trace and has a solid box labelled "needed" at signal_conditioning and at event_detection.
+         Sampled lines starts under the lines and has a solid box labelled "needed" at event_detection.
+         Change-triggered events starts under the lines and has a dashed box labelled "optional" at
+         event_detection and at event_selection. Logged events starts under the events and has a dashed box
+         labelled "optional" at event_selection. A note says that a dashed box is optional, and only on the
+         event sources that offer it.
+
+Which operations an entry can hold depends on the storage form of its source, and so does the operation
+it starts at:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 34 22 24
+
+   * - Storage form
+     - Operations
+     - Start reading at
+     - Examples
+   * - Analog signals
+     - ``signal_conditioning``, then ``event_detection``
+     - :ref:`Conditioning <events_conditioning>`
+     - The analog inputs of Intan and SpikeGLX NIDQ, Inscopix GPIO
+   * - Sampled lines
+     - ``event_detection``
+     - :ref:`Detection <events_detection>`
+     - The digital inputs of Intan, SpikeGLX NIDQ, Doric and pyPhotometry
+   * - Change-triggered events
+     - ``event_detection`` on the readers that offer it, and ``event_selection``
+     - :ref:`Detection on change-triggered events <events_detection_change_triggered>`
+     - The digital inputs of Open Ephys, Blackrock, Neuralynx and Plexon
+   * - Logged events
+     - ``event_selection``
+     - :ref:`Selection <events_selection>`
+     - Open Ephys messages, Blackrock comments, MedPC arrays
 
 An entry holds only the operations its source supports. One that asks for another raises when the
 interface is constructed and names the operations the source supports.
@@ -98,7 +173,7 @@ order of the file. It is a class method, so it runs before an interface is built
 that locate the recording, such as ``file_path``. The synthetic recording of this guide has five
 sources:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> MockEventsInterface.get_available_event_sources()
@@ -112,7 +187,7 @@ Each entry names its source in ``event_source``. An entry can leave it out when 
 exactly one source. A name that the recording does not have raises, and the error lists the names it
 has:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> MockEventsInterface(event_extraction_configuration={"trials": {"event_source": "other"}})
     Traceback (most recent call last):
@@ -120,42 +195,44 @@ has:
     ValueError: Event extraction entry 'trials' requests missing source 'other'. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']. Use MockEventsInterface.get_available_event_sources(...) to inspect the recording.
 
 A source that the recording has can still hold no events. An entry that names it writes an empty
-table, which records that the source was there and nothing happened on it:
+table, which shows that the source was there and nothing happened on it:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {"unused_input": {"event_source": "silent"}}
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_times("unused_input").size
     0
 
-Without a configuration, an interface writes its default event types: what the format provides, one
-table per source that has events and no empty tables. To leave out the sources with no events, the
-interface reads the events of every source when it is constructed, which is slow on a long recording.
+Without a configuration, an interface writes its default event types: what the format provides,
+usually one table per source that has events, and no empty tables. Some interfaces have no default and
+need a configuration, and the page of each format says what its default is. To leave out the sources
+with no events, the interface reads the events of every source when it is constructed, which is slow on
+a long recording.
 With a configuration, the interfaces that read sampled signals check the entries against the header of
 the file and read the samples only when the file is written.
 
-Sampled signals
----------------
+Options of one format
+---------------------
 
-A sampled source is read in two stages. Conditioning turns an analog trace into a line, a signal with
-two values on the same timeline. Detection reads the changes of a line as events. A digital word already
-holds lines, so its entries skip conditioning and name the line to read.
+``event_source_options`` holds what only one format needs to read a source, and the page of that format
+documents it. A MedPC program, for example, can store the durations of an event type in a second
+array, and the entry names it:
 
-.. image:: ../_static/images/events_pipeline_model.png
-   :width: 620px
-   :align: center
-   :alt: Three boxes stacked on a shared time axis, joined by downward arrows. The top box, the file's
-         signal, holds a sampled trace with two humps, captioned "any values, one per sample". An arrow
-         labelled "conditioning, signal to signal" leads to the middle box, a digital line, holding a square
-         wave that is high across each hump, captioned "two values, same timeline". An arrow labelled
-         "detection, signal to events" leads to the bottom box, the detected events, holding a marker at
-         each of the line's rising edges, captioned "a time per event".
+.. code-block:: python
+
+    event_extraction_configuration = {
+        # G holds the onsets of the port entries and E their durations
+        "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
+    }
 
 .. _events_conditioning:
 
 Conditioning: how an analog trace becomes a line
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+------------------------------------------------
+
+Only analog signals are conditioned. A digital word already holds lines, so an entry on a digital source
+starts at detection.
 
 ``signal_conditioning`` holds ``binarize``, the level at which the trace is cut into high and low. An
 entry on an analog source has to state it, since there is no default cut.
@@ -172,11 +249,19 @@ entry on an analog source has to state it, since there is no default cut.
    :alt: An analog trace of six samples, 480, 510, 700, 690, 505 and 660, with a dashed red cut line
          at 550 across it. Below, the line the cut gives, reading 0, 0, 1, 1, 0, 1.
 
+.. _events_detection:
+
+Detection: how lines become events
+----------------------------------
+
+``event_detection`` reads the changes of lines as events. On an analog source it reads the line that
+conditioning gave. On a digital source it reads the lines that the entry names.
+
 Lines: how a digital word is addressed
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A digital source carries several lines at once, and ``lines`` inside ``detection`` names the one to
-read by its position, counted from 0. In a word, line ``k`` is bit ``k``. The page of each format says
+A digital source carries several lines at once, and ``lines`` inside ``event_detection`` names the one
+to read by its position, counted from 0. In a word, line ``k`` is bit ``k``. The page of each format says
 how the names the device gives its lines map to positions.
 
 .. image:: ../_static/images/events_conditioning_bits.png
@@ -186,10 +271,8 @@ how the names the device gives its lines map to positions.
          gives, reading 0, 1, 1, 1, 0, 0. A note points out that 9 is bigger than 1 but line 1 is low
          in both, so the line is low across the pair.
 
-.. _events_detection:
-
-Detection: how a line becomes events
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Changes of one line
+^^^^^^^^^^^^^^^^^^^
 
 ``on_change`` reads the changes of one line. Its ``onset`` says which change starts an event:
 ``"rising"``, ``"falling"`` or ``"either"``. An optional ``end`` names the opposite change, and each
@@ -209,16 +292,16 @@ In the synthetic recording, line 0 of ``digital_port`` pulses three times and li
 entry below reads the pulses of line 0 with their durations, and the second reads every change of
 line 1:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "digital_port",
-    ...         "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "lever": {
     ...         "event_source": "digital_port",
-    ...         "detection": {"lines": [1], "on_change": {"onset": "either"}},
+    ...         "event_detection": {"lines": [1], "on_change": {"onset": "either"}},
     ...     },
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -238,13 +321,13 @@ from. An event whose end is not in the recording has a ``NaN`` duration.
 
 An entry on an analog source states its conditioning and takes no ``lines``:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {
     ...     "stimulus": {
     ...         "event_source": "analog",
     ...         "signal_conditioning": {"binarize": 2.5},
-    ...         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -259,8 +342,8 @@ Which sample time an event gets
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A sampled line changes level between two consecutive samples, and the true edge falls somewhere in the
-gap between them. The optional ``timestamp_estimate`` inside ``detection`` says where in that gap the
-event is timed:
+gap between them. The optional ``timestamp_estimate`` inside ``event_detection`` says where in that gap
+the event is timed:
 
 - ``"first_sample_after_change"``, the default, is the time of the first sample at the new level.
 - ``"last_sample_before_change"`` is the time of the last sample at the old level.
@@ -286,12 +369,12 @@ not change. Leave the default unless the events have to line up with times anoth
 produced. A constant offset of exactly one sample against that pipeline is the sign that it assigned its
 edges to the other sample.
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "digital_port",
-    ...         "detection": {
+    ...         "event_detection": {
     ...             "lines": [0],
     ...             "on_change": {"onset": "rising"},
     ...             "timestamp_estimate": "halfway_between_samples",
@@ -307,23 +390,57 @@ Codes: several lines read together
 
 Some rigs send a number on several lines at once, such as a trial condition. Three detection methods
 read the lines listed in ``lines`` as one code, where the first line listed is bit 0 of the code. Each
-event carries its code in a ``lines_code`` column.
+event carries its code in a ``lines_code`` column. The picture of each method shows it on the
+``digital_port`` source of the synthetic recording with ``"lines": [0, 1]``.
 
-- ``"on_code_change": {}`` writes an event every time the code changes.
-- ``"on_strobe": {"line": 2, "onset": "rising"}`` reads the code each time a strobe line changes in the
-  direction given. Two strobes that find the same code give two events.
-- ``"on_pattern": {"patterns": [[0, 1]], "onset": "entering", "end": "leaving"}`` writes an event when
-  the lines enter one of the patterns, or leave it with ``"onset": "leaving"``. A pattern lists the lines
-  that are high, and the other lines of ``lines`` are low. The optional ``end`` gives a duration.
+``"on_code_change": {}`` writes an event every time the code changes.
 
-Line 2 of ``digital_port`` is a strobe for the code on lines 0 and 1:
+.. image:: ../_static/images/events_code_method_on_code_change.png
+   :width: 760px
+   :align: center
+   :alt: The method on_code_change. The three lines of a digital port at twelve samples, 0.1 s apart. A
+         bracket labelled "lines": [0, 1] marks lines 1 and 0, and line 2 is gray and labelled "not in
+         lines". Under them, the code of lines 0 and 1 at each sample: 0, 1, 1, 2, 2, 3, 3, 2, 0, 1, 1, 0.
+         Under the code, seven events, one at each sample where the code differs from the one before: at
+         0.1 s with the code 1, 0.3 s with 2, 0.5 s with 3, 0.7 s with 2, 0.8 s with 0, 0.9 s with 1 and
+         1.1 s with 0. Line 2 rises at 0.4 s and no event is written there.
 
-.. code-block:: python
+``"on_strobe": {"line": 2, "onset": "rising"}`` reads the code each time a strobe line changes in the
+direction given. Two strobes that find the same code give two events.
+
+.. image:: ../_static/images/events_code_method_on_strobe.png
+   :width: 760px
+   :align: center
+   :alt: The method on_strobe. The same three lines, with the bracket on lines 1 and 0 and with line 2
+         in black as the strobe. The strobe rises at 0.2, 0.4, 0.7 and 1.0 s, and those four samples are
+         shaded down to the code. Under the code, four events at those times, with the codes 1, 2, 2 and 1.
+
+``"on_pattern": {"patterns": [[0], [1]], "onset": "entering", "end": "leaving"}`` writes an event when
+the lines enter one of the patterns, or leave it with ``"onset": "leaving"``. A pattern lists the lines
+that are high, and the other lines of ``lines`` are low. The optional ``end`` gives a duration. The lines
+are in the patterns while they match any of them, so a move from one listed pattern to another starts no
+new event, and each event keeps the ``lines_code`` it had at its onset.
+
+.. image:: ../_static/images/events_code_method_on_pattern.png
+   :width: 760px
+   :align: center
+   :alt: The method on_pattern. The same three lines, with the bracket on lines 1 and 0 and with line 2
+         in gray. The samples where only line 0 is high, at 0.1, 0.2, 0.9 and 1.0 s, are shaded in one tint
+         and labelled [0]. The samples where only line 1 is high, at 0.3, 0.4 and 0.7 s, are shaded in a
+         second tint and labelled [1]. Under the code, three events with a duration: from 0.1 s to 0.5 s
+         with the code 1, from 0.7 s to 0.8 s with the code 2 and from 0.9 s to 1.1 s with the code 1. A
+         note at 0.3 s, where the lines move from the pattern [0] to the pattern [1], says "to [1], same
+         event".
+
+This entry is the one of the picture of ``on_strobe``. Line 2 of ``digital_port`` is a strobe for the
+code on lines 0 and 1:
+
+.. code-block:: python-console
 
     >>> configuration = {
     ...     "trial_condition": {
     ...         "event_source": "digital_port",
-    ...         "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
+    ...         "event_detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
     ...     },
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -334,22 +451,24 @@ Line 2 of ``digital_port`` is a strobe for the code on lines 0 and 1:
     2        0.7           2
     3        1.0           1
 
-Every source that supports ``detection`` reads ``on_change``. The three code methods are not available
+Every source that supports ``event_detection`` reads ``on_change``. The three code methods are not available
 on every source yet. At the moment :doc:`Blackrock <../conversion_examples_gallery/events/blackrock_events>`
 reads them on its digital input port.
 
-Captured line state
--------------------
+.. _events_detection_change_triggered:
+
+Change-triggered events
+^^^^^^^^^^^^^^^^^^^^^^^
 
 Some acquisition systems do not store the samples of their digital inputs. They write a timestamped
-record each time a line changes, as Open Ephys does, or each time a strobe arrives. Nothing has to be
+event each time a line changes, as Open Ephys does, or each time a strobe arrives. Nothing has to be
 found in samples, so there is no conditioning and no ``timestamp_estimate``: the time of an event is the
 one the hardware recorded.
 
-With no operations, an entry on such a source writes one row per record. The ``line_changes`` source of
+With no operations, an entry on such a source writes one row per event. The ``line_changes`` source of
 the synthetic recording holds the changes of two lines:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {"digital_input": {"event_source": "line_changes"}}
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -364,16 +483,16 @@ the synthetic recording holds the changes of two lines:
     6       0.45           0     falling
     7       0.70           1      rising
 
-``detection`` addresses the lines of such a source as it does on a sampled one, so a rig that moves from
-one acquisition system to another keeps its configuration. ``on_change`` picks the recorded changes of
+``event_detection`` addresses the lines of such a source as it does on a sampled one, so a rig that moves
+from one acquisition system to another keeps its configuration. ``on_change`` picks the recorded changes of
 the line, and with an ``end`` it pairs each onset with the next end on the same line:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {
     ...     "reward_window": {
     ...         "event_source": "line_changes",
-    ...         "detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"lines": [1], "on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
@@ -385,88 +504,104 @@ the line, and with an ``end`` it pairs each onset with the next end on the same 
 Line 1 falls at 0.05 s before any recorded rise, so that change closes an event whose onset is not in
 the recording and is left out. Its last rise at 0.7 s has no fall after it and gets a ``NaN`` duration.
 
-A port that the hardware captured as a whole word holds one word per record, as on Plexon and
-Neuralynx. The word is a value of the record, and ``separation`` makes one event type per word.
+.. _events_selection:
 
-Posted or stored events
------------------------
+Selection: which events are kept
+--------------------------------
 
-A source of this form holds finished events: a time and the values recorded with it. With no
+``event_selection`` keeps the events that have the values listed and leaves the others out of the event
+type. It maps a payload field to the list of values to keep.
+
+Logged events
+^^^^^^^^^^^^^
+
+A source of logged events holds finished events: a time and the values recorded with it. With no
 operations, an entry writes them as one event type whose table has a column per value.
 
-``separation`` splits the events into one event type per value of a field. ``by_payload_fields`` names
-the field and ``select`` lists the values to keep. In the synthetic recording the events of the
-``events`` source carry an ``outcome`` of 0 or 1:
+In the synthetic recording the events of the ``events`` source carry an ``outcome`` of 0 or 1, and each
+entry below is the event type of one outcome:
 
-.. code-block:: python
+.. code-block:: python-console
 
     >>> configuration = {
-    ...     "trial": {
-    ...         "event_source": "events",
-    ...         "separation": {"by_payload_fields": ["outcome"], "select": [0, 1, 7]},
-    ...     },
+    ...     "go_trial": {"event_source": "events", "event_selection": {"outcome": [0]}},
+    ...     "no_go_trial": {"event_source": "events", "event_selection": {"outcome": [1]}},
+    ...     "aborted_trial": {"event_source": "events", "event_selection": {"outcome": [7]}},
     ... }
     >>> interface = MockEventsInterface(event_payload="single value", event_extraction_configuration=configuration)
-    >>> interface.get_event_type_source_ids()
-    ['trial_0', 'trial_1', 'trial_7']
-    >>> interface.get_event_times("trial_0").round(2).tolist()
+    >>> interface.get_event_type_ids()
+    ['go_trial', 'no_go_trial', 'aborted_trial']
+    >>> interface.get_event_times("go_trial").round(2).tolist()
     [0.1, 0.3]
-    >>> interface.get_event_times("trial_7").size
+    >>> interface.get_event_times("aborted_trial").size
     0
 
-The identifier of each event type is the entry name followed by the value. ``select`` takes the values
-as the source stores them, here ``0`` and ``1``. The labels that the metadata gives them are applied
-when the file is written. A selected value with no events, ``7`` above, writes an empty table. In
-``select``:
+.. image:: ../_static/images/events_selection.png
+   :width: 760px
+   :align: center
+   :alt: The table of the events source on the left, with the columns timestamp and outcome and four
+         events: 0.1 with outcome 0, 0.2 with outcome 1, 0.3 with outcome 0 and 0.4 with outcome 1. Three
+         arrows go from it to three tables, each arrow with the selection of one entry. go_trial, with
+         "outcome": [0], holds the events at 0.1 and 0.3. no_go_trial, with "outcome": [1], holds the
+         events at 0.2 and 0.4. aborted_trial, with "outcome": [7], holds no events.
 
-- ``"all"`` gives one event type per value found in the recording, in the order they first appear. The
-  event types are then known only after the events are read.
-- ``None`` selects the events that have no value in the field. Their identifier ends in
-  ``_missing``.
-- With two fields in ``by_payload_fields``, each item names a value of both, as in
-  ``{"outcome": 0, "side": "left"}``, and the identifier holds the two values in that order.
+The event type id of each event type is the key of its entry. ``event_selection`` takes the values as the
+source stores them, here ``0`` and ``1``. The labels that the metadata gives them are applied when the
+file is written. A value with no events in the recording, ``7`` above, gives an empty table, which
+shows that the events were looked for and not found. In ``event_selection``:
 
-``separation`` also applies to the events that ``detection`` produced. This entry reads the strobed
-codes of the previous section and writes one event type per code:
+- The values of a field are always a list, also when there is one value. A value outside a list, or an
+  empty list, raises when the interface is constructed.
+- Several values keep the events that have any of them, as in ``{"outcome": [0, 1]}``.
+- Several fields keep the events that have a listed value in every one of them, as in
+  ``{"outcome": [0], "side": ["left"]}``.
+- ``None`` in a list keeps the events that have no value in the field.
+- A value has the type of its field. ``"7"`` for a field of whole numbers raises when the interface is
+  constructed.
 
-.. code-block:: python
+Detected and change-triggered events
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+``event_selection`` also applies to the events that ``event_detection`` produced, on the sources that
+support both. At the moment those are the digital inputs of Blackrock and Open Ephys. These entries read
+the strobed codes of the detection section and write one event type per code:
+
+.. code-block:: python-console
+
+    >>> strobed_code = {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}}
     >>> configuration = {
-    ...     "trial_condition": {
+    ...     "left_trial": {
     ...         "event_source": "digital_port",
-    ...         "detection": {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}},
-    ...         "separation": {"by_payload_fields": ["lines_code"], "select": [1, 2]},
+    ...         "event_detection": strobed_code,
+    ...         "event_selection": {"lines_code": [1]},
+    ...     },
+    ...     "right_trial": {
+    ...         "event_source": "digital_port",
+    ...         "event_detection": strobed_code,
+    ...         "event_selection": {"lines_code": [2]},
     ...     },
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
-    >>> interface.get_event_type_source_ids()
-    ['trial_condition_1', 'trial_condition_2']
+    >>> interface.get_event_times("left_trial").round(2).tolist()
+    [0.2, 1.0]
+    >>> interface.get_event_times("right_trial").round(2).tolist()
+    [0.4, 0.7]
 
-Options of one format
----------------------
-
-``event_source_options`` holds what only one format needs to read a source, and the page of that format
-documents it. A MedPC program, for example, can store the durations of an event type in a second
-array, and the entry names it:
-
-.. code-block:: python
-
-    event_extraction_configuration = {
-        # G holds the onsets of the port entries and E their durations
-        "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
-    }
+A port that the hardware captured as a whole word holds one word per event, as on Plexon and
+Neuralynx. The word is a payload field of the event, and ``event_selection`` keeps the events with the
+words listed.
 
 From event types to tables
 --------------------------
 
-The identifier of an event type is the key of its entry, followed by the selected values when the entry
-has a ``separation``. The events metadata is keyed by that identifier, so it is what you address to
-name an event type, describe it or route it into a shared table. By default each event type gets its own
-table, named with the identifier in camel case: ``camera_exposure`` is written as ``CameraExposure``.
+The event type id is the key of the entry. The events metadata is keyed by it, so it is what you
+address to name an event type, describe it or route it into a shared table. By default each event type
+gets its own table, named with the event type id in camel case: ``camera_exposure`` is written as
+``CameraExposure``.
 See :ref:`annotate_events_metadata`.
 
-``get_event_type_source_ids()`` lists the event types a configuration resolves to, and
-``get_event_times(event_type_source_id)`` returns the times of one of them without writing a file. That
+``get_event_type_ids()`` lists the event type ids a configuration resolves to, and
+``get_event_times(event_type_id)`` returns the times of one of them without writing a file. That
 is the quickest way to find that a cut sits on the wrong side of the noise, or that a line never
 changed.
 
@@ -520,6 +655,24 @@ An interface that is given a configuration writes the event types it names and n
 warns about the sources it leaves out. A source that is named and has no events gets an empty table,
 where the default would have left it out. So either pass no configuration and take the default, or name
 every event type you want and keep that list current with your rig.
+
+A selection leaves out the values it does not list
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An entry with ``event_selection`` writes the events that have the listed values, and nothing warns about
+the events that have other values. This matters for a configuration that is saved and applied to many
+sessions: a value that was not listed and first appears in a later session is not in the file. An entry
+on the same source with no ``event_selection`` keeps every event, with the values as columns. It can be
+written beside the entries that select, with the same ``event_detection`` when they have one:
+
+.. code-block:: python
+
+    event_extraction_configuration = {
+        "go_trial": {"event_source": "events", "event_selection": {"outcome": [0]}},
+        "all_trials": {"event_source": "events"},
+    }
+
+The events of ``go_trial`` are then in the file twice, once in each table.
 
 Cut points are in stored values
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
