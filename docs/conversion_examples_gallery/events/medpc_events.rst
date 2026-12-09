@@ -96,9 +96,9 @@ event type after it.
 Use :py:class:`~neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface.MedPCPackedEventsInterface`.
 ``time_unit`` states what one stored value is worth, since the file does not record it. An entry naming the variable
 writes every event into one table, with the code of each event in an ``event_code`` column: ``.011`` in the file is
-code 11. To write one table per code instead, add
-``"separation": {"by_payload_fields": ["event_code"], "select": [1, 11, 21]}`` to the entry, or ``"select": "all"``
-for every code found.
+code 11. To keep only some codes, add ``"event_selection": {"event_code": [11]}`` to the entry, and write one entry
+per code for one table per code. To write one table for every code found, pass ``events_variable="A"`` in place of
+the configuration, and each table is named by its code as printed (``011``).
 
 .. code-block:: python
 
