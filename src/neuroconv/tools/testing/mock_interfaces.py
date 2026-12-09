@@ -234,7 +234,7 @@ class MockBehaviorEventInterface(BaseTemporalAlignmentInterface):
             The default is the array [1.2, 2.3, 3.4] to simulate a time series similar to the
             MockSpikeGLXNIDQInterface.
         """
-        event_times = event_times or [1.2, 2.3, 3.4]
+        event_times = [1.2, 2.3, 3.4] if event_times is None else event_times
         self.event_times = np.array(event_times)
         self.original_event_times = np.array(event_times)  # Make a copy of the initial loaded timestamps
 
