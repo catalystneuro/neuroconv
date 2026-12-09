@@ -40,7 +40,7 @@ table descriptions can be edited in the metadata. See :ref:`annotate_events_meta
     ...     event_extraction_configuration={
     ...         "sync_pulse": {
     ...             "event_source": "PXIe-6341/TTL",
-    ...             "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+    ...             "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
     ...         },
     ...     },
     ... )

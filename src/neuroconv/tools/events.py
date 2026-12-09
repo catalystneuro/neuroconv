@@ -34,7 +34,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                 "properties": {"binarize": {"anyOf": [{"const": "midpoint"}, {"type": "number"}]}},
                 "additionalProperties": False,
             },
-            "detection": {
+            "event_detection": {
                 "type": "object",
                 # One method per entry. `on_change` watches one line. `on_code_change`, `on_strobe` and
                 # `on_pattern` read the code that the state of several lines forms, so they name them.
@@ -416,7 +416,7 @@ def _translate_detection_configuration(detection_configuration: dict, line_addre
         detection = {"lines": [line], "on_change": on_change}
         if "event_time_convention" in spec:
             detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-        event_extraction_configuration[event_type_source_id] = {"event_source": source, "detection": detection}
+        event_extraction_configuration[event_type_source_id] = {"event_source": source, "event_detection": detection}
     return event_extraction_configuration
 
 
@@ -596,7 +596,7 @@ def _detect_on_line_changes(entry: dict, edges) -> tuple[np.ndarray, np.ndarray 
     """
     lines = edges.payload["line_index"]
     changes = edges.payload["line_change"]
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     line = detection["lines"][0]
     onset = detection["on_change"]["onset"]
     end = detection["on_change"].get("end")

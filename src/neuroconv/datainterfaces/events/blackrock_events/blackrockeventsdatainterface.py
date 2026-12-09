@@ -119,9 +119,9 @@ class BlackrockEventsInterface(BaseEventsInterface):
             Entries keyed by the event type identifier, each on the source ``"digital_inputs"`` or ``"comments"``.
             ``separation`` makes one event type per value of a payload field, for example
             ``{"by_payload_fields": ["unparsed_data"], "select": "all"}`` for words captured at a strobe.
-            ``detection`` reads events on the lines of the digital input port only, bit ``k`` being line ``k``, and
-            needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"`` every packet holds the state of
-            the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
+            ``event_detection`` reads events on the lines of the digital input port only, bit ``k`` being line
+            ``k``, and needs ``digital_inputs_capture_mode``. With ``"16-bit on bit changes"`` every packet holds the
+            state of the port, and ``on_change``, ``on_code_change``, ``on_strobe`` and ``on_pattern`` all
             apply. The first packet has no earlier state to change from, so it is never an event. With
             ``"16-bit on rising edge"`` or ``"16-bit on falling edge"`` a packet holds only the lines that changed,
             and ``on_change`` reads one line in the recorded direction.
@@ -131,7 +131,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             strobe"``, ``"16-bit on bit changes"``, ``"16-bit on rising edge"``, ``"16-bit on falling edge"``,
             ``"8-bit strobe / 8-bit bit changes"``, ``"8-bit strobe / 8-bit bit rising edge"`` or ``"8-bit
             strobe / 8-bit bit falling edge"``. The event file does not record it. Required only when an entry
-            uses ``detection``. With ``"16-bit on bit changes"`` or ``"16-bit on word strobe"`` the packets of the
+            uses ``event_detection``. With ``"16-bit on bit changes"`` or ``"16-bit on word strobe"`` the packets of the
             port also carry ``lines_pattern``, their value as the state of the 16 lines.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
@@ -143,7 +143,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         self._events = read_event_file(file_path)
         available_sources = {}
         if len(self._events.digital_events) > 0:
-            available_sources["digital_inputs"] = {"supported_operations": ["detection", "separation"]}
+            available_sources["digital_inputs"] = {"supported_operations": ["event_detection", "separation"]}
         if len(self._events.comments) > 0:
             available_sources["comments"] = {"supported_operations": ["separation"]}
         if not available_sources:
@@ -162,8 +162,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
             )
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         for entry_name, entry in (configuration or {}).items():
-            if "detection" in entry:
-                _check_detection(entry_name, entry["detection"], digital_inputs_capture_mode)
+            if "event_detection" in entry:
+                _check_detection(entry_name, entry["event_detection"], digital_inputs_capture_mode)
         self._event_extraction_configuration = configuration
         self._digital_inputs_capture_mode = digital_inputs_capture_mode
         self._available_sources = list(available_sources)
@@ -256,7 +256,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         entry_by_event_type = {}
         for entry_name, entry in configuration.items():
-            if "detection" in entry:
+            if "event_detection" in entry:
                 events = self._detect_on_digital_inputs(entry)
             else:
                 events = self._read_packets(entry["event_source"])
@@ -290,7 +290,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         return _EventsData(event_type_source_id=source, timestamps=timestamps, payload=payload)
 
     def _detect_on_digital_inputs(self, entry: dict) -> _EventsData:
-        """Read the events of a ``detection`` entry on the lines of the digital input port.
+        """Read the events of a ``event_detection`` entry on the lines of the digital input port.
 
         The detection runs on the packets in their order, so each event is found at the index of the packet that
         starts it, and of the packet that ends it for an event with a duration. Those packets give the event its
@@ -299,7 +299,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         packets = self._events.digital_events
         words = packets["value"]
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
-        detection = entry["detection"]
+        detection = entry["event_detection"]
 
         lines_codes = None
         line_payload = {}
@@ -351,7 +351,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
 
 
 def _check_detection(entry_name: str, detection: dict, capture_mode: str | None) -> None:
-    """Refuse a ``detection`` the capture mode of the digital input port cannot support."""
+    """Refuse a ``event_detection`` the capture mode of the digital input port cannot support."""
     if capture_mode is None:
         raise ValueError(
             f"Event extraction entry {entry_name!r} detects events on the lines of the digital input port, which "
@@ -376,11 +376,11 @@ def _check_detection(entry_name: str, detection: dict, capture_mode: str | None)
         return
     if capture_mode == "16-bit on word strobe":
         raise ValueError(
-            f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, where each "
-            "packet is already a word captured at a strobe. Use 'separation' with "
+            f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
+            "where each packet is already a word captured at a strobe. Use 'separation' with "
             "{'by_payload_fields': ['unparsed_data'], 'select': 'all'} to make one event type per word."
         )
     raise ValueError(
-        f"Event extraction entry {entry_name!r} uses 'detection' in capture mode {capture_mode!r}, which the "
-        "interface does not read yet."
+        f"Event extraction entry {entry_name!r} uses 'event_detection' in capture mode {capture_mode!r}, "
+        "which the interface does not read yet."
     )

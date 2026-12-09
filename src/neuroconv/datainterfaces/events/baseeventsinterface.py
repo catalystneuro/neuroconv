@@ -175,7 +175,7 @@ class BaseEventsInterface(BaseDataInterface):
                     f"Supported operations: {supported_operations}."
                 )
 
-            detection = entry.get("detection")
+            detection = entry.get("event_detection")
             if detection is not None:
                 if "signal_conditioning" in supported_operations and "signal_conditioning" not in entry:
                     raise ValueError(
@@ -186,7 +186,7 @@ class BaseEventsInterface(BaseDataInterface):
                 if "signal_conditioning" not in supported_operations and "lines" not in detection:
                     raise ValueError(
                         f"Event extraction entry {entry_name!r} detects events on {source_name!r} without naming "
-                        "the line to read. Set 'lines' in 'detection', for example 'lines': [0]."
+                        "the line to read. Set 'lines' in 'event_detection', for example 'lines': [0]."
                     )
             if detection is not None and "on_change" in detection:
                 onset = detection["on_change"]["onset"]

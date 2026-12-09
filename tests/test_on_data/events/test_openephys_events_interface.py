@@ -26,7 +26,7 @@ class TestDigitalLines(EventsInterfaceTestMixin):
             "ni_daq": {"event_source": "PXIe-6341/TTL"},
             "pulses": {
                 "event_source": "PXIe-6341/TTL",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
     )
@@ -141,7 +141,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
             "ni_daq": {"event_source": "PXIe-6341/TTL"},
             "pulses": {
                 "event_source": "PXIe-6341/TTL",
-                "detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
             },
         },
     )
@@ -325,7 +325,7 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
             event_extraction_configuration={
                 "line7": {
                     "event_source": "Rhythm_FPGA-100.0/TTL_1",
-                    "detection": {"lines": [7], "on_change": {"onset": "either"}},
+                    "event_detection": {"lines": [7], "on_change": {"onset": "either"}},
                 }
             },
         )
