@@ -3,11 +3,14 @@ from pathlib import Path
 
 import numpy as np
 from pydantic import FilePath, validate_call
+from pynwb import NWBFile, TimeSeries
 
 from ..basemulticameraposeestimationinterface import (
+    _STUB_FRAMES,
     BaseMultiCameraPoseEstimationInterface,
 )
-from ....utils import DeepDict, to_camel_case, to_snake_case
+from ....tools.nwb_helpers import get_module
+from ....utils import DeepDict, calculate_regular_series_rate, to_camel_case, to_snake_case
 
 
 class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
@@ -16,7 +19,10 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
 
     Anipose writes one pose-3d CSV per recording. Each keypoint is written as a 3D ``PoseEstimationSeries`` of
     an ``ndx_pose.MultiCameraPoseEstimation``, with its ``_score`` column as the confidence. The ``_error`` and
-    ``_ncams`` columns have no field in ``ndx-pose`` and are not written. When the ``calibration.toml`` is given,
+    ``_ncams`` columns have no field in ``ndx-pose``, so each is written as a ``TimeSeries`` with one column per
+    keypoint, described by an entry in ``metadata["TimeSeries"]``. The reprojection error is the column that flags
+    the points that aniposelib 0.8.0 and earlier triangulate from a fisheye camera that missed them, see
+    https://github.com/lambdaloop/aniposelib/issues/30. When the ``calibration.toml`` is given,
     each of its cameras is written as an ``ndx_pose.CalibratedCamera``, linked from the container through an
     empty per-camera ``PoseEstimation``.
     """
@@ -70,6 +76,8 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
         self._frame_indices = pose_3d["frame_indices"]
         self._positions = pose_3d["positions"]
         self._scores = pose_3d["scores"]
+        self._errors = pose_3d["errors"]
+        self._camera_counts = pose_3d["camera_counts"]
         self._transform = pose_3d["transform"]
         self._cameras = _read_calibration(Path(calibration_file_path)) if calibration_file_path is not None else {}
 
@@ -151,4 +159,59 @@ class AniposeInterface(BaseMultiCameraPoseEstimationInterface):
             source_software="Anipose",
             PoseEstimationSeries=series_metadata,
         )
+
+        metadata["TimeSeries"][f"{metadata_key}_reprojection_error"] = dict(
+            name="ReprojectionErrorAnipose",
+            description=(
+                "The reprojection error of each 3D point, from the '_error' columns of the Anipose pose-3d CSV: the "
+                "mean distance between the 2D detections of the point and its projection into the cameras that "
+                "detected it. One column per keypoint, in the order of the skeleton nodes."
+            ),
+            unit="pixels",
+        )
+        metadata["TimeSeries"][f"{metadata_key}_number_of_cameras"] = dict(
+            name="NumberOfCamerasAnipose",
+            description=(
+                "The number of cameras whose 2D detections Anipose triangulated each 3D point from, from the "
+                "'_ncams' columns of the Anipose pose-3d CSV. One column per keypoint, in the order of the skeleton "
+                "nodes."
+            ),
+            unit="cameras",
+        )
         return metadata
+
+    def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict | None = None, *, stub_test: bool = False) -> None:
+        """Write the ``MultiCameraPoseEstimation`` container and its cameras, then the reprojection error and the
+        number of cameras as two ``TimeSeries``, all to the file's behavior module.
+
+        Each ``TimeSeries`` is written from its entry in ``metadata["TimeSeries"]``, and not written when the entry
+        is deleted.
+
+        Parameters
+        ----------
+        nwbfile : NWBFile
+            The NWB file to add the pose estimation data to.
+        metadata : dict, optional
+            Metadata dictionary. When ``None``, ``get_metadata()`` is used.
+        stub_test : bool, default: False
+            If True, write only the first 100 frames. The interface's data is not changed.
+        """
+        metadata = metadata if metadata is not None else self.get_metadata()
+        super().add_to_nwbfile(nwbfile=nwbfile, metadata=metadata, stub_test=stub_test)
+
+        end_frame = _STUB_FRAMES if stub_test else None
+        timestamps = self._get_timestamps()[:end_frame]
+        rate = calculate_regular_series_rate(series=timestamps)
+        timing = dict(rate=rate, starting_time=float(timestamps[0])) if rate else dict(timestamps=timestamps)
+        time_series_metadata = metadata.get("TimeSeries", {})
+        behavior_module = get_module(nwbfile=nwbfile, name="behavior", description="processed behavioral data")
+        time_series_data = {
+            f"{self.metadata_key}_reprojection_error": self._errors,
+            f"{self.metadata_key}_number_of_cameras": self._camera_counts,
+        }
+        for time_series_metadata_key, data in time_series_data.items():
+            if time_series_metadata_key not in time_series_metadata:
+                continue
+            behavior_module.add(
+                TimeSeries(**time_series_metadata[time_series_metadata_key], data=data[:end_frame], **timing)
+            )

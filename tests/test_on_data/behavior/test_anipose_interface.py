@@ -1,4 +1,5 @@
 import numpy as np
+from numpy.testing import assert_array_equal
 from pynwb import read_nwb
 
 from neuroconv.datainterfaces import AniposeInterface
@@ -575,3 +576,201 @@ class TestAniposeInterfaceParenthesizedKeypointNames(MultiCameraPoseEstimationIn
         "[0.0593119984830005, 0.8743019173829955, -0.48174499903618095]] "
         "and center = [-0.7555083483460601, 66.27476531405773, -50.11872852005378]."
     )
+
+
+class TestAniposeInterfaceFisheyeCamerasWithFarOffPoints(MultiCameraPoseEstimationInterfaceTestMixin):
+    """Fisheye cameras, and the reprojection error and number of cameras of each point, which flag the points
+    Anipose triangulated far off.
+
+    Five generated fisheye cameras, plain triangulation by Anipose 1.1.24 with aniposelib 0.7.2. Where camera
+    `CAMERA_192_168_10_32` missed a point, aniposelib triangulated it from (-1e6, -1e6), see
+    https://github.com/lambdaloop/aniposelib/issues/30.
+    """
+
+    data_interface_cls = AniposeInterface
+    interface_kwargs = dict(
+        file_path=str(
+            ANIPOSE_DATA_PATH
+            / "acquisition_setup"
+            / "fisheye_five_cameras_triangulated_version_1_1_24"
+            / "session_01"
+            / "pose-3d"
+            / "recording_01.csv"
+        ),
+        calibration_file_path=str(
+            ANIPOSE_DATA_PATH
+            / "acquisition_setup"
+            / "fisheye_five_cameras_triangulated_version_1_1_24"
+            / "calibration"
+            / "calibration.toml"
+        ),
+        # The frames were generated at a nominal 30 fps
+        sampling_rate=30.0,
+    )
+    save_directory = OUTPUT_PATH
+
+    expected_temporal_alignment_keys = ("anipose",)
+    expected_keypoint_names = ["nose", "left_ear", "right_ear", "neck", "back", "tail_base"]
+    # Rows of the pose-3d CSV
+    expected_number_of_frames = 100
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and the four `distortions` of the fisheye model
+    expected_camera_setup = {
+        "CAMERA_192_168_10_14": dict(
+            intrinsic_matrix=[[841.8251649290416, 0.0, 959.5], [0.0, 841.8251649290416, 539.5], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9989462585854456, -0.02860280644104224, 0.035892226482014705],
+                [0.02995630713148255, 0.9988378468598511, -0.037756792017077906],
+                [-0.03477056400440254, 0.03879220468177676, 0.9986421645087609],
+            ],
+            translation_vector=[-0.13879386603167532, 0.12118513472850695, -0.38706479500130875],
+            distortion_coefficients=[0.18458123014046396, 0.0, 0.0, 0.0],
+        ),
+        "CAMERA_192_168_10_18": dict(
+            intrinsic_matrix=[[875.0969465248666, 0.0, 959.5], [0.0, 875.0969465248666, 539.5], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.8367659141204817, -0.2682729238396773, 0.4773389186946999],
+                [0.14662886982659037, 0.9497005016267976, 0.27671091728225294],
+                [-0.5275630573680188, -0.1615505974743508, 0.8340135640121141],
+            ],
+            translation_vector=[-2.9761897232024945, -0.45397043218489375, -0.542057892878073],
+            distortion_coefficients=[0.08070586829528255, 0.0, 0.0, 0.0],
+        ),
+        "CAMERA_192_168_10_20": dict(
+            intrinsic_matrix=[[879.7258896572542, 0.0, 959.5], [0.0, 879.7258896572542, 539.5], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.1652897673452463, 0.4254647729673179, -0.8897522238099903],
+                [-0.462938956802744, 0.8300683545440526, 0.3109245070092037],
+                [0.8708425891545163, 0.3605083268780319, 0.3341660233570444],
+            ],
+            translation_vector=[3.8281928892197463, -0.7835358369610753, 1.6233685527222617],
+            distortion_coefficients=[-0.015572975246351997, 0.0, 0.0, 0.0],
+        ),
+        "CAMERA_192_168_10_32": dict(
+            intrinsic_matrix=[[863.9157725238266, 0.0, 959.5], [0.0, 863.9157725238266, 539.5], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.2405649068306076, -0.4597432407328585, 0.8548477514750974],
+                [0.37999737847041287, 0.855022152221922, 0.3529009939988922],
+                [-0.8931576109272064, 0.23994430981009174, 0.3803895506353504],
+            ],
+            translation_vector=[-3.9167182553160185, -1.3388716665972897, 2.3767670181106153],
+            distortion_coefficients=[-0.1539080161193356, 0.0, 0.0, 0.0],
+        ),
+        "CAMERA_192_168_10_38": dict(
+            intrinsic_matrix=[[885.5195005258331, 0.0, 959.5], [0.0, 885.5195005258331, 539.5], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.8526395908095236, -0.2564996836704743, 0.45520725000939377],
+                [0.2069747678148003, 0.6341379786066168, 0.7450036708478177],
+                [-0.4797574112738412, 0.7294360399415843, -0.487602184123658],
+            ],
+            translation_vector=[-2.3088846447942513, -2.587946202946848, 5.355041870300377],
+            distortion_coefficients=[0.056210788114123784, 0.0, 0.0, 0.0],
+        ),
+    }
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesNose"
+    # Frame 0 of keypoint nose: nose_x, nose_y, nose_z and nose_score
+    expected_first_position = [-0.06494552485297282, -0.7937713864799928, 4.814035847854131]
+    expected_first_confidence = 0.9118977564501425
+    # The `M_*` columns hold the identity and the `center_*` columns zeros
+    expected_reference_frame = "The world frame of the camera calibration that Anipose triangulated with."
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        behavior_module = nwbfile.processing["behavior"]
+        container = behavior_module["PoseEstimationAnipose"]
+        reprojection_error = behavior_module["ReprojectionErrorAnipose"]
+        number_of_cameras = behavior_module["NumberOfCamerasAnipose"]
+
+        # Every camera table of the calibration.toml has `fisheye = true`
+        expected_camera_descriptions = {
+            "CAMERA_192_168_10_14": (
+                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
+            ),
+            "CAMERA_192_168_10_18": (
+                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
+            ),
+            "CAMERA_192_168_10_20": (
+                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
+            ),
+            "CAMERA_192_168_10_32": (
+                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
+            ),
+            "CAMERA_192_168_10_38": (
+                "Fisheye lens model (OpenCV fisheye): the distortion coefficients are k1, k2, k3 and k4."
+            ),
+        }
+        camera_descriptions = {
+            camera_pose_estimation.device.name: camera_pose_estimation.device.description
+            for camera_pose_estimation in container.pose_estimations.values()
+        }
+        assert camera_descriptions == expected_camera_descriptions
+
+        expected_reprojection_error_description = (
+            "The reprojection error of each 3D point, from the '_error' columns of the Anipose pose-3d CSV: the mean "
+            "distance between the 2D detections of the point and its projection into the cameras that detected it. "
+            "One column per keypoint, in the order of the skeleton nodes."
+        )
+        reprojection_error_description = reprojection_error.description
+        assert reprojection_error_description == expected_reprojection_error_description
+
+        expected_reprojection_error_unit = "pixels"
+        reprojection_error_unit = reprojection_error.unit
+        assert reprojection_error_unit == expected_reprojection_error_unit
+
+        # The pose times: frame index over the sampling rate
+        expected_reprojection_error_rate = 30.0
+        reprojection_error_rate = reprojection_error.rate
+        assert reprojection_error_rate == expected_reprojection_error_rate
+
+        # Frame 0 of the `_error` columns. The tail base is one of the points camera `CAMERA_192_168_10_32` missed,
+        # triangulated far off.
+        expected_first_reprojection_errors = [
+            1.262916765327955,
+            0.8440288178550228,
+            0.978038711980522,
+            1.3700135875297044,
+            1.1078181474227973,
+            814.2619932247487,
+        ]
+        first_reprojection_errors = reprojection_error.data[0, :]
+        assert_array_equal(first_reprojection_errors, expected_first_reprojection_errors)
+
+        # Frame 60 of `tail_base_error`: NaN, while `tail_base_x`, `_y` and `_z` are finite
+        expected_tail_base_reprojection_error_at_frame_60 = np.nan
+        tail_base_reprojection_error_at_frame_60 = reprojection_error.data[60, 5]
+        assert_array_equal(tail_base_reprojection_error_at_frame_60, expected_tail_base_reprojection_error_at_frame_60)
+
+        expected_number_of_cameras_description = (
+            "The number of cameras whose 2D detections Anipose triangulated each 3D point from, from the '_ncams' "
+            "columns of the Anipose pose-3d CSV. One column per keypoint, in the order of the skeleton nodes."
+        )
+        number_of_cameras_description = number_of_cameras.description
+        assert number_of_cameras_description == expected_number_of_cameras_description
+
+        expected_number_of_cameras_unit = "cameras"
+        number_of_cameras_unit = number_of_cameras.unit
+        assert number_of_cameras_unit == expected_number_of_cameras_unit
+
+        # The pose times: frame index over the sampling rate
+        expected_number_of_cameras_rate = 30.0
+        number_of_cameras_rate = number_of_cameras.rate
+        assert number_of_cameras_rate == expected_number_of_cameras_rate
+
+        # Frame 0 of the `_ncams` columns
+        expected_first_numbers_of_cameras = [4.0, 5.0, 5.0, 5.0, 5.0, 4.0]
+        first_numbers_of_cameras = number_of_cameras.data[0, :]
+        assert_array_equal(first_numbers_of_cameras, expected_first_numbers_of_cameras)
+
+        # Frame 60 of `tail_base_ncams`: NaN, while `tail_base_x`, `_y` and `_z` are finite
+        expected_tail_base_number_of_cameras_at_frame_60 = np.nan
+        tail_base_number_of_cameras_at_frame_60 = number_of_cameras.data[60, 5]
+        assert_array_equal(tail_base_number_of_cameras_at_frame_60, expected_tail_base_number_of_cameras_at_frame_60)
+
+        # Frame 60 of `tail_base_x`, `_y` and `_z`
+        expected_tail_base_position_at_frame_60 = [4.588761269674214, -2.889891283172821, 6.349099077637597]
+        tail_base_position_at_frame_60 = container.pose_estimation_series["PoseEstimationSeriesTailBase"].data[60, :]
+        assert_array_equal(tail_base_position_at_frame_60, expected_tail_base_position_at_frame_60)
+        nwbfile.read_io.close()
