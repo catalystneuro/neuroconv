@@ -69,6 +69,14 @@ def test_converter():
         rmtree(test_dir)
 
 
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_converter_rejects_directory_as_hdf5_output(tmp_path, overwrite):
+    converter = NWBConverter(source_data={})
+    with pytest.raises(ValueError, match=r"HDF5 output path.*is a directory.*NWB filename"):
+        converter.run_conversion(nwbfile_path=tmp_path, overwrite=overwrite)
+    assert list(tmp_path.iterdir()) == []
+
+
 class TestNWBConverterAndPipeInitialization(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
