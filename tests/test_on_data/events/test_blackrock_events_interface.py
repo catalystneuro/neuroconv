@@ -917,7 +917,7 @@ class TestBlackrockEventsInterfaceEdgeCases:
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             BlackrockEventsInterface(file_path=file_path)
 
-    def test_detection_on_serial_input_raises(self):
+    def test_event_detection_on_serial_input_raises(self):
         file_path = (
             ECEPHY_DATA_PATH
             / "blackrock"
@@ -933,6 +933,7 @@ class TestBlackrockEventsInterfaceEdgeCases:
             }
         }
 
+        # The bits of a serial byte are not wired lines, so the serial input supports only `separation`.
         expected_message = (
             "Event extraction entry 'line_0' requests unsupported operations ['event_detection'] for source "
             "'serial_input'. Supported operations: ['separation']."
