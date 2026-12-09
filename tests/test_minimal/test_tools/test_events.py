@@ -10,6 +10,7 @@ import pytest
 
 from neuroconv.tools.events import (
     _get_event_type_source_ids,
+    _on_change_columns,
     _resolve_detection_plan,
     _validate_detection_configuration,
 )
@@ -247,3 +248,42 @@ class TestResolveDetectionPlan:
                     ],
                 }
             )
+
+
+class TestOnChangeColumns:
+    """The readers of sampled lines take the columns of an ``on_change`` entry from ``_on_change_columns``, so their
+    descriptions are checked here, once, and the format tests check only the column names."""
+
+    def test_a_line_of_a_port_has_its_position_and_its_change(self):
+        entry = {"event_source": "digital_port", "event_detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+
+        expected_columns = {
+            "line_index": {
+                "column_name": "line_index",
+                "description": "The position of the line that changed, counted from 0.",
+            },
+            "line_change": {
+                "column_name": "line_change",
+                "description": "The direction of the change of the line at the event's timestamp.",
+                "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+            },
+        }
+        columns = _on_change_columns(entry)
+        assert columns == expected_columns
+
+    def test_a_line_cut_out_of_an_analog_signal_has_only_its_change(self):
+        entry = {
+            "event_source": "analog",
+            "signal_conditioning": {"binarize": 2.5},
+            "event_detection": {"on_change": {"onset": "rising"}},
+        }
+
+        expected_columns = {
+            "line_change": {
+                "column_name": "line_change",
+                "description": "The direction of the change of the line at the event's timestamp.",
+                "column_categories": {"labels": {"rising": "rising", "falling": "falling"}},
+            },
+        }
+        columns = _on_change_columns(entry)
+        assert columns == expected_columns

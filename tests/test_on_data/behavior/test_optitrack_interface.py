@@ -1,5 +1,6 @@
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
@@ -435,13 +436,16 @@ class TestOptiTrackInterfaceFileVariants:
         for values in rigid_body["orientation"].values():
             assert np.isnan(values[:86]).all()
 
-    def test_format_1_22_reads_without_a_session_start_time(self):
-        """Its `Capture Start Time` is a 1969 date, an overflow that is not read."""
+    def test_format_1_22_session_start_time_is_decoded_from_the_take_name(self):
+        """Its `Capture Start Time`, `26 Dec 1969 09:27:38 -0500`, is Unix time in milliseconds kept to a signed
+        32-bit integer. The cycle closest to the take name, `Take 2023-01-24 09.35.03 AM`, gives 09:35:03 in
+        Montreal."""
         interface = OptiTrackInterface(file_path=self.format_1_22_file_path)
         assert list(interface._get_rigid_bodies()) == ["RigidBody 01"]
-        with pytest.warns(UserWarning, match="Could not parse 'Capture Start Time'"):
-            metadata = interface.get_metadata()
-        assert "session_start_time" not in metadata["NWBFile"]
+        metadata = interface.get_metadata()
+        session_start_time = metadata["NWBFile"]["session_start_time"]
+        expected_start_time = datetime(2023, 1, 24, 9, 35, 3, tzinfo=ZoneInfo("America/Montreal"))
+        assert abs(session_start_time - expected_start_time) < timedelta(seconds=1)
         assert len(interface.get_original_timestamps()) == 1000
 
     def test_export_without_header_raises(self):

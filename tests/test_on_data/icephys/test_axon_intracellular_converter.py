@@ -41,11 +41,7 @@ class TestAxonConverterSingleCell:
 
     def test_add_to_nwbfile(self):
         interface = AxonIntracellularInterface(
-            cell_id="cell1",
-            file_path=self.file_path,
-            response_channel_name="IN0",
-            mode="voltage_clamp",
-            stimulus_command="Cmd 0",
+            file_path=self.file_path, response_channel_name="IN0", mode="voltage_clamp", stimulus_command="Cmd 0"
         )
         nwbfile = AxonIntracellularConverter(data_interfaces=[interface]).create_nwbfile()
 
@@ -76,12 +72,8 @@ class TestAxonConverterDualPatch:
 
     def test_add_to_nwbfile(self):
         interfaces = [
-            AxonIntracellularInterface(
-                cell_id="cell1", file_path=self.file_path, response_channel_name="IN0", mode="current_clamp"
-            ),
-            AxonIntracellularInterface(
-                cell_id="cell2", file_path=self.file_path, response_channel_name="IN1", mode="voltage_clamp"
-            ),
+            AxonIntracellularInterface(file_path=self.file_path, response_channel_name="IN0", mode="current_clamp"),
+            AxonIntracellularInterface(file_path=self.file_path, response_channel_name="IN1", mode="voltage_clamp"),
         ]
         nwbfile = AxonIntracellularConverter(data_interfaces=interfaces).create_nwbfile()
 
@@ -96,7 +88,9 @@ class TestAxonConverterDualPatch:
         assert len(nwbfile.icephys_sequential_recordings) == 1
         # The two rows of a sweep describe one interval, so the sweeps table has a row per sweep, not per row.
         assert len(nwbfile.intervals["sweeps"]) == n_sweeps
-        assert len(nwbfile.icephys_electrodes) == 2
+        # The file records no electrode identity, so both channels land on the one placeholder electrode until the
+        # user states the two electrodes in the metadata.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
         # Both electrodes are on the same file, so they share one amplifier device (device dedup is by name).
         assert len(nwbfile.devices) == 1
 
@@ -119,9 +113,7 @@ class TestAxonConverterMultiFile:
 
     def test_add_to_nwbfile(self):
         interfaces = [
-            AxonIntracellularInterface(
-                cell_id="cell1", file_path=path, response_channel_name="IN0", mode="current_clamp"
-            )
+            AxonIntracellularInterface(file_path=path, response_channel_name="IN0", mode="current_clamp")
             for path in self.run_files
         ]
         nwbfile = AxonIntracellularConverter(data_interfaces=interfaces).create_nwbfile()
@@ -130,8 +122,11 @@ class TestAxonConverterMultiFile:
         assert len(nwbfile.icephys_sequential_recordings) == len(self.run_files)
         # All runs are the same amplifier model, so the files share one device even across files (dedup by name).
         assert len(nwbfile.devices) == 1
-        # All runs are the same cell, so they share its electrode.
-        assert [electrode.cell_id for electrode in nwbfile.icephys_electrodes.values()] == ["cell1"]
+        # The files record no electrode identity, so every protocol run is on the one placeholder electrode, linked
+        # to that amplifier.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
+        electrode = nwbfile.icephys_electrodes["PlaceholderIntracellularElectrode"]
+        assert all(series.electrode is electrode for series in nwbfile.acquisition.values())
 
         start_datetimes = [interface._recording_start_datetime for interface in interfaces]
         earliest = min(start_datetimes)
@@ -172,12 +167,8 @@ class TestAxonConverterDisambiguatesCollidingFilenames:
         cell_b.symlink_to(self.source_files[1].resolve())
 
         interfaces = [
-            AxonIntracellularInterface(
-                cell_id="cell_a", file_path=cell_a, response_channel_name="IN0", mode="current_clamp"
-            ),
-            AxonIntracellularInterface(
-                cell_id="cell_b", file_path=cell_b, response_channel_name="IN0", mode="current_clamp"
-            ),
+            AxonIntracellularInterface(file_path=cell_a, response_channel_name="IN0", mode="current_clamp"),
+            AxonIntracellularInterface(file_path=cell_b, response_channel_name="IN0", mode="current_clamp"),
         ]
         nwbfile = AxonIntracellularConverter(data_interfaces=interfaces).create_nwbfile()
 

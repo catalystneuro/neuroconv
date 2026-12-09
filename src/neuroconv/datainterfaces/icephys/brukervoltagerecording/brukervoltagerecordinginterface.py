@@ -62,7 +62,6 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
         self,
         file_paths: list[FilePath],
         *,
-        cell_id: str,
         response_signal_name: str | None = None,
         mode: Literal["voltage_clamp", "current_clamp", "izero"] | None = None,
         stimulus_command: str | None = None,
@@ -81,9 +80,6 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
             (``<stem>.xml``) there too, since it holds the cycle's start time. The list is explicit because
             nothing in the format states which cycles belong together; globbing a session folder belongs in the
             conversion script.
-        cell_id : str
-            The cell this electrode recorded. It keys the electrode in the metadata and fills its ``cell_id``, so
-            interfaces given the same cell share one ``IntracellularElectrode``.
         response_signal_name : str, optional
             Which recorded signal is this electrode's response, given as its name in the CSV header and the
             XML ``SignalList`` (for example ``"Primary"``). Optional while only one signal was recorded, which
@@ -114,7 +110,7 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
             acquisition stem the cycles share plus the response signal name.
         verbose : bool, default: False
         """
-        super().__init__(cell_id=cell_id, verbose=verbose)
+        super().__init__(verbose=verbose)
         self._file_paths = [Path(file_path) for file_path in file_paths]
         self._repetition = repetition
         self._condition = condition
@@ -122,7 +118,6 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
         self._metadata_key = metadata_key
         self.source_data = dict(
             file_paths=file_paths,
-            cell_id=cell_id,
             response_signal_name=response_signal_name,
             mode=mode,
             stimulus_command=stimulus_command,
@@ -173,7 +168,7 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
         # The run identity: the handle `protocol_run` and the series key derive from. Defaults to the
         # acquisition stem the cycles share, which PrairieView writes into the XML's `DataFile`; a converter
         # combining electrodes overrides it with a disambiguated label, since that stem collides across
-        # session folders.
+        # session folders. It is a label, not a claim about which cell this is.
         self._run_identity = self._cycle_headers[0].stem
         self._alignment_key = self._series_metadata_key
         self.temporal_alignment._add_time_bearing_object(
@@ -194,8 +189,10 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
                 get_number_of_samples=lambda: sum(len(waveform.data) for waveform in self._command_waveforms),
             )
 
-    # The series key derives from the run identity so a converter that overrides `_run_identity` propagates to
-    # it. The electrode is keyed by the cell and the device by the amplifier, since several runs share each.
+    # The series key derives from the run identity so a converter that overrides `_run_identity` propagates to it.
+    # The device and the electrode are the exception: the device identifies the amplifier, which runs share, and the
+    # files record no electrode identity, so the electrode entry is keyed by the amplifier too and only states the
+    # link to it (see get_metadata).
     @property
     def _device_metadata_key(self) -> str:
         return self._response_signal.patchclamp_device.lower().replace(" ", "_")
@@ -327,11 +324,9 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
         metadata["Icephys"] = {}
         metadata["NWBFile"]["session_start_time"] = self._recording_start_datetime
 
-        # The metadata-dict keys were resolved at construction. Each series entry stores its
-        # electrode_metadata_key as a link, so the runs of one cell meet at that cell's electrode. `to_camel_case`
-        # is applied only here, the one place a key becomes an NWB name.
+        # The metadata-dict keys were resolved at construction. `to_camel_case` is applied only here, the one place a
+        # key becomes an NWB name.
         device_metadata_key = self._device_metadata_key
-        electrode_metadata_key = self._electrode_metadata_key
         series_metadata_key = self._series_metadata_key
 
         # The amplifier model as PrairieView records it, kept verbatim ("Multiclamp700B Ch1") rather than
@@ -343,13 +338,11 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
                 "description": "Patch-clamp amplifier (model as named by PrairieView).",
             }
         }
+        # The files record no electrode identity, so the electrode is the writer's placeholder. Its entry states only
+        # the link to the amplifier, keyed by the amplifier so every run recorded on it meets at one entry, and the
+        # writer fills the placeholder name and description.
         metadata["Icephys"]["IntracellularElectrodes"] = {
-            electrode_metadata_key: {
-                "name": f"IntracellularElectrode{to_camel_case(electrode_metadata_key)}",
-                "description": "Patch-clamp electrode.",
-                "cell_id": self._cell_id,
-                "device_metadata_key": device_metadata_key,
-            }
+            device_metadata_key: {"device_metadata_key": device_metadata_key}
         }
         response_type_name = {
             "voltage_clamp": "VoltageClampSeries",
@@ -360,7 +353,7 @@ class BrukerVoltageRecordingInterface(BaseIcephysInterface):
             series_metadata_key: {
                 "name": f"{response_type_name}{to_camel_case(series_metadata_key)}",
                 "description": f"Intracellular response ({self._mode}).",
-                "electrode_metadata_key": electrode_metadata_key,
+                "electrode_metadata_key": device_metadata_key,
             }
         }
         # The stimulus sits in the parallel registry at the response's key and reuses its electrode, as in the

@@ -24,6 +24,8 @@ NPM_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "NPM"
 class TestNPMStringLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
+    expected_rows_per_table = {"Pinknoise": 3, "Whitenoise": 3}
+    expected_columns_per_table = {"Pinknoise": ("timestamp",), "Whitenoise": ("timestamp",)}
     expected_temporal_alignment_keys = ("whitenoise", "pinknoise")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_string" / "bl72bl82_12feb2024_stimuli.csv")
 
@@ -97,6 +99,8 @@ class TestNPMStringLabels(EventsInterfaceTestMixin):
 class TestNPMNumericLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
+    expected_rows_per_table = {"1": 10, "3": 10}
+    expected_columns_per_table = {"1": ("timestamp",), "3": ("timestamp",)}
     expected_temporal_alignment_keys = ("1", "3")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_number" / "ttls.csv")
 
@@ -147,6 +151,8 @@ class TestNPMNumericLabels(EventsInterfaceTestMixin):
 class TestNPMBoolLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
+    expected_rows_per_table = {"False": 5, "True": 5}
+    expected_columns_per_table = {"False": ("timestamp",), "True": ("timestamp",)}
     expected_temporal_alignment_keys = ("True", "False")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_bool" / "PagCeAVgatFear_1442_ts0.csv")
 
@@ -179,6 +185,8 @@ class TestNPMBoolLabels(EventsInterfaceTestMixin):
 class TestNPMSingleEventType(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
+    expected_rows_per_table = {"1": 10}
+    expected_columns_per_table = {"1": ("timestamp",)}
     expected_temporal_alignment_keys = ("1",)
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "single_event_type" / "PagCeAVgatFear_1512_ts0.csv")
 

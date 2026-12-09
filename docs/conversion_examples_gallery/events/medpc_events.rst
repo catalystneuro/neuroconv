@@ -27,8 +27,8 @@ times of another. Nothing is packed into the values.
          0:      330.050      362.500      947.200     1232.100     1233.400
 
 Use :py:class:`~neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface.MedPCArrayEventsInterface`.
-Nothing in the file marks a variable as events, so ``event_configuration`` lists the ones that hold them and
-says how to read each.
+Nothing in the file marks a variable as events, so ``event_extraction_configuration`` has one entry per event
+type, naming the variable that holds it as the ``event_source``.
 
 .. code-block:: python
 
@@ -41,13 +41,13 @@ says how to read each.
     >>> array_interface = MedPCArrayEventsInterface(
     ...     file_path=file_path,
     ...     session_header={"Start Date": "04/09/19", "Start Time": "10:34:30"},
-    ...     event_configuration={
-    ...         "A": None,
-    ...         "B": None,
-    ...         "C": None,
-    ...         "D": None,
+    ...     event_extraction_configuration={
+    ...         "left_nose_poke": {"event_source": "A"},
+    ...         "left_reward": {"event_source": "B"},
+    ...         "right_nose_poke": {"event_source": "C"},
+    ...         "right_reward": {"event_source": "D"},
     ...         # An entry naming a duration is durative: G holds the port entry onsets and E their durations
-    ...         "G": {"duration": "E"},
+    ...         "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
     ...     },
     ...     # This program stored elapsed times in seconds, the default. Pass time_unit where yours used
     ...     # another unit, and relative_mode=True where it stored the gap since the previous event.
@@ -77,7 +77,9 @@ event type's table through ``payload``.
     ...     file_path=file_path,
     ...     session_header={"Start Date": "10/06/22", "Subject": "cohort10-M3.3"},
     ...     # S holds the time of each conditioned stimulus and K holds which one it was
-    ...     event_configuration={"S": {"payload": ["K"]}},
+    ...     event_extraction_configuration={
+    ...         "cs_presentation": {"event_source": "S", "event_source_options": {"payload": ["K"]}},
+    ...     },
     ... )
 
 Every event in one variable
@@ -92,8 +94,11 @@ event type after it.
          0:    10602.001    10602.011    10602.051    10852.021    10900.001
 
 Use :py:class:`~neuroconv.datainterfaces.events.medpc_events.medpceventsdatainterface.MedPCPackedEventsInterface`.
-``time_unit`` states what one stored value is worth, since the file does not record it, and every code in the
-variable becomes an event type named after its digits, so a code you do not name is still read.
+``time_unit`` states what one stored value is worth, since the file does not record it. An entry naming the variable
+writes every event into one table, with the code of each event in an ``event_code`` column: ``.011`` in the file is
+code 11. To write one table per code instead, add
+``"separation": {"by_payload_fields": ["event_code"], "select": [1, 11, 21]}`` to the entry, or ``"select": "all"``
+for every code found.
 
 .. code-block:: python
 
@@ -103,7 +108,7 @@ variable becomes an event type named after its digits, so a code you do not name
     >>> packed_interface = MedPCPackedEventsInterface(
     ...     file_path=file_path,
     ...     session_header={"Start Date": "09/25/15", "Subject": "ML03"},
-    ...     events_variable="A",  # the variable this program packs its events into
+    ...     event_extraction_configuration={"pump_and_lick_events": {"event_source": "A"}},
     ...     time_unit=0.002,  # a 2 ms system, so each stored tick is worth 0.002 s
     ...     # A wrong unit still decodes, so the times read are checked against the session length the
     ...     # header states and for running backwards
@@ -129,35 +134,30 @@ metadata, which makes the data more useful for future users and for the communit
 :ref:`section on shared tables <annotate_events_shared_table>` covers writing several interfaces into one
 table.
 
-A MedPC variable is a slot rather than a label, so every event type arrives named after the variable that holds
-it and the file carries no descriptions at all. Both are yours to write, and the edits go before
+A MedPC file carries no descriptions at all, so they are yours to write, and the edits go before
 ``run_conversion``.
 
 .. code-block:: python
 
     >>> metadata = array_interface.get_metadata()
     >>> event_types = metadata["Events"]["medpc"]["event_types"]
-    >>> event_types["A"]["event_name"] = "left_nose_poke"
-    >>> event_types["A"]["event_description"] = "Left nose poke times."
-    >>> event_types["G"]["event_name"] = "port_entries"
-    >>> event_types["G"]["event_description"] = "Time spent in the reward port."
+    >>> event_types["left_nose_poke"]["event_description"] = "Left nose poke times."
+    >>> event_types["port_entry"]["event_description"] = "Time spent in the reward port."
 
-A packed file is the same, except that an event type is keyed by its code rather than by a variable.
+In a packed file, what each code means is stated on the ``event_code`` column.
 
 .. code-block:: python
 
     >>> metadata = packed_interface.get_metadata()
-    >>> event_types = metadata["Events"]["medpc"]["event_types"]
-    >>> event_types["001"]["event_name"] = "lick"
-    >>> event_types["011"]["event_name"] = "pump_a_on"
-    >>> event_types["021"]["event_name"] = "pump_a_off"
+    >>> columns = metadata["Events"]["medpc"]["event_types"]["pump_and_lick_events"]["columns"]
+    >>> columns["event_code"]["column_categories"] = {"labels": {1: "lick", 11: "pump_a_on", 21: "pump_a_off"}}
 
 A payload column also arrives named after its variable, and what its values mean is stated here too.
 
 .. code-block:: python
 
     >>> metadata = payload_interface.get_metadata()
-    >>> columns = metadata["Events"]["medpc"]["event_types"]["S"]["columns"]
+    >>> columns = metadata["Events"]["medpc"]["event_types"]["cs_presentation"]["columns"]
     >>> columns["K"]["column_name"] = "cs_type"
     >>> columns["K"]["column_categories"] = {
     ...     "labels": {1: "water", 2: "ethanol", 3: "both"},

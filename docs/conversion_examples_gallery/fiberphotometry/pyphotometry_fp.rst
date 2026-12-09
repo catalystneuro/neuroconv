@@ -19,7 +19,7 @@ is not recorded anywhere in the file, and the pyPhotometry developers measured i
 microseconds on `their issue tracker <https://github.com/pyPhotometry/code/issues/39>`_. It is not
 included in the timestamps, and each series states it in its ``comments``.
 
-``PyPhotometryConverter`` writes a recording whole, every fluorescence signal and every digital line, in
+``PyPhotometryConverter`` writes a recording whole, every fluorescence signal and every digital line with events, in
 one call. ``PyPhotometryFiberPhotometryInterface`` reads one signal on its own, and the
 :doc:`pyPhotometry events interface <../events/pyphotometry_events>` reads the digital lines on their
 own, for when one of those is all you want.
@@ -55,8 +55,8 @@ digital lines that ride in the same words.
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> converter.run_conversion(nwbfile_path=f"{path_to_save_nwbfile}", metadata=metadata, overwrite=True)
 
-Every signal shares one ``FiberPhotometryTable``, and each digital line is written as its own
-``EventsTable``, read as a ``high_period`` unless told otherwise. Passing ``detection_configuration``
+Every signal shares one ``FiberPhotometryTable``, and each digital line with events is written as its own
+``EventsTable``, one row per change of the line unless told otherwise. Passing ``event_extraction_configuration``
 hands it to the events interface, which documents it and which the
 :doc:`pyPhotometry events page <../events/pyphotometry_events>` covers; naming only some of the lines
 there is also how the rest are left out.

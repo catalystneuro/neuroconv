@@ -7,10 +7,12 @@ from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv import NWBConverter
 from neuroconv.tools.testing.data_interface_mixins import (
+    MultiCameraPoseEstimationInterfaceTestMixin,
     PoseEstimationInterfaceTestMixin,
 )
 from neuroconv.tools.testing.mock_interfaces import (
     MockExternalVideoInterface,
+    MockMultiCameraPoseEstimationInterface,
     MockPoseEstimationInterface,
 )
 
@@ -19,6 +21,20 @@ class TestMockPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
     data_interface_cls = MockPoseEstimationInterface
     expected_temporal_alignment_keys = ("mock_pose_key",)
     interface_kwargs = dict(num_samples=100, num_nodes=3, seed=42, metadata_key="mock_pose_key")
+
+    # The first three of the mock's body parts
+    expected_keypoint_names = ["head", "neck", "left_shoulder"]
+    expected_number_of_frames = 100
+    # 100 timestamps from 0 to 100 / 30 seconds, both ends included
+    expected_rate = 29.7
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesHead"
+    # The center of the trajectory at time 0, (320, 240 + 60 * sin(pi / 3)), plus the head's offset of (50, 0)
+    expected_first_position = [370.0, 291.9615242270663]
+    expected_first_confidence = 1.0
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = self.interface.metadata_key
@@ -38,6 +54,35 @@ class TestMockPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
         assert container["source_software"] == self.interface.source_software
         assert container["skeleton_metadata_key"] == metadata_key
         assert set(container["PoseEstimationSeries"].keys()) == set(self.interface.nodes)
+
+
+class TestMockMultiCameraPoseEstimationInterface(MultiCameraPoseEstimationInterfaceTestMixin):
+    data_interface_cls = MockMultiCameraPoseEstimationInterface
+    expected_temporal_alignment_keys = ("mock_multi_camera_key",)
+    interface_kwargs = dict(num_samples=100, num_cameras=2, metadata_key="mock_multi_camera_key")
+
+    expected_keypoint_names = ["head", "neck", "tail"]
+    expected_number_of_frames = 100
+    # Two cameras, named from 0, each with an identity intrinsic and rotation matrix and its index as x translation
+    expected_camera_setup = {
+        "Camera0": dict(
+            intrinsic_matrix=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation_vector=[0.0, 0.0, 0.0],
+        ),
+        "Camera1": dict(
+            intrinsic_matrix=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation_vector=[1.0, 0.0, 0.0],
+        ),
+    }
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSerieshead"
+    # The head starts at the origin
+    expected_first_position = [0.0, 0.0, 0.0]
+    expected_first_confidence = 1.0
+    expected_reference_frame = "The world frame of the camera calibration."
 
 
 class TestPoseEstimationMetadata:

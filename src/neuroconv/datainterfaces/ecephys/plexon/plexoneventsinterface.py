@@ -14,7 +14,6 @@ class PlexonEventsInterface(BaseEventsInterface):
     """
 
     display_name = "Plexon Events"
-    _supports_event_extraction_configuration = True
     keywords = ("events", "Plexon")
     associated_suffixes = (".plx",)
     info = "Interface for converting discrete events from Plexon PLX files."
@@ -36,10 +35,10 @@ class PlexonEventsInterface(BaseEventsInterface):
             Path to the Plexon PLX file.
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
-            with ``source``, which can be omitted if the file declares just one channel. For a strobed channel, add
-            ``separation={"by_payload_fields": ["strobed_word"]}`` to create one type per distinct word.
-            Add ``select`` to that block to request particular integer words, including words with
-            no matches. A supported source explicitly requested with no occurrences yields an empty
+            with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
+            add ``separation={"by_payload_fields": ["strobed_word"], "select": "all"}`` to create one type per
+            distinct word. A list of integer words in ``select`` requests particular words instead, including
+            words with no matches. A supported source explicitly requested with no occurrences yields an empty
             table. By default, convert all populated experimental event channels.
         metadata_key : str, optional
             Namespace under ``metadata["Events"]``. Defaults to the file stem in snake_case.
@@ -68,9 +67,11 @@ class PlexonEventsInterface(BaseEventsInterface):
         -------
         list of str
             Recorded channel names or their numerical fallbacks. Includes
-            channels without occurrences as well as deferred keyboard and recording-control channels.
+            channels without occurrences and leaves out the keyboard and recording-control channels,
+            which are not supported.
         """
-        return list(_read_plx_event_sources(file_path))
+        sources = _read_plx_event_sources(file_path)
+        return [source for source, channel in sources.items() if channel not in _DEFERRED_CHANNELS]
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:

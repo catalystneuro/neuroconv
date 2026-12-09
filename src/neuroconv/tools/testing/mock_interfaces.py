@@ -16,6 +16,10 @@ from ...datainterfaces.behavior.audio.audiointerface import AudioInterface
 from ...datainterfaces.behavior.basebehavioralsegmentationinterface import (
     BaseBehavioralSegmentationInterface,
 )
+from ...datainterfaces.behavior.baseethogrameventsinterface import BaseEthogramEventsInterface
+from ...datainterfaces.behavior.basemulticameraposeestimationinterface import (
+    BaseMultiCameraPoseEstimationInterface,
+)
 from ...datainterfaces.behavior.baseposeestimationinterface import (
     BasePoseEstimationInterface,
 )
@@ -43,14 +47,20 @@ from ...datainterfaces.ophys.basesegmentationextractorinterface import (
     BaseSegmentationExtractorInterface,
 )
 from ...tools.events import (
+    _detect_on_line_changes,
     _get_event_type_source_ids,
     _resolve_detection_plan,
+    _separate_events,
     _validate_detection_configuration,
 )
 from ...tools.icephys import _IcephysSeriesData, _IcephysStimulusTemplateData
 from ...tools.signal_processing import (
     _condition_signal,
+    _detect_code_changes,
     _detect_events,
+    _detect_occurrences,
+    _detect_pattern_changes,
+    _detect_strobed_codes,
     _samples_to_seconds,
 )
 from ...utils import (
@@ -104,7 +114,7 @@ class MockTimeSeriesInterface(BaseDataInterface):
         duration: float = 1.0,
         seed: int = 0,
         verbose: bool = False,
-        metadata_key: str = "TimeSeries",
+        metadata_key: str | None = None,
     ):
         """
         Initialize a mock TimeSeries interface.
@@ -128,7 +138,7 @@ class MockTimeSeriesInterface(BaseDataInterface):
         self.sampling_frequency = sampling_frequency
         self.duration = duration
         self.seed = seed
-        self.metadata_key = metadata_key
+        self.metadata_key = metadata_key or "TimeSeries"
 
         super().__init__(verbose=verbose)
 
@@ -298,8 +308,6 @@ class MockEventsInterface(BaseEventsInterface):
     constructor flag.
     """
 
-    _supports_event_extraction_configuration = True
-
     def __init__(
         self,
         *,
@@ -311,6 +319,7 @@ class MockEventsInterface(BaseEventsInterface):
             "timestamps only", "single value", "single value variable length", "multi value"
         ] = "timestamps only",
         event_extraction_configuration: dict | None = None,
+        missing_values: dict | None = None,
         verbose: bool = False,
     ):
         """Initialize a mock events interface.
@@ -340,11 +349,18 @@ class MockEventsInterface(BaseEventsInterface):
             fill a row with nothing to say gets. ``"multi value"`` carries a four-field struct that fans into
             four columns on the same rows, one per way the writer treats a value column: ``outcome`` (labels
             and meanings, so a ``MeaningsTable``), ``cue`` (labels but nothing to explain, so no
-            ``MeaningsTable``) and ``amplitude`` (raw numeric values), plus ``side``, raw text, so that one
-            field holds text values. Applies to every event type.
+            ``MeaningsTable``) and ``amplitude`` (raw numeric values, NaN on the fifth and sixth of every six
+            events, as a reader holds a missing number), plus ``side``, raw text, so that one field holds text
+            values. Applies to every event type.
         event_extraction_configuration : dict, optional
             Synthetic sources to read, keyed by output event type. The "silent" source has
-            no occurrences and is excluded from the default output.
+            no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
+            "analog" source a sampled magnitude, so both are read through ``event_detection``. The
+            "line_changes" source holds the timestamped changes of two lines, as Open Ephys records them, also
+            read through ``event_detection``. These four are excluded from the default output.
+        missing_values : dict, optional
+            The value that stands for a missing value in a payload field, keyed by field, as a reader declares it
+            for a field that cannot hold ``None`` or NaN. Applies to the occurrences of every event type.
         verbose : bool, optional
             Whether to print status messages, by default False.
         """
@@ -352,13 +368,15 @@ class MockEventsInterface(BaseEventsInterface):
         self._num_events = num_events
         self._event_extent = event_extent
         self._event_payload = event_payload
+        self._missing_values = missing_values or {}
         available_sources = self._get_event_source_info(num_event_types)
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._event_extraction_configuration = configuration
         if configuration is None:
-            self._event_sources = {name: name for name in available_sources if name != "silent"}
+            excluded_sources = ("silent", "digital_port", "analog", "line_changes")
+            self._event_sources = {name: name for name in available_sources if name not in excluded_sources}
         else:
-            self._event_sources = {name: entry["source"] for name, entry in configuration.items()}
+            self._event_sources = {name: entry["event_source"] for name, entry in configuration.items()}
         self._source_indices = {name: index for index, name in enumerate(available_sources)}
         super().__init__(verbose=verbose, event_extraction_configuration=event_extraction_configuration)
         self.metadata_key = metadata_key or "mock_events"
@@ -369,7 +387,11 @@ class MockEventsInterface(BaseEventsInterface):
             source_names = ["events", "silent"]
         else:
             source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
-        return {name: {"supported_operations": ["separation"]} for name in source_names}
+        event_sources = {name: {"supported_operations": ["separation"]} for name in source_names}
+        event_sources["digital_port"] = {"supported_operations": ["event_detection", "separation"]}
+        event_sources["analog"] = {"supported_operations": ["signal_conditioning", "event_detection"]}
+        event_sources["line_changes"] = {"supported_operations": ["event_detection", "separation"]}
+        return event_sources
 
     @classmethod
     def get_available_event_sources(cls, num_event_types: int = 1) -> list[str]:
@@ -384,7 +406,29 @@ class MockEventsInterface(BaseEventsInterface):
             # One branch per payload mode, spelled out in full rather than composed from shared pieces:
             # between them the modes cover the three ways the writer treats a value column, and stating
             # each mode's columns outright is what makes which-mode-covers-which readable.
-            if self._event_payload == "timestamps only":
+            payload = self._get_events_data_dict()[event_type_source_id].payload
+            if "lines_code" in payload:
+                # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
+                columns = {
+                    "lines_code": {
+                        "column_name": "lines_code",
+                        "description": "The code formed by the selected lines of digital_port.",
+                    },
+                }
+            elif "line_change" in payload:
+                # The line changes as the source holds them, or as on_change detects them. A line cut out of an
+                # analog signal has no position.
+                columns = {}
+                if "line_index" in payload:
+                    columns["line_index"] = {
+                        "column_name": "line_index",
+                        "description": "The position of the line of each edge, counted from 0.",
+                    }
+                columns["line_change"] = {
+                    "column_name": "line_change",
+                    "description": "Whether each edge is rising or falling.",
+                }
+            elif self._event_payload == "timestamps only" or not payload:
                 # No value column at all.
                 columns = {}
             elif self._event_payload == "single value":
@@ -462,11 +506,88 @@ class MockEventsInterface(BaseEventsInterface):
         if self._event_extraction_configuration is None:
             self._events_data_dict = events_by_entry
         else:
-            self._events_data_dict = self._separate_events(self._event_extraction_configuration, events_by_entry)
+            self._events_data_dict = _separate_events(self._event_extraction_configuration, events_by_entry)
         return self._events_data_dict
 
     def _read_event_source(self, event_type_source_id: str, source_name: str) -> _EventsData:
         """Generate the occurrences of one synthetic source, before any separation."""
+        if source_name == "line_changes":
+            # Changes of two lines, each with its time, line and direction. Line 0 pulses twice. Line 1 falls
+            # once before it is seen rising, pulses once, and rises again without falling.
+            edges = _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=np.array([0.05, 0.10, 0.15, 0.30, 0.40, 0.42, 0.45, 0.70]),
+                payload={
+                    "line_index": np.array([1, 0, 0, 1, 0, 1, 0, 1]),
+                    "line_change": np.array(
+                        ["falling", "rising", "falling", "rising", "rising", "falling", "falling", "rising"]
+                    ),
+                },
+            )
+            entry = self._event_extraction_configuration[event_type_source_id]
+            if "event_detection" not in entry:
+                return edges
+            onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=edges)
+            timestamps = edges.timestamps[onset_indices]
+            durations = None
+            if end_indices is not None:
+                durations = np.full(len(onset_indices), np.nan)
+                closed = end_indices >= 0
+                durations[closed] = edges.timestamps[end_indices[closed]] - timestamps[closed]
+            return _EventsData(
+                event_type_source_id=event_type_source_id,
+                timestamps=timestamps,
+                durations=durations,
+                payload={field: edges.payload[field][onset_indices] for field in ("line_index", "line_change")},
+            )
+
+        if source_name in ("digital_port", "analog"):
+            if source_name == "digital_port":
+                # Three lines packed in one word. Line 0 pulses three times and line 1 once. Line 2 is a strobe
+                # that pulses four times, twice while lines 0 and 1 hold the same code.
+                line_0 = np.array([0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0])
+                line_1 = np.array([0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0])
+                line_2 = np.array([0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0])
+                trace = (line_0 + 2 * line_1 + 4 * line_2).astype("uint16")
+            else:
+                # A magnitude that is high from 0.2 to 0.4 s and from 0.6 to 0.8 s.
+                trace = np.array([0.0, 0.1, 4.9, 5.0, 0.2, 0.0, 5.1, 4.8, 0.1, 0.0])
+            entry = self._event_extraction_configuration[event_type_source_id]
+            if "on_code_change" in entry["event_detection"]:
+                timestamps, lines_codes = _detect_code_changes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    payload={"lines_code": lines_codes},
+                )
+            if "on_strobe" in entry["event_detection"]:
+                timestamps, lines_codes = _detect_strobed_codes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    payload={"lines_code": lines_codes},
+                )
+            if "on_pattern" in entry["event_detection"]:
+                timestamps, durations, lines_codes = _detect_pattern_changes(
+                    entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+                )
+                return _EventsData(
+                    event_type_source_id=event_type_source_id,
+                    timestamps=timestamps,
+                    durations=durations,
+                    payload={"lines_code": lines_codes},
+                )
+            timestamps, durations, payload = _detect_occurrences(
+                entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
+            )
+            return _EventsData(
+                event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations, payload=payload
+            )
+
         duration = 0.05 if self._event_extent == "event with duration" else None
         index = self._source_indices[source_name]
         num_events = 0 if source_name == "silent" else self._num_events
@@ -486,7 +607,8 @@ class MockEventsInterface(BaseEventsInterface):
             payload = {
                 "outcome": np.arange(num_events) % 2,  # alternating go / no_go
                 "cue": (np.arange(num_events) // 2) % 2,  # tone, tone, light, light, ...
-                "amplitude": np.arange(num_events, dtype="float32"),
+                # 0, 1, 2, 3, NaN, NaN, 6, 7, ...
+                "amplitude": np.where(np.arange(num_events) % 6 < 4, np.arange(num_events), np.nan).astype("float32"),
                 "side": np.where(
                     (np.arange(num_events) // 2) % 2 == 0, "left", "right"
                 ),  # left, left, right, right, ...
@@ -496,10 +618,11 @@ class MockEventsInterface(BaseEventsInterface):
             timestamps=timestamps,
             durations=durations,
             payload=payload,
+            missing_values=self._missing_values,
         )
 
 
-class MockSignalEncodedEventsInterface(BaseEventsInterface):
+class _MockSignalEncodedEventsInterface(BaseEventsInterface):
     """A mock **signal-encoded** events interface: a synthetic digital word, real derivation machinery.
 
     Where :class:`MockEventsInterface` hands the writer finished event records, this one starts a step
@@ -818,7 +941,7 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
         num_behaviors: int = 4,
         sampling_frequency_hz: float = 30.0,
         seed: int = 0,
-        metadata_key: str = "mock_behavioral_segmentation",
+        metadata_key: str | None = None,
         verbose: bool = False,
     ):
         """
@@ -834,13 +957,14 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
             Frame rate of the labels, in Hz.
         seed : int, default: 0
             Seed for the random number generator.
-        metadata_key : str, default: "mock_behavioral_segmentation"
+        metadata_key : str, optional
             Key of this interface's entries in ``metadata["Behavior"]["Ethograms"]`` and
             ``metadata["Behavior"]["EthogramBouts"]``, and of its object in ``temporal_alignment``.
+            Defaults to ``"mock_behavioral_segmentation"``.
         verbose : bool, default: False
             Control verbosity.
         """
-        self.metadata_key = metadata_key
+        self.metadata_key = metadata_key or "mock_behavioral_segmentation"
         self.sampling_frequency_hz = sampling_frequency_hz
 
         # Bouts of a few frames each, so the run-length encoding has runs to find.
@@ -870,6 +994,93 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
             labeling_method="automated",
             ethogram_metadata_key=self.metadata_key,
         )
+        return metadata
+
+
+class MockEthogramInterface(BaseEthogramEventsInterface):
+    """
+    A mock manual scorer, for testing purposes: an events interface whose occurrences are written as an
+    ``EthogramEvents`` with its catalogue and the bouts derived from its closed states.
+
+    Scores three behaviors: ``Walking``, a state closed twice; ``Grooming``, a state closed once and left
+    open once; and ``Glancing``, a point.
+    """
+
+    display_name = "Mock Ethogram"
+    keywords = ("behavior", "ethogram", "mock")
+    associated_suffixes = []
+    info = "Mock interface for manual behavior scoring testing."
+
+    labeling_method = "manual"
+    source_software = "MockScorer"
+
+    def __init__(self, *, metadata_key: str | None = None, verbose: bool = False):
+        """
+        Initialize a mock manual scorer.
+
+        Parameters
+        ----------
+        metadata_key : str, optional
+            Key of this interface's entries in ``metadata["Behavior"]["Ethograms"]``,
+            ``metadata["Behavior"]["EthogramBouts"]``, ``metadata["Events"]["EventTables"]`` and
+            ``metadata["Events"]``. Defaults to ``"mock_ethogram"``.
+        verbose : bool, default: False
+            Control verbosity.
+        """
+        self.metadata_key = metadata_key or "mock_ethogram"
+        super().__init__(verbose=verbose)
+
+    @classmethod
+    def get_available_event_sources(cls) -> list[str]:
+        return []
+
+    def _get_events_data_dict(self) -> dict[str, _EventsData]:
+        if self._events_data_dict is not None:
+            return self._events_data_dict
+        self._events_data_dict = {
+            "Walking": _EventsData(
+                event_type_source_id="Walking", timestamps=np.array([1.0, 5.0]), durations=np.array([2.0, 1.5])
+            ),
+            "Grooming": _EventsData(
+                event_type_source_id="Grooming", timestamps=np.array([3.5, 8.0]), durations=np.array([1.0, np.nan])
+            ),
+            "Glancing": _EventsData(event_type_source_id="Glancing", timestamps=np.array([0.5, 4.0, 7.0])),
+        }
+        return self._events_data_dict
+
+    def _get_behaviors(self) -> list[dict]:
+        return [
+            dict(behavior="Walking", definition="The subject walks.", behavior_type="state"),
+            dict(behavior="Grooming", definition="The subject grooms.", behavior_type="state"),
+            dict(behavior="Glancing", definition="The subject glances at the object.", behavior_type="point"),
+        ]
+
+    def get_metadata(self) -> DeepDict:
+        metadata = super().get_metadata()
+        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["Behavior"]["Ethograms"][self.metadata_key] = dict(
+            name="MockEthogram",
+            description="Mock coding scheme.",
+        )
+        metadata["Behavior"]["EthogramBouts"][self.metadata_key] = dict(
+            name="MockEthogramBouts",
+            description="Mock closed states as bouts.",
+            labeling_method="manual",
+            ethogram_metadata_key=self.metadata_key,
+        )
+        metadata["Events"]["EventTables"][self.metadata_key] = dict(
+            type="EthogramEvents",
+            table_name="MockEthogramEvents",
+            description="Mock scored occurrences.",
+            ethogram_metadata_key=self.metadata_key,
+            labeling_method="manual",
+            source_software=self.source_software,
+        )
+        for event_type_source_id in self.get_event_type_source_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = dict(
+                event_name=event_type_source_id,
+                table_metadata_key=self.metadata_key,
+            )
         return metadata
 
 
@@ -1494,7 +1705,7 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
         seed: int = 0,
         sampling: Literal["regular", "irregular"] = "regular",
         verbose: bool = False,
-        metadata_key: str = "MockPoseEstimation",
+        metadata_key: str | None = None,
         pose_estimation_metadata_key: str | None = None,
     ):
         """
@@ -1515,8 +1726,8 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
             dataset rather than a rate.
         verbose : bool, optional
             Control verbosity, by default False.
-        metadata_key : str, default: "MockPoseEstimation"
-            Metadata key for this interface.
+        metadata_key : str, optional
+            Metadata key for this interface. Defaults to ``"MockPoseEstimation"``.
         pose_estimation_metadata_key : str, optional
             Deprecated. Renamed to ``metadata_key``; passing it forwards the value to
             ``metadata_key`` and will be removed in v0.12.0.
@@ -1532,7 +1743,7 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
 
         self.num_samples = num_samples
         self.num_nodes = num_nodes
-        self.metadata_key = metadata_key
+        self.metadata_key = metadata_key or "MockPoseEstimation"
         self.seed = seed
         self.verbose = verbose
 
@@ -1655,6 +1866,91 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
             node_name: (self.pose_data[:, index, :], np.ones(self.num_samples))
             for index, node_name in enumerate(self.nodes)
         }
+
+
+class MockMultiCameraPoseEstimationInterface(BaseMultiCameraPoseEstimationInterface):
+    """
+    A mock multi-camera pose estimation interface, for testing purposes: 3D keypoints triangulated from calibrated
+    cameras, written as one ``ndx_pose.MultiCameraPoseEstimation``.
+
+    Each camera is a ``CalibratedCamera`` device linked from the container through a per-camera ``PoseEstimation``
+    without series, the shape ``DANNCEInterface`` and ``AniposeInterface`` write.
+    """
+
+    display_name = "Mock Multi-Camera Pose Estimation"
+    keywords = ("behavior", "pose estimation", "mock")
+    associated_suffixes = []
+    info = "Mock interface for multi-camera pose estimation data testing."
+
+    def __init__(
+        self,
+        *,
+        num_samples: int = 100,
+        num_cameras: int = 2,
+        metadata_key: str | None = None,
+        verbose: bool = False,
+    ):
+        """
+        Initialize a mock multi-camera pose estimation interface.
+
+        Parameters
+        ----------
+        num_samples : int, default: 100
+            Number of frames, at 30 Hz.
+        num_cameras : int, default: 2
+            Number of calibrated cameras, named ``"Camera0"``, ``"Camera1"`` and so on.
+        metadata_key : str, optional
+            Key of the container entry in ``metadata["Pose"]["MultiCameraPoseEstimations"]`` and of the skeleton.
+            Defaults to ``"MockMultiCameraPoseEstimation"``.
+        verbose : bool, default: False
+            Control verbosity.
+        """
+        import ndx_pose  # noqa: F401
+
+        self.metadata_key = metadata_key or "MockMultiCameraPoseEstimation"
+        self._camera_names = [f"Camera{index}" for index in range(num_cameras)]
+        self._keypoint_names = ["head", "neck", "tail"]
+        self._original_timestamps = np.arange(num_samples) / 30.0
+        # Each keypoint moves along its own line in 3D
+        frames = np.arange(num_samples)[:, np.newaxis]
+        self._positions = {
+            keypoint_name: frames * np.array([1.0, 2.0, 3.0]) + keypoint_index
+            for keypoint_index, keypoint_name in enumerate(self._keypoint_names)
+        }
+        super().__init__(num_samples=num_samples, num_cameras=num_cameras, metadata_key=metadata_key, verbose=verbose)
+
+    def _get_original_timestamps(self) -> np.ndarray:
+        return self._original_timestamps
+
+    def _get_keypoint_names(self) -> list[str]:
+        return list(self._keypoint_names)
+
+    def _get_keypoint_data(self) -> dict[str, tuple[np.ndarray, np.ndarray | None]]:
+        return {
+            keypoint_name: (positions, np.ones(len(positions))) for keypoint_name, positions in self._positions.items()
+        }
+
+    def _get_cameras(self) -> dict[str, dict]:
+        return {
+            camera_name: dict(
+                intrinsic_matrix=np.eye(3).tolist(),
+                rotation_matrix=np.eye(3).tolist(),
+                translation_vector=[float(camera_index), 0.0, 0.0],
+            )
+            for camera_index, camera_name in enumerate(self._camera_names)
+        }
+
+    def get_metadata(self) -> DeepDict:
+        metadata = super().get_metadata()
+        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        container_metadata = metadata["Pose"]["MultiCameraPoseEstimations"][self.metadata_key]
+        container_metadata.update(
+            description="Mock 3D keypoints triangulated from calibrated cameras.",
+            source_software="MockSourceSoftware",
+        )
+        for series_metadata in container_metadata["PoseEstimationSeries"].values():
+            series_metadata["reference_frame"] = "The world frame of the camera calibration."
+        return metadata
 
 
 class MockExternalVideoInterface(ExternalVideoInterface):
@@ -1818,7 +2114,6 @@ class MockIcephysInterface(BaseIcephysInterface):
     def __init__(
         self,
         *,
-        cell_id: str,
         mode: Literal["voltage_clamp", "current_clamp", "izero"] = "current_clamp",
         num_sweeps: int = 3,
         sweep_duration: float = 1.0,
@@ -1829,9 +2124,10 @@ class MockIcephysInterface(BaseIcephysInterface):
         stimulus_type: str | None = "mock protocol",
         repetition: str | None = None,
         condition: str | None = None,
-        metadata_key: str = "mock",
+        metadata_key: str | None = None,
         stimulus_duration: float | None = None,
         stimulus_template_duration: float | None = None,
+        stimulus_template_amplitudes: tuple[float, ...] = (2.0,),
         stimulus_template_metadata_key: str | None = None,
         seed: int = 0,
         verbose: bool = False,
@@ -1841,9 +2137,6 @@ class MockIcephysInterface(BaseIcephysInterface):
 
         Parameters
         ----------
-        cell_id : str
-            The cell this electrode recorded, which keys the electrode. Instances given the same cell share one
-            electrode.
         mode : {"current_clamp", "voltage_clamp", "izero"}, default: "current_clamp"
             The clamp mode, which selects the response series class the same way a real interface does.
         num_sweeps : int, default: 3
@@ -1870,26 +2163,27 @@ class MockIcephysInterface(BaseIcephysInterface):
         condition : str, optional
             Label grouping this run's repetition with others into an ``ExperimentalConditions`` entry. Written as
             a column only when given.
-        metadata_key : str, default: "mock"
-            Identity of this interface's response series in the metadata dict. Give combined instances distinct
-            keys so each writes its own series.
+        metadata_key : str, optional
+            Identity of this interface's electrode and response series in the metadata dict. Give combined
+            instances distinct keys so each writes its own electrode and series. Defaults to ``"mock"``.
         stimulus_duration : float, optional
             Duration of every sweep's paired stimulus, in seconds. None writes no stimulus. A duration other than
             ``sweep_duration`` gives the stimulus its own sweep ranges, as for a sweep that stops recording before
             its command ends.
         stimulus_template_duration : float, optional
-            Duration of the stimulus template, in seconds. None writes no template. Every sweep plays the same
-            waveform, so the template holds it once. Its samples are all 2.0, so it can be told apart from the
-            stimulus's 1.0.
+            Duration of every stimulus template waveform, in seconds. None writes no template.
+        stimulus_template_amplitudes : tuple of float, default: (2.0,)
+            Value of every sample of each template waveform. Sweep ``i`` plays the waveform at
+            ``i % len(stimulus_template_amplitudes)``, and each distinct amplitude is one waveform. The default
+            2.0 tells the template apart from the stimulus's 1.0.
         stimulus_template_metadata_key : str, optional
-            Identity of the stimulus template in the metadata dict. Defaults to ``metadata_key``. Instances on one
-            electrode that give the same key share one template series.
+            Identity of the stimulus template in the metadata dict. Defaults to ``metadata_key``.
         seed : int, default: 0
             Seed for the random number generator.
         verbose : bool, default: False
             Control verbosity.
         """
-        super().__init__(cell_id=cell_id, verbose=verbose)
+        super().__init__(verbose=verbose)
         self._mode = mode
         self.num_sweeps = num_sweeps
         self.sweep_duration = sweep_duration
@@ -1900,15 +2194,16 @@ class MockIcephysInterface(BaseIcephysInterface):
         self.stimulus_type = stimulus_type
         self._repetition = repetition
         self._condition = condition
-        self.metadata_key = metadata_key
+        self.metadata_key = metadata_key or "mock"
         self.stimulus_duration = stimulus_duration
         self.stimulus_template_duration = stimulus_template_duration
-        self._stimulus_template_metadata_key = stimulus_template_metadata_key or metadata_key
+        self.stimulus_template_amplitudes = stimulus_template_amplitudes
+        self._stimulus_template_metadata_key = stimulus_template_metadata_key or self.metadata_key
         self.seed = seed
 
         # The base writer reads these. The series key doubles as the alignment key, as in the real interfaces.
-        self._series_metadata_key = metadata_key
-        self._alignment_key = metadata_key
+        self._series_metadata_key = self.metadata_key
+        self._alignment_key = self.metadata_key
         samples_per_sweep = round(sweep_duration * sampling_frequency)
         self.temporal_alignment._add_time_bearing_object(
             key=self._alignment_key,
@@ -1933,8 +2228,8 @@ class MockIcephysInterface(BaseIcephysInterface):
         Returns
         -------
         DeepDict
-            The metadata dictionary, with the electrode keyed by ``cell_id`` and the response series by
-            ``metadata_key``, cross-linked the way a real icephys interface links them.
+            The metadata dictionary, with the device, electrode and response series entries keyed by
+            ``metadata_key`` and cross-linked the way a real icephys interface links them.
         """
         metadata = super().get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
@@ -1950,14 +2245,13 @@ class MockIcephysInterface(BaseIcephysInterface):
             }
         }
         metadata["Icephys"]["IntracellularElectrodes"] = {
-            self._electrode_metadata_key: {
-                "name": f"IntracellularElectrode{to_camel_case(self._electrode_metadata_key)}",
+            self.metadata_key: {
+                "name": f"IntracellularElectrode{name_suffix}",
                 "description": "Mock patch-clamp electrode.",
-                "cell_id": self._cell_id,
                 "device_metadata_key": device_metadata_key,
             }
         }
-        # The default name is the NWB neurodata type for the clamp mode plus the series suffix, the same
+        # The default name is the NWB neurodata type for the clamp mode plus the electrode suffix, the same
         # rule a real interface follows (add_to_nwbfile instantiates the matching class via _RESPONSE_CLASS).
         response_type_name = {
             "voltage_clamp": "VoltageClampSeries",
@@ -1968,7 +2262,7 @@ class MockIcephysInterface(BaseIcephysInterface):
             self.metadata_key: {
                 "name": f"{response_type_name}{name_suffix}",
                 "description": f"Mock intracellular response ({self._mode}).",
-                "electrode_metadata_key": self._electrode_metadata_key,
+                "electrode_metadata_key": self.metadata_key,
             }
         }
         # The stimulus sits in its own registry at the same key as its response and reuses its electrode.
@@ -1983,7 +2277,6 @@ class MockIcephysInterface(BaseIcephysInterface):
                     "description": f"Mock intracellular stimulus ({self._mode}).",
                 }
             }
-        # The template is keyed by waveform and electrode, so instances that name the same key share one series.
         if self.stimulus_template_duration is not None:
             stimulus_type_name = {
                 "voltage_clamp": "VoltageClampStimulusSeries",
@@ -2027,13 +2320,18 @@ class MockIcephysInterface(BaseIcephysInterface):
         return response_data, stimulus_data, sweep_sample_ranges
 
     def _get_icephys_stimulus_template_data(self):
-        """Return the synthetic stimulus template, one waveform of all 2.0 that every sweep plays."""
+        """Return the synthetic stimulus template, one constant waveform per distinct amplitude."""
         if self.stimulus_template_duration is None:
             return None
         template_samples = round(self.stimulus_template_duration * self.sampling_frequency)
+        sweep_amplitudes = [
+            self.stimulus_template_amplitudes[sweep_index % len(self.stimulus_template_amplitudes)]
+            for sweep_index in range(self.num_sweeps)
+        ]
+        distinct_amplitudes = list(dict.fromkeys(sweep_amplitudes))
         return _IcephysStimulusTemplateData(
-            waveforms=[np.full(template_samples, 2.0, dtype="float32")],
-            sweep_waveform_indices=[0] * self.num_sweeps,
+            waveforms=[np.full(template_samples, amplitude, dtype="float32") for amplitude in distinct_amplitudes],
+            sweep_waveform_indices=[distinct_amplitudes.index(amplitude) for amplitude in sweep_amplitudes],
             rate=self.sampling_frequency,
             conversion=1.0,
         )

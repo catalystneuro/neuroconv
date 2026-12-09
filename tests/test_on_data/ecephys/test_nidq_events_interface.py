@@ -71,17 +71,20 @@ class TestAnalogDerivation:
         counts_threshold = 550.0
         interface = SpikeGLXNIDQInterface(
             folder_path=BOTH_KINDS_FOLDER,
-            detection_configuration={
-                "XA3": [{"signal_conditioning": {"binarize": counts_threshold}, "detection": "high_period"}]
+            event_extraction_configuration={
+                "XA3": {
+                    "event_source": "XA3",
+                    "signal_conditioning": {"binarize": counts_threshold},
+                    "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
+                }
             },
         )
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
-        # One spec on one signal, so the identifier is the handle unchanged (no fan-out suffix).
         assert set(nwbfile.events.keys()) == {"XA3"}
         crossings = nwbfile.events["XA3"]
-        assert crossings.colnames == ("timestamp", "duration")
+        assert crossings.colnames == ("timestamp", "line_change", "duration")
         assert len(crossings) == 1
 
         # On the recording's clock (t_start 5.92), not on a zero-based one, and one sample wide at
@@ -99,9 +102,16 @@ class TestAnalogDerivation:
         """One configuration addresses both halves of the board, since they are one signal inventory."""
         interface = SpikeGLXNIDQInterface(
             folder_path=BOTH_KINDS_FOLDER,
-            detection_configuration={
-                "XA3": [{"signal_conditioning": {"binarize": 550.0}, "detection": "rising"}],
-                "XD0": [{"signal_conditioning": {"bits": [0]}, "detection": "high_period"}],
+            event_extraction_configuration={
+                "XA3": {
+                    "event_source": "XA3",
+                    "signal_conditioning": {"binarize": 550.0},
+                    "event_detection": {"on_change": {"onset": "rising"}},
+                },
+                "XD0": {
+                    "event_source": "XD0",
+                    "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
+                },
             },
         )
         nwbfile = mock_NWBFile()
@@ -160,7 +170,7 @@ class TestSuppression:
         A converter builds this interface for you, so dropping it is not an option; ``{}`` is how you
         say "analog yes, events no", matching what ``analog_channel_groups={}`` already means.
         """
-        interface = SpikeGLXNIDQInterface(folder_path=BOTH_KINDS_FOLDER, detection_configuration={})
+        interface = SpikeGLXNIDQInterface(folder_path=BOTH_KINDS_FOLDER, event_extraction_configuration={})
 
         metadata = interface.get_metadata()
         assert "Events" not in metadata  # no empty block seeded either

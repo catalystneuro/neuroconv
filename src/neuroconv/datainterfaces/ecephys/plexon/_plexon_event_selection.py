@@ -1,6 +1,6 @@
 """Native event names and captured-word selection shared by the Plexon readers."""
 
-from collections import Counter, defaultdict
+from collections import Counter
 from collections.abc import Callable, Iterable
 from functools import cache
 from typing import Annotated, Literal, TypeVar
@@ -9,6 +9,7 @@ from pydantic import ConfigDict, Field, StrictInt, StrictStr
 from typing_extensions import NotRequired, TypedDict
 
 from ...events.baseeventsinterface import _EventsData
+from ....tools.events import _separate_events
 
 _STROBED_WORD = "strobed_word"
 
@@ -17,13 +18,13 @@ class _Separation(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
     by_payload_fields: Annotated[list[Literal["strobed_word"]], Field(min_length=1, max_length=1)]
-    select: NotRequired[list[StrictInt | None]]
+    select: list[StrictInt | None] | Literal["all"]
 
 
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    source: NotRequired[StrictStr]
+    event_source: NotRequired[StrictStr]
     separation: NotRequired[_Separation]
 
 
@@ -57,35 +58,7 @@ def _select_plexon_events(
         return {source: read_source(source) for source in populated_sources}
 
     read_source = cache(read_source)
-    events = {}
-    entry_names = {}
-    for entry_name, entry in resolved_configuration.items():
-        native_events = read_source(entry["source"])
-        separation = entry.get("separation")
-        if separation is None:
-            groups = {entry_name: slice(None)}
-        else:
-            words = native_events.payload[_STROBED_WORD]
-            selected = separation.get("select")
-            indices_by_word = defaultdict(list) if selected is None else {word: [] for word in selected}
-            for index, word in enumerate(words):
-                if selected is None or word in indices_by_word:
-                    indices_by_word[word].append(index)
-            groups = {
-                f"{entry_name}_{'missing' if word is None else word}": indices
-                for word, indices in indices_by_word.items()
-            }
-
-        for source_id, indices in groups.items():
-            if source_id in events:
-                raise ValueError(
-                    f"Extraction entries {entry_names[source_id]!r} and {entry_name!r} both produce "
-                    f"event type {source_id!r}. Rename one of the entries to give each type a distinct identifier."
-                )
-            events[source_id] = _EventsData(
-                event_type_source_id=source_id,
-                timestamps=native_events.timestamps[indices],
-                payload={field: values[indices] for field, values in native_events.payload.items()},
-            )
-            entry_names[source_id] = entry_name
-    return events
+    events_by_entry = {
+        entry_name: read_source(entry["event_source"]) for entry_name, entry in resolved_configuration.items()
+    }
+    return _separate_events(resolved_configuration, events_by_entry)

@@ -165,8 +165,9 @@ class LightningPoseDataInterface(BasePoseEstimationInterface):
     def _load_source_data(self):
         import pandas as pd
 
-        # The order of the header is "scorer", "bodyparts", "coords"
-        pose_estimation_data = pd.read_csv(self.file_path, header=[0, 1, 2])
+        # The order of the header is "scorer", "bodyparts", "coords". Round-trip parsing reads each value as the
+        # float Lightning Pose wrote, whatever the pandas version.
+        pose_estimation_data = pd.read_csv(self.file_path, header=[0, 1, 2], float_precision="round_trip")
         return pose_estimation_data
 
     def _get_original_video_shape(self) -> tuple[int, int]:

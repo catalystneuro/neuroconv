@@ -16,6 +16,7 @@ from neuroconv.datainterfaces import (
     SLEAPInterface,
 )
 from neuroconv.tools.testing.data_interface_mixins import (
+    MultiCameraPoseEstimationInterfaceTestMixin,
     PoseEstimationInterfaceTestMixin,
 )
 from neuroconv.utils import DeepDict
@@ -54,6 +55,18 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
     )
     conversion_options = dict(reference_frame="(0,0) corresponds to the top left corner of the video.")
     save_directory = OUTPUT_PATH
+
+    # Rows of the CSV
+    expected_number_of_frames = 994
+    # The frame rate of the video
+    expected_rate = 250.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriespaw1LH_top"
+    # Frame 0 of paw1LH_top: its x, y and likelihood columns
+    expected_first_position = [95.11188507080078, 116.18701934814453]
+    expected_first_confidence = 0.9894822835922241
+    # The deprecated conversion option above
+    expected_reference_frame = "(0,0) corresponds to the top left corner of the video."
 
     @pytest.fixture(scope="class", autouse=True)
     @classmethod
@@ -100,7 +113,9 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
             }
         )
 
-        cls.test_data = pd.read_csv(cls.interface_kwargs["file_path"], header=[0, 1, 2])["heatmap_tracker"]
+        cls.test_data = pd.read_csv(cls.interface_kwargs["file_path"], header=[0, 1, 2], float_precision="round_trip")[
+            "heatmap_tracker"
+        ]
 
     # TODO: remove test_metadata and check_extracted_metadata_old_format when the legacy
     # metadata["Behavior"]["PoseEstimation"] block is removed (then check_extracted_metadata is the
@@ -278,14 +293,37 @@ class TestLightningPoseDataInterfaceWithStubTest(PoseEstimationInterfaceTestMixi
     conversion_options = dict(stub_test=True)
     save_directory = OUTPUT_PATH
 
-    def run_custom_checks(self):
-        """The stub option is what this class is for: every series is truncated to ten frames."""
-        nwbfile = read_nwb(self.nwbfile_path)
-        pose_estimation_container = nwbfile.processing["behavior"].data_interfaces["PoseEstimation"]
-        for pose_estimation_series in pose_estimation_container.pose_estimation_series.values():
-            assert pose_estimation_series.data.shape[0] == 10
-            assert pose_estimation_series.confidence.shape[0] == 10
-        nwbfile.read_io.close()
+    expected_keypoint_names = [
+        "paw1LH_top",
+        "paw2LF_top",
+        "paw3RF_top",
+        "paw4RH_top",
+        "tailBase_top",
+        "tailMid_top",
+        "nose_top",
+        "obs_top",
+        "paw1LH_bot",
+        "paw2LF_bot",
+        "paw3RF_bot",
+        "paw4RH_bot",
+        "tailBase_bot",
+        "tailMid_bot",
+        "nose_bot",
+        "obsHigh_bot",
+        "obsLow_bot",
+    ]
+    # The stub writes the first ten rows of the CSV
+    expected_number_of_frames = 10
+    # The frame rate of the video
+    expected_rate = 250.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriespaw1LH_top"
+    # Frame 0 of paw1LH_top: its x, y and likelihood columns
+    expected_first_position = [95.11188507080078, 116.18701934814453]
+    expected_first_confidence = 0.9894822835922241
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
 
 class TestSLEAPInterface(PoseEstimationInterfaceTestMixin):
@@ -297,6 +335,34 @@ class TestSLEAPInterface(PoseEstimationInterfaceTestMixin):
         track_name="track_0",
     )
     save_directory = OUTPUT_PATH
+
+    expected_keypoint_names = [
+        "head",
+        "thorax",
+        "abdomen",
+        "wingL",
+        "wingR",
+        "forelegL4",
+        "forelegR4",
+        "midlegL4",
+        "midlegR4",
+        "hindlegL4",
+        "hindlegR4",
+        "eyeL",
+        "eyeR",
+    ]
+    # Frames with an instance on track_0
+    expected_number_of_frames = 101
+    # The frame rate of the video
+    expected_rate = 25.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesHead"
+    # The head of the track_0 instance in frame 0, and its score
+    expected_first_position = [196.73309326171875, 480.9383239746094]
+    expected_first_confidence = 0.9149464964866638
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
     def check_extracted_metadata(self, metadata: dict):
         """What the .slp file records about the run, which is the provenance block and the video."""
@@ -312,21 +378,6 @@ class TestSLEAPInterface(PoseEstimationInterfaceTestMixin):
 
         skeleton_entry = metadata["Pose"]["Skeletons"]["sleap_track_0"]
         assert skeleton_entry["subject"] == "track_0"
-        assert skeleton_entry["nodes"] == [
-            "head",
-            "thorax",
-            "abdomen",
-            "wingL",
-            "wingR",
-            "forelegL4",
-            "forelegR4",
-            "midlegL4",
-            "midlegR4",
-            "hindlegL4",
-            "hindlegR4",
-            "eyeL",
-            "eyeR",
-        ]
 
 
 @pytest.mark.skipif(
@@ -508,7 +559,20 @@ class TestSLEAPHumanInstances(PoseEstimationInterfaceTestMixin):
     )
     save_directory = OUTPUT_PATH
 
-    labeled_frames = 251  # every one writes a row, including the six the model missed
+    expected_keypoint_names = ["head", "f_dorsal", "r_dorsal"]
+    # Every labeled frame writes a row, including the six the model missed
+    expected_number_of_frames = 251
+    # Only the labeled frames are written, so the series carries timestamps
+    expected_rate = None
+    # Frame 59, the first with an instance on track_0, at 30 frames per second
+    expected_starting_time = 1.9666666666666666
+    expected_first_series_name = "PoseEstimationSeriesHead"
+    # The head of the model instance in frame 59, the only one there, and its score
+    expected_first_position = [263.8694152832031, 186.01052856445312]
+    expected_first_confidence = 0.6985886693000793
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
     def _rows(self):
         """The ``(human instance, model instance)`` behind each written row, read from the source.
@@ -533,13 +597,13 @@ class TestSLEAPHumanInstances(PoseEstimationInterfaceTestMixin):
         nwbfile = read_nwb(self.nwbfile_path)
         container = nwbfile.processing["behavior"]["PoseEstimationTrack0"]
         rows = self._rows()
-        assert len(rows) == self.labeled_frames
+        assert len(rows) == self.expected_number_of_frames
 
         # One row per labeled frame. Building the rows from the model's instances alone lost the frames
         # a person labeled where the network found nothing, and the times then belonged to other frames.
         for pose_estimation_series in container.pose_estimation_series.values():
-            assert np.asarray(pose_estimation_series.data).shape[0] == self.labeled_frames
-            assert len(pose_estimation_series.get_timestamps()) == self.labeled_frames
+            assert np.asarray(pose_estimation_series.data).shape[0] == self.expected_number_of_frames
+            assert len(pose_estimation_series.get_timestamps()) == self.expected_number_of_frames
 
         # A person places a point rather than estimating it, so a human row carries 1.0, and a point the
         # annotator marked not visible carries NaN. Which rows those are comes from the source: SLEAP does
@@ -736,6 +800,19 @@ class TestDeepLabCutInterface(PoseEstimationInterfaceTestMixin):
     )
     save_directory = OUTPUT_PATH
 
+    expected_keypoint_names = ["snout", "leftear", "rightear", "tailbase"]
+    # Rows of the .h5 file
+    expected_number_of_frames = 2330
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesSnout"
+    # Frame 0 of the snout: its x, y and likelihood columns
+    expected_first_position = [77.29780578613281, 88.87557983398438]
+    expected_first_confidence = 0.9954452514648438
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
+
     # TODO: remove test_metadata_old_list_format and check_extracted_metadata_old_list_format when
     # the old list format is removed (then check_extracted_metadata is the only metadata hook).
     def test_metadata_old_list_format(self, setup_interface):
@@ -836,18 +913,6 @@ class TestDeepLabCutInterface(PoseEstimationInterfaceTestMixin):
             series = container["PoseEstimationSeries"][bodypart]
             assert "unit" in series
             assert series["unit"] == "pixels"
-
-    def run_custom_checks(self):
-        self.check_written_timing(nwbfile_path=self.nwbfile_path)
-
-    def check_written_timing(self, nwbfile_path: str):
-        """The interface was given a constant frame rate, so the series carry it rather than timestamps."""
-        nwbfile = read_nwb(nwbfile_path)
-        pose_estimation_container = nwbfile.processing["behavior"].data_interfaces["PoseEstimationDeepLabCut"]
-        for pose_estimation_series in pose_estimation_container.pose_estimation_series.values():
-            assert pose_estimation_series.starting_time == 0
-            assert pose_estimation_series.rate == 30.0
-        nwbfile.read_io.close()
 
     def test_conversion_new_metadata_format(self, setup_interface):
         """Run the conversion with the dict-based ("new") metadata format and read it back.
@@ -950,34 +1015,36 @@ class TestDeepLabCutInterfaceWithLandmarks(PoseEstimationInterfaceTestMixin):
     )
     save_directory = OUTPUT_PATH
 
-    subject_bodyparts = ["ant_head", "ant_midbody", "ant_end"]
+    expected_keypoint_names = ["ant_head", "ant_midbody", "ant_end"]
+    # Rows of the .h5 file
+    expected_number_of_frames = 300
+    expected_rate = 10.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesAnt_head"
+    # Frame 0 of the head of ant_1: its x, y and likelihood columns
+    expected_first_position = [123.545, 699.878]
+    expected_first_confidence = 0.996999979019165
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
     def check_extracted_metadata(self, metadata: dict):
         """The skeleton is the subject's keypoints, not the file's."""
         skeleton_entry = metadata["Pose"]["Skeletons"][self.interface.metadata_key]
-        assert skeleton_entry["nodes"] == self.subject_bodyparts
+        assert skeleton_entry["nodes"] == self.expected_keypoint_names
 
         series_entries = metadata["Pose"]["PoseEstimations"][self.interface.metadata_key]["PoseEstimationSeries"]
-        assert list(series_entries) == self.subject_bodyparts
+        assert list(series_entries) == self.expected_keypoint_names
 
         # Read off the file rather than off its name, which carries the tracker suffix ``_el`` as well.
         assert metadata["Pose"]["PoseEstimations"][self.interface.metadata_key]["scorer"] == (
             "DLC_dlcrnetms5_AntsFeb11shuffle1_100000"
         )
 
-    def run_custom_checks(self):
-        """The written skeleton and the written series describe the same keypoints."""
-        nwbfile = read_nwb(self.nwbfile_path)
-        container = nwbfile.processing["behavior"].data_interfaces["PoseEstimationDeepLabCut"]
-
-        assert list(container.skeleton.nodes) == self.subject_bodyparts
-        assert len(container.pose_estimation_series) == len(self.subject_bodyparts)
-        nwbfile.read_io.close()
-
     def test_the_file_holds_landmarks_this_subject_does_not(self):
         """The fixture only tests anything while the two sets differ, so state that they do."""
         file_bodyparts = pd.read_hdf(self.interface_kwargs["file_path"]).columns.get_level_values("bodyparts")
-        assert set(self.subject_bodyparts) < set(file_bodyparts.unique())
+        assert set(self.expected_keypoint_names) < set(file_bodyparts.unique())
         assert len(file_bodyparts.unique()) == 33
 
     def test_every_subject_gets_its_own_keypoints(self):
@@ -986,7 +1053,7 @@ class TestDeepLabCutInterfaceWithLandmarks(PoseEstimationInterfaceTestMixin):
             file_path=self.interface_kwargs["file_path"], subject_name="drug_ant2", sampling_frequency=10.0
         )
         skeleton_entry = interface.get_metadata()["Pose"]["Skeletons"][interface.metadata_key]
-        assert skeleton_entry["nodes"] == self.subject_bodyparts
+        assert skeleton_entry["nodes"] == self.expected_keypoint_names
 
 
 @pytest.mark.skipif(
@@ -1010,6 +1077,19 @@ class TestDeepLabCutInterfaceNoConfigFile(PoseEstimationInterfaceTestMixin):
     )
     save_directory = OUTPUT_PATH
 
+    expected_keypoint_names = ["snout", "leftear", "rightear", "tailbase"]
+    # Rows of the .h5 file
+    expected_number_of_frames = 2330
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesSnout"
+    # Frame 0 of the snout: its x, y and likelihood columns
+    expected_first_position = [77.29780578613281, 88.87557983398438]
+    expected_first_confidence = 0.9954452514648438
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
+
 
 @pytest.mark.skipif(
     ndx_pose_version < version.parse("0.2.0"),
@@ -1032,6 +1112,19 @@ class TestDeepLabCutInterfaceSetTimestamps(PoseEstimationInterfaceTestMixin):
     )
 
     save_directory = OUTPUT_PATH
+
+    expected_keypoint_names = ["snout", "leftear", "rightear", "tailbase"]
+    # Rows of the .h5 file
+    expected_number_of_frames = 2330
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesSnout"
+    # Frame 0 of the snout: its x, y and likelihood columns
+    expected_first_position = [77.29780578613281, 88.87557983398438]
+    expected_first_confidence = 0.9954452514648438
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
     def run_custom_checks(self):
         self.check_custom_timestamps(nwbfile_path=self.nwbfile_path)
@@ -1088,6 +1181,19 @@ class TestDeepLabCutInterfaceFromCSV(PoseEstimationInterfaceTestMixin):
         sampling_frequency=30.0,
     )
     save_directory = OUTPUT_PATH
+
+    expected_keypoint_names = ["redled", "shoulder", "haunch", "baseoftail"]
+    # Rows of the CSV
+    expected_number_of_frames = 100
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesRedled"
+    # Frame 0 of redled: its x, y and likelihood columns
+    expected_first_position = [322.5782470703125, 271.4696044921875]
+    expected_first_confidence = 0.0569237060844898
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
 
 
 @pytest.fixture
@@ -1274,63 +1380,11 @@ class TestDeepLabCutInterfaceGetAvailableSubjects:
             DeepLabCutInterface.get_available_subjects(invalid_file)
 
 
-class _DANNCEMetadataPropagationMixin:
-    """Overrides ``test_metadata_propagation`` for DANNCE's multi-camera metadata shape.
-
-    The generic ``PoseEstimationInterfaceTestMixin`` version expects each entry of
-    ``metadata["Pose"]["PoseEstimations"]`` to carry its own ``"PoseEstimationSeries"``, which holds for
-    the single-camera interfaces it was written for. DANNCE's ``PoseEstimations`` entries are just
-    per-camera device links (see ``check_extracted_metadata`` below); the landmark series live one level
-    up, on ``metadata["Pose"]["MultiCameraPoseEstimations"]``, so this mirrors the base test against that
-    registry instead.
-
-    DANNCE is currently the only interface using the ``MultiCameraPoseEstimation`` (ndx-pose) shape, so
-    this stays local to it. If a second multi-camera pose interface is added, promote this to
-    ``neuroconv.tools.testing.data_interface_mixins`` as ``MultiCameraPoseEstimationInterfaceTestMixin``,
-    alongside ``PoseEstimationInterfaceTestMixin``.
-    """
-
-    def test_metadata_propagation(self, setup_interface):
-        metadata = self.interface.get_metadata()
-        pose_metadata = metadata["Pose"]
-
-        for metadata_key, container_entry in pose_metadata["MultiCameraPoseEstimations"].items():
-            container_entry["name"] = f"Custom{container_entry['name']}"
-            container_entry["description"] = f"Custom description for {metadata_key}."
-            skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
-            if skeleton_metadata_key is not None:
-                skeleton_entry = pose_metadata["Skeletons"][skeleton_metadata_key]
-                skeleton_entry["name"] = f"Custom{skeleton_entry['name']}"
-            for keypoint_name, series_entry in container_entry["PoseEstimationSeries"].items():
-                series_entry["name"] = f"Custom{series_entry['name']}"
-                series_entry["description"] = f"Custom description for {keypoint_name}."
-                series_entry["unit"] = "custom_units"
-                series_entry["reference_frame"] = "Custom reference frame."
-
-        nwbfile = mock_NWBFile()
-        self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
-
-        behavior_module = nwbfile.processing["behavior"]
-        for container_entry in pose_metadata["MultiCameraPoseEstimations"].values():
-            container = behavior_module.data_interfaces[container_entry["name"]]
-            assert container.description == container_entry["description"]
-
-            skeleton_metadata_key = container_entry.get("skeleton_metadata_key")
-            if skeleton_metadata_key is not None:
-                assert container.skeleton.name == pose_metadata["Skeletons"][skeleton_metadata_key]["name"]
-
-            for series_entry in container_entry["PoseEstimationSeries"].values():
-                series = container.pose_estimation_series[series_entry["name"]]
-                assert series.description == series_entry["description"]
-                assert series.unit == series_entry["unit"]
-                assert series.reference_frame == series_entry["reference_frame"]
-
-
 @pytest.mark.skipif(
     ndx_pose_version < version.parse("0.3.0"),
     reason="Interface requires ndx-pose version >= 0.3.0",
 )
-class TestDANNCEInterface(_DANNCEMetadataPropagationMixin, PoseEstimationInterfaceTestMixin):
+class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     data_interface_cls = DANNCEInterface
     expected_temporal_alignment_keys = ("dannce",)
     interface_kwargs = dict(
@@ -1347,12 +1401,46 @@ class TestDANNCEInterface(_DANNCEMetadataPropagationMixin, PoseEstimationInterfa
     )
     save_directory = OUTPUT_PATH
 
+    expected_keypoint_names = [
+        "landmark_0",
+        "landmark_1",
+        "landmark_2",
+        "landmark_3",
+        "landmark_4",
+        "landmark_5",
+        "landmark_6",
+        "landmark_7",
+        "landmark_8",
+        "landmark_9",
+        "landmark_10",
+        "landmark_11",
+        "landmark_12",
+        "landmark_13",
+        "landmark_14",
+        "landmark_15",
+        "landmark_16",
+        "landmark_17",
+        "landmark_18",
+        "landmark_19",
+        "landmark_20",
+        "landmark_21",
+    ]
+    # Frames of `pred` in the .mat file
+    expected_number_of_frames = 100
+    # No calibration is given, so DANNCE names its one camera and records no calibration for it
+    expected_camera_setup = {"Camera1": {}}
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesLandmark0"
+    # Frame 0 of landmark 0: `pred[0, :, 0]` and `p_max[0, 0]` of the .mat file
+    expected_first_position = [10.3125, 6.5625, 42.1875]
+    expected_first_confidence = 0.8955988883972168
+    # The .mat file does not record the frame, so the pose writer fills the field ndx-pose requires
+    expected_reference_frame = "unknown"
+
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = "dannce"
         skeleton_name = "SkeletonPoseEstimationDANNCE"
-        device_name = "Camera1"
-
-        assert device_name in metadata["Devices"]
 
         pose_metadata = metadata["Pose"]
 
@@ -1369,56 +1457,20 @@ class TestDANNCEInterface(_DANNCEMetadataPropagationMixin, PoseEstimationInterfa
         assert container["source_software"] == "DANNCE"
         assert container["skeleton_metadata_key"] == metadata_key
 
-        camera_names = [
-            pose_metadata["PoseEstimations"][key]["device_metadata_key"]
-            for key in container["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == [device_name]
-
         # Check PoseEstimationSeries
         series = container["PoseEstimationSeries"]
         assert len(series) == 22
         for landmark_meta in series.values():
             assert landmark_meta["unit"] == "millimeters"
 
-    def check_read_nwb(self, nwbfile_path: str):
-        from ndx_pose import MultiCameraPoseEstimation
-
-        nwbfile = read_nwb(nwbfile_path)
-        assert "behavior" in nwbfile.processing
-        behavior = nwbfile.processing["behavior"]
-        assert "PoseEstimationDANNCE" in behavior.data_interfaces
-        assert "Skeletons" in behavior.data_interfaces
-
-        pe = behavior.data_interfaces["PoseEstimationDANNCE"]
-        assert isinstance(pe, MultiCameraPoseEstimation)
-        assert len(pe.pose_estimation_series) == 22
-        assert pe.source_software == "DANNCE"
-
-        for series in pe.pose_estimation_series.values():
-            assert series.data.shape == (100, 3)
-            assert series.confidence.shape == (100,)
-            assert series.unit == "millimeters"
-
-        # The camera device is linked via a per-camera PoseEstimation child.
-        assert len(pe.pose_estimations) == 1
-        camera_pose_estimation = next(iter(pe.pose_estimations.values()))
-        assert camera_pose_estimation.device.name == "Camera1"
-
-        skeleton = pe.skeleton
-        assert len(skeleton.nodes[:]) == 22
-        nwbfile.read_io.close()
-
 
 @pytest.mark.skipif(
     ndx_pose_version < version.parse("0.3.0"),
     reason="Interface requires ndx-pose version >= 0.3.0",
 )
-class TestDANNCEInterfaceWithCalibration(_DANNCEMetadataPropagationMixin, PoseEstimationInterfaceTestMixin):
+class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestMixin):
     """Real-data coverage for the DANNCE-specific multi-camera + calibration-parsing path, which
     the plain `TestDANNCEInterface` above (single camera, no calibration) does not exercise."""
-
-    camera_names = [f"Camera{i}" for i in range(1, 7)]
 
     data_interface_cls = DANNCEInterface
     expected_temporal_alignment_keys = ("dannce",)
@@ -1437,37 +1489,172 @@ class TestDANNCEInterfaceWithCalibration(_DANNCEMetadataPropagationMixin, PoseEs
     )
     save_directory = OUTPUT_PATH
 
-    def check_extracted_metadata(self, metadata: dict):
-        for camera_name in self.camera_names:
-            assert camera_name in metadata["Devices"]
-
-        container = metadata["Pose"]["MultiCameraPoseEstimations"]["dannce"]
-        camera_names = [
-            metadata["Pose"]["PoseEstimations"][key]["device_metadata_key"]
-            for key in container["pose_estimation_metadata_keys"]
-        ]
-        assert camera_names == self.camera_names
-
-    def check_read_nwb(self, nwbfile_path: str):
-        from ndx_pose import CalibratedCamera, MultiCameraPoseEstimation
-
-        nwbfile = read_nwb(nwbfile_path)
-        pe = nwbfile.processing["behavior"].data_interfaces["PoseEstimationDANNCE"]
-        assert isinstance(pe, MultiCameraPoseEstimation)
-        assert len(pe.pose_estimations) == len(self.camera_names)
-
-        for camera_name in self.camera_names:
-            device = nwbfile.devices[camera_name]
-            assert isinstance(device, CalibratedCamera)
-            assert device.intrinsic_matrix.shape == (3, 3)
-        nwbfile.read_io.close()
+    expected_keypoint_names = [
+        "landmark_0",
+        "landmark_1",
+        "landmark_2",
+        "landmark_3",
+        "landmark_4",
+        "landmark_5",
+        "landmark_6",
+        "landmark_7",
+        "landmark_8",
+        "landmark_9",
+        "landmark_10",
+        "landmark_11",
+        "landmark_12",
+        "landmark_13",
+        "landmark_14",
+        "landmark_15",
+        "landmark_16",
+        "landmark_17",
+        "landmark_18",
+        "landmark_19",
+        "landmark_20",
+        "landmark_21",
+    ]
+    # Frames of `pred` in the .mat file
+    expected_number_of_frames = 100
+    # Per camera, from `kyle_cam<N>_params.mat`: `K` and `r` transposed, since the file stores them in the row-vector
+    # convention, with 1 subtracted from the principal point of `K`, since MATLAB numbers pixels from 1, then `t`, and
+    # `RDistort` followed by `TDistort`
+    expected_camera_setup = {
+        "Camera1": dict(
+            intrinsic_matrix=[
+                [1667.6630893666434, -5.815297323043985, 602.8818041611794],
+                [0.0, 1674.1735126013668, 491.9650501453859],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [0.5769218123029004, -0.8166808215546448, -0.013916112746308329],
+                [0.002681321597725439, 0.01893087407240568, -0.9998171995526703],
+                [0.816794976113117, 0.5767790371638739, 0.01311141810361316],
+            ],
+            translation_vector=[10.338580016679686, 66.41483648768745, 236.69919956717897],
+            distortion_coefficients=[
+                -0.1592557805259285,
+                0.9403375998041251,
+                -2.711642813194041,
+                -0.001091105964320344,
+                -0.003791994942348964,
+            ],
+        ),
+        "Camera2": dict(
+            intrinsic_matrix=[
+                [1637.4307219768623, 1.3888382230964176, 617.4530053508122],
+                [0.0, 1648.5958116598993, 432.26765760988104],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.49706035589652053, 0.8672310167259619, 0.02900631352790259],
+                [0.19070252099769458, 0.141791570990623, -0.9713535395936617],
+                [-0.8465007685059409, -0.47728975897714987, -0.23586210991676054],
+            ],
+            translation_vector=[-32.40553513041116, 49.66509160701449, 410.1897214359559],
+            distortion_coefficients=[
+                -0.15105165548863206,
+                0.9001297159067286,
+                -3.0223069079471934,
+                -0.010990221006801767,
+                -0.0014817954750753317,
+            ],
+        ),
+        "Camera3": dict(
+            intrinsic_matrix=[
+                [1656.9930735653993, -0.9124352299985317, 616.0236756899324],
+                [0.0, 1665.1086426244979, 478.9363098686648],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.998116293584576, -0.057544041027791044, -0.021273171441526906],
+                [0.02038541130829319, 0.01597082535480496, -0.9996646276343271],
+                [0.05786449245245666, -0.9982152153116468, -0.014767682063931722],
+            ],
+            translation_vector=[45.98903105431408, 64.99540984020383, 354.83547983088397],
+            distortion_coefficients=[
+                -0.0851419717596436,
+                0.04167838120829686,
+                0.24343774484247593,
+                -0.002330673754410169,
+                -0.0066008116200681035,
+            ],
+        ),
+        "Camera4": dict(
+            intrinsic_matrix=[
+                [1668.6964868124414, -5.8895124183675565, 582.3660099087356],
+                [0.0, 1674.157107681728, 548.914938231804],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [0.39649463590772505, 0.9179966025232312, 0.008616347962113302],
+                [0.016853756736113334, 0.0021053246797052005, -0.9998557488417379],
+                [-0.9178823206600507, 0.39658265892975825, -0.014636941481157961],
+            ],
+            translation_vector=[-70.5057849460348, 57.8715839307201, 327.5531933556305],
+            distortion_coefficients=[
+                -0.09997293084548438,
+                0.04546365018769431,
+                -0.9931352102043131,
+                0.0004959923824988749,
+                -0.000885313980948212,
+            ],
+        ),
+        "Camera5": dict(
+            intrinsic_matrix=[
+                [1665.3137269116864, -1.2712081670316253, 638.54938125511],
+                [0.0, 1671.8644198749844, 459.60209427209577],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [-0.41033197914470587, -0.911912953405771, 0.006514008132678328],
+                [-0.2531739048234111, 0.10705217407519324, -0.9614794880507027],
+                [0.876088260854838, -0.39617495811388503, -0.274799493732806],
+            ],
+            translation_vector=[57.15918254723549, 60.49705430450285, 307.2286549381414],
+            distortion_coefficients=[
+                -0.07822206416796117,
+                -0.1592814216662366,
+                0.5342105157197078,
+                -0.008324220028309036,
+                0.0018482466099001785,
+            ],
+        ),
+        "Camera6": dict(
+            intrinsic_matrix=[
+                [1668.247255697755, -4.925928496213535, 612.5314114420645],
+                [0.0, 1673.1219722366927, 522.325719271642],
+                [0.0, 0.0, 1.0],
+            ],
+            rotation_matrix=[
+                [0.98147172405482, 0.19093250115462035, -0.016063464249646164],
+                [0.056990222519583175, -0.37093553684776265, -0.9269082705643699],
+                [-0.18293542417483577, 0.9088187979494609, -0.3749440265901961],
+            ],
+            translation_vector=[-64.82020413260253, 50.924839636935346, 294.3873736134678],
+            distortion_coefficients=[
+                -0.0656335192082112,
+                -0.07389816460212034,
+                0.15110730717123252,
+                0.0017215669856454662,
+                -0.0005613478396010272,
+            ],
+        ),
+    }
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesLandmark0"
+    # Frame 0 of landmark 0: `pred[0, :, 0]` and `p_max[0, 0]` of the .mat file
+    expected_first_position = [10.3125, 6.5625, 42.1875]
+    expected_first_confidence = 0.8955988883972168
+    # The .mat file does not record the frame, so the pose writer fills the field ndx-pose requires
+    expected_reference_frame = "unknown"
 
 
 @pytest.mark.skipif(
     ndx_pose_version < version.parse("0.3.0"),
     reason="Interface requires ndx-pose version >= 0.3.0",
 )
-class TestDANNCEInterfaceMultiAnimal(_DANNCEMetadataPropagationMixin, PoseEstimationInterfaceTestMixin):
+class TestDANNCEInterfaceMultiAnimal(MultiCameraPoseEstimationInterfaceTestMixin):
     """Real-data coverage for the multi-animal sDANNCE path (4D 'pred', selected via
     animal_index), which the plain `TestDANNCEInterface` above (3D 'pred') does not exercise."""
 
@@ -1490,19 +1677,46 @@ class TestDANNCEInterfaceMultiAnimal(_DANNCEMetadataPropagationMixin, PoseEstima
     )
     save_directory = OUTPUT_PATH
 
+    expected_keypoint_names = [
+        "landmark_0",
+        "landmark_1",
+        "landmark_2",
+        "landmark_3",
+        "landmark_4",
+        "landmark_5",
+        "landmark_6",
+        "landmark_7",
+        "landmark_8",
+        "landmark_9",
+        "landmark_10",
+        "landmark_11",
+        "landmark_12",
+        "landmark_13",
+        "landmark_14",
+        "landmark_15",
+        "landmark_16",
+        "landmark_17",
+        "landmark_18",
+        "landmark_19",
+        "landmark_20",
+        "landmark_21",
+        "landmark_22",
+    ]
+    # Frames of `pred` in the .mat file
+    expected_number_of_frames = 50
+    # No calibration is given, so DANNCE names its one camera and records no calibration for it
+    expected_camera_setup = {"Camera1": {}}
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesLandmark0"
+    # Frame 0 of landmark 0 of the second animal: `pred[0, 1, :, 0]` and `p_max[0, 1, 0]` of the .mat file
+    expected_first_position = [343.5238037109375, 202.2001495361328, 229.38015747070312]
+    expected_first_confidence = 35.87031173706055
+    # The .mat file does not record the frame, so the pose writer fills the field ndx-pose requires
+    expected_reference_frame = "unknown"
+
     def check_extracted_metadata(self, metadata: dict):
         container = metadata["Pose"]["MultiCameraPoseEstimations"]["dannce_rat2"]
         assert container["name"] == "PoseEstimationDANNCERat2"
         skeleton = metadata["Pose"]["Skeletons"]["dannce_rat2"]
         assert skeleton["subject"] == "rat2"
-
-    def check_read_nwb(self, nwbfile_path: str):
-        from ndx_pose import MultiCameraPoseEstimation
-
-        nwbfile = read_nwb(nwbfile_path)
-        pe = nwbfile.processing["behavior"].data_interfaces["PoseEstimationDANNCERat2"]
-        assert isinstance(pe, MultiCameraPoseEstimation)
-        assert len(pe.pose_estimation_series) == 23
-        for series in pe.pose_estimation_series.values():
-            assert series.data.shape == (50, 3)
-        nwbfile.read_io.close()

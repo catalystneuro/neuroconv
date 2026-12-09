@@ -51,7 +51,6 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
     response_channel_name = "IN0"
     interface_kwargs = dict(
         file_path=file_path,
-        cell_id="cell1",
         response_channel_name=response_channel_name,
         mode="voltage_clamp",
         stimulus_command="Cmd 0",
@@ -67,9 +66,10 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
         # session_start_time is read from the ABF header (a real date for version 2).
         assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 12, 3, 14, 13, 3, 760000)
 
-        # Default identity: the series key is the plain file stem plus response channel, the electrode key is the
-        # cell, and the device key is the amplifier the header reports (runs on one amplifier meet at one entry).
-        # NWB object names are the CamelCase form of the keys.
+        # Default identity: the series key is the plain file stem plus response channel, and the device key is
+        # the amplifier the header reports (runs on one amplifier meet at one entry, so it is not the stem). The
+        # file records no electrode identity, so the electrode entry, keyed by the amplifier too, only states the
+        # link to it. NWB series names are the CamelCase form of the series key.
         device_metadata_key = "axopatch_200b"
         series_metadata_key = "user_list_IN0"
         series_name_suffix = "UserListIN0"
@@ -80,19 +80,12 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
                 "description": "Axon Instruments amplifier (telegraph-reported model).",
             }
         }
-        expected_electrode_metadata = {
-            "cell1": {
-                "name": "IntracellularElectrodeCell1",
-                "description": "Patch-clamp electrode.",
-                "cell_id": "cell1",
-                "device_metadata_key": device_metadata_key,
-            }
-        }
+        expected_electrode_metadata = {device_metadata_key: {"device_metadata_key": device_metadata_key}}
         expected_series_metadata = {
             series_metadata_key: {
                 "name": f"VoltageClampSeries{series_name_suffix}",
                 "description": "Intracellular response (voltage_clamp).",
-                "electrode_metadata_key": "cell1",
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         # The paired stimulus lives in the parallel PatchClampStimulusSeries registry at the SAME key, with no
@@ -124,6 +117,10 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
         assert response.rate is None
         assert response.timestamps[:5].tolist() == [0.0, 0.0005, 0.001, 0.0015, 0.002]
         assert response.electrode.device.name == "Axopatch 200B"
+
+        # The file records no electrode identity, so the electrode is the placeholder, linked to the amplifier.
+        expected_electrode_name = "PlaceholderIntracellularElectrode"
+        assert response.electrode.name == expected_electrode_name
 
         # The sweep structure is preserved on the intracellular table: one row per sweep, each addressing its
         # slice of the concatenated series by (start, count) in samples.
@@ -164,7 +161,6 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
     response_channel_name = "10Vm"
     interface_kwargs = dict(
         file_path=file_path,
-        cell_id="cell1",
         response_channel_name=response_channel_name,
         mode="current_clamp",
     )
@@ -188,33 +184,32 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
         assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
         series_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
-        series_name_suffix = "Abf1GapfreeBogusEpisodeCount10vm"
+        series_name_suffix = "Abf1GapfreeBogusEpisodeCount10Vm"
 
-        # No stimulus configured -> exactly the response entry, no `_stimulus`.
+        # No stimulus configured -> exactly the response entry, no `_stimulus`. ABF v1 has no telegraph block, so
+        # nothing identifies the amplifier and the series names no electrode: the write path supplies the
+        # placeholder electrode on the placeholder device.
         expected_series_metadata = {
             series_metadata_key: {
                 "name": f"CurrentClampSeries{series_name_suffix}",
                 "description": "Intracellular response (current_clamp).",
-                "electrode_metadata_key": "cell1",
             }
         }
 
-        # ABF v1 has no telegraph block, so nothing identifies the amplifier and no device is reported. The
-        # electrode links none either, and the write path supplies its placeholder.
         assert "Devices" not in metadata
-        assert "device_metadata_key" not in metadata["Icephys"]["IntracellularElectrodes"]["cell1"]
+        assert "IntracellularElectrodes" not in metadata["Icephys"]
         assert metadata["Icephys"]["PatchClampSeries"] == expected_series_metadata
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
-        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10vm"]
+        response = nwbfile.acquisition["CurrentClampSeriesAbf1GapfreeBogusEpisodeCount10Vm"]
         assert response.rate == 1000.0  # single segment -> uniform rate in Hz, not timestamps
         assert response.timestamps is None
         assert len(nwbfile.stimulus) == 0
         # No telegraph model -> the interface named no amplifier, so the electrode is on the placeholder device.
         # NWB requires the electrode to link one, so the link the metadata no longer states is still written.
         assert list(nwbfile.devices) == ["PlaceholderIntracellularDevice"]
-        electrode = nwbfile.icephys_electrodes["IntracellularElectrodeCell1"]
+        electrode = nwbfile.icephys_electrodes["PlaceholderIntracellularElectrode"]
         assert electrode.device is nwbfile.devices["PlaceholderIntracellularDevice"]
         intracellular_recordings = nwbfile.intracellular_recordings
         assert len(intracellular_recordings) == 1
@@ -233,7 +228,6 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
     response_channel_name = "IN0"
     interface_kwargs = dict(
         file_path=file_path,
-        cell_id="cell1",
         response_channel_name=response_channel_name,
         mode="voltage_clamp",
         stimulus_command="Cmd 0",
@@ -260,7 +254,7 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
             series_metadata_key: {
                 "name": f"VoltageClampSeries{series_name_suffix}",
                 "description": "Intracellular response (voltage_clamp).",
-                "electrode_metadata_key": "cell1",
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         assert metadata["Icephys"]["PatchClampStimulusSeries"] == {
@@ -309,7 +303,6 @@ class TestAxonIZero(DataInterfaceTestMixin):
     response_channel_name = "IN0"
     interface_kwargs = dict(
         file_path=file_path,
-        cell_id="cell1",
         response_channel_name=response_channel_name,
         mode="izero",
     )
@@ -337,7 +330,7 @@ class TestAxonIZero(DataInterfaceTestMixin):
             series_metadata_key: {
                 "name": f"IZeroClampSeries{series_name_suffix}",
                 "description": "Intracellular response (izero).",
-                "electrode_metadata_key": "cell1",
+                "electrode_metadata_key": device_metadata_key,
             }
         }
 
@@ -379,7 +372,6 @@ class TestAxonRecordedMonitorStimulus(DataInterfaceTestMixin):
     response_channel_name = "IN0"
     interface_kwargs = dict(
         file_path=file_path,
-        cell_id="cell1",
         response_channel_name=response_channel_name,
         mode="current_clamp",
         stimulus_channel_name="IN1",  # the second recorded electrode, used here as a recorded monitor
@@ -395,13 +387,14 @@ class TestAxonRecordedMonitorStimulus(DataInterfaceTestMixin):
 
         # A recorded-monitor stimulus produces a paired entry in the parallel PatchClampStimulusSeries registry,
         # at the same key as the response.
+        device_metadata_key = "multiclamp_700"
         series_metadata_key = "current_clamp_IN0"
         series_name_suffix = "CurrentClampIN0"
         assert metadata["Icephys"]["PatchClampSeries"] == {
             series_metadata_key: {
                 "name": f"CurrentClampSeries{series_name_suffix}",
                 "description": "Intracellular response (current_clamp).",
-                "electrode_metadata_key": "cell1",
+                "electrode_metadata_key": device_metadata_key,
             },
         }
         assert metadata["Icephys"]["PatchClampStimulusSeries"] == {
@@ -438,18 +431,10 @@ class TestAxonIntracellularMetadata:
     def test_two_electrodes_share_one_device(self):
         # The two electrodes reference the same `device_metadata_key`, so one device is created and shared.
         interface_in0 = AxonIntracellularInterface(
-            cell_id="patch_a",
-            file_path=self.file_path,
-            response_channel_name="IN0",
-            mode="current_clamp",
-            metadata_key="patch_a",
+            file_path=self.file_path, response_channel_name="IN0", mode="current_clamp", metadata_key="patch_a"
         )
         interface_in1 = AxonIntracellularInterface(
-            cell_id="patch_b",
-            file_path=self.file_path,
-            response_channel_name="IN1",
-            mode="voltage_clamp",
-            metadata_key="patch_b",
+            file_path=self.file_path, response_channel_name="IN1", mode="voltage_clamp", metadata_key="patch_b"
         )
         shared_device_key = "rig_amplifier"
         metadata = {
@@ -493,18 +478,10 @@ class TestAxonIntracellularMetadata:
     def test_two_series_share_one_electrode(self):
         # The two series reference the same `electrode_metadata_key`, so one electrode is created and shared.
         interface_a = AxonIntracellularInterface(
-            cell_id="series_a",
-            file_path=self.file_path,
-            response_channel_name="IN0",
-            mode="current_clamp",
-            metadata_key="series_a",
+            file_path=self.file_path, response_channel_name="IN0", mode="current_clamp", metadata_key="series_a"
         )
         interface_b = AxonIntracellularInterface(
-            cell_id="series_b",
-            file_path=self.file_path,
-            response_channel_name="IN0",
-            mode="current_clamp",
-            metadata_key="series_b",
+            file_path=self.file_path, response_channel_name="IN0", mode="current_clamp", metadata_key="series_b"
         )
         shared_electrode_key = "the_pipette"
         metadata = {
@@ -547,18 +524,10 @@ class TestAxonIntracellularMetadata:
     def test_independent_devices_and_electrodes(self):
         # Distinct device and electrode keys yield two independent devices and two independent electrodes.
         interface_a = AxonIntracellularInterface(
-            cell_id="cell_a",
-            file_path=self.file_path,
-            response_channel_name="IN0",
-            mode="current_clamp",
-            metadata_key="cell_a",
+            file_path=self.file_path, response_channel_name="IN0", mode="current_clamp", metadata_key="cell_a"
         )
         interface_b = AxonIntracellularInterface(
-            cell_id="cell_b",
-            file_path=self.file_path,
-            response_channel_name="IN1",
-            mode="voltage_clamp",
-            metadata_key="cell_b",
+            file_path=self.file_path, response_channel_name="IN1", mode="voltage_clamp", metadata_key="cell_b"
         )
         metadata = {
             "Devices": {"amp_a": {"name": "AmplifierA"}, "amp_b": {"name": "AmplifierB"}},
@@ -590,7 +559,7 @@ class TestAxonIntracellularMetadata:
     def test_no_metadata_mutation(self):
         # Writing must not mutate the caller's metadata dict (a non-mixin class, so it needs its own guard).
         interface = AxonIntracellularInterface(
-            cell_id="cell1", file_path=self.file_path, response_channel_name="IN0", mode="current_clamp"
+            file_path=self.file_path, response_channel_name="IN0", mode="current_clamp"
         )
         metadata = interface.get_metadata()
         metadata_before = deepcopy(metadata)
@@ -624,7 +593,6 @@ class TestAxonInterfaceConstructionErrors:
             AxonIntracellularInterface(file_path=self.v2_file)
         message = str(exception_info.value)
         assert "Missing required keyword only argument" in message
-        assert "cell_id" in message
         assert "response_channel_name" in message
         assert "mode" in message
 
@@ -635,7 +603,7 @@ class TestAxonInterfaceConstructionErrors:
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             AxonIntracellularInterface(
-                cell_id="cell1", file_path=self.v2_file, response_channel_name="does_not_exist", mode="current_clamp"
+                file_path=self.v2_file, response_channel_name="does_not_exist", mode="current_clamp"
             )
 
     def test_stimulus_sources_are_mutually_exclusive(self):
@@ -645,7 +613,6 @@ class TestAxonInterfaceConstructionErrors:
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             AxonIntracellularInterface(
-                cell_id="cell1",
                 file_path=self.v2_file,
                 response_channel_name="IN0",
                 mode="current_clamp",
@@ -657,11 +624,7 @@ class TestAxonInterfaceConstructionErrors:
         expected_message = "mode='izero' has no stimulus; remove 'stimulus_channel_name' / 'stimulus_command'."
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             AxonIntracellularInterface(
-                cell_id="cell1",
-                file_path=self.izero_file,
-                response_channel_name="IN0",
-                mode="izero",
-                stimulus_command="Cmd 0",
+                file_path=self.izero_file, response_channel_name="IN0", mode="izero", stimulus_command="Cmd 0"
             )
 
     def test_stimulus_command_requires_abf_v2(self):
@@ -671,7 +634,6 @@ class TestAxonInterfaceConstructionErrors:
         )
         with pytest.raises(ValueError, match=re.escape(expected_message)):
             AxonIntracellularInterface(
-                cell_id="cell1",
                 file_path=self.v1_file,
                 response_channel_name="10Vm",
                 mode="current_clamp",
