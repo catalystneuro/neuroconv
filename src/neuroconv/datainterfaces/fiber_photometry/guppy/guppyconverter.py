@@ -191,7 +191,7 @@ class GuppyConverter(ConverterPipe):
         """Describe the acquisition series a GuPPy session calls for, one per role.
 
         A role is an excitation wavelength, and each gets one series column-stacking that role's store
-        from every recording site that has one. The GuPPy side already discovered those stores from
+        from every recording site that has one. The GuPPy side already discovered the recorded stores from
         ``storesList.csv``, and which series a session needs follows from that topology alone --
         nothing here depends on how the session was recorded.
 
@@ -207,11 +207,12 @@ class GuppyConverter(ConverterPipe):
             column order, and the distinct name to give it in ``nwbfile.acquisition``.
         """
         series_specs: list[dict] = []
+        acquisition_stores = guppy_interface.acquisition_recording_site_to_store_ids
         for role in _STORE_ROLES:
             recording_sites = [
                 recording_site
                 for recording_site in guppy_interface.recording_sites
-                if role in guppy_interface.recording_site_to_store_ids[recording_site]
+                if role in acquisition_stores[recording_site]
             ]
             if not recording_sites:
                 continue  # a session without isosbestic controls contributes no control series
@@ -220,7 +221,7 @@ class GuppyConverter(ConverterPipe):
                     metadata_key=role,
                     recording_sites=recording_sites,
                     store_ids=[
-                        guppy_interface.recording_site_to_store_ids[recording_site][role]
+                        acquisition_stores[recording_site][role]
                         for recording_site in recording_sites
                     ],
                     series_name=f"FiberPhotometryResponseSeries{role.capitalize()}",

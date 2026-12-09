@@ -107,7 +107,8 @@ class GuppyInterface(BaseDataInterface):
 
     A converter reaches the parsed identifiers it needs to build that registry itself, and to keep its
     raw events to the stores GuPPy processed, through the :attr:`recording_sites`,
-    :attr:`recording_site_to_store_ids`, and :attr:`event_store_to_event_name` read-only views.
+    :attr:`acquisition_recording_site_to_store_ids`, and :attr:`event_store_to_event_name` read-only views.
+    :attr:`recording_site_to_store_ids` retains the complete mapping from ``storesList.csv``.
 
     All products are placed in a ``ProcessingModule`` named ``guppy``.
     """
@@ -298,6 +299,17 @@ class GuppyInterface(BaseDataInterface):
     def recording_site_to_store_ids(self) -> dict[str, dict[str, str]]:
         """``{recording_site: {"signal": <store_id>, "control": <store_id>}}`` from storesList.csv."""
         return {recording_site: dict(stores) for recording_site, stores in self._recording_site_to_store_ids.items()}
+
+    @property
+    def acquisition_recording_site_to_store_ids(self) -> dict[str, dict[str, str]]:
+        """Return the recorded stores, omitting controls synthesized by GuPPy."""
+        stores_by_site = self.recording_site_to_store_ids
+        if self._guppy_parameters.get("isosbestic_control") is False:
+            for stores in stores_by_site.values():
+                control = stores.get("control")
+                if control is not None and re.fullmatch(r"cntrl\d+", control):
+                    del stores["control"]
+        return stores_by_site
 
     @property
     def event_store_to_event_name(self) -> dict[str, str]:
@@ -1730,7 +1742,7 @@ class GuppyInterface(BaseDataInterface):
     def _resolve_recording_site_rows(self, *, nwbfile) -> dict[str, list[int]] | None:
         """Map each recording site to its FiberPhotometryTable rows, or ``None`` if the file cannot say.
 
-        Every store GuPPy listed must resolve to a row -- naming a response series that states which
+        Every recorded store GuPPy listed must resolve to a row -- naming a response series that states which
         table rows its columns were recorded on -- since a registry linking only some of the sites would
         describe the acquisition as sparser than it is. A file holding no FiberPhotometryTable at all is
         the ordinary standalone case and is not warned about; one that holds a table GuPPy's stores do
@@ -1739,7 +1751,8 @@ class GuppyInterface(BaseDataInterface):
         if get_fiber_photometry_table(nwbfile=nwbfile) is None:
             return None
 
-        store_ids = [store_id for stores in self._recording_site_to_store_ids.values() for store_id in stores.values()]
+        stores_by_site = self.acquisition_recording_site_to_store_ids
+        store_ids = [store_id for stores in stores_by_site.values() for store_id in stores.values()]
         store_id_to_row = resolve_acquisition_store_rows(nwbfile=nwbfile, store_ids=store_ids)
         stores_naming_no_series = [store_id for store_id in store_ids if store_id not in store_id_to_row]
         stores_without_region = [store_id for store_id, row in store_id_to_row.items() if row is None]
@@ -1766,7 +1779,7 @@ class GuppyInterface(BaseDataInterface):
 
         recording_site_to_rows: dict[str, list[int]] = {}
         for recording_site in self._recording_sites:
-            stores = self._recording_site_to_store_ids[recording_site]
+            stores = stores_by_site[recording_site]
             recording_site_to_rows[recording_site] = sorted({store_id_to_row[store_id] for store_id in stores.values()})
         return recording_site_to_rows
 
