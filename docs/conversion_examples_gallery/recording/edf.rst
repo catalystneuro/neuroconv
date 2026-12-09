@@ -221,21 +221,21 @@ them in seconds. An explicit zero stays zero and an omitted duration is missing.
     ...     print(list(io.read().events["EDFAnnotations"]["annotation"][:]))
     ['XLSpike', 'Clip Note', 'XLEvent', 'XLSpike']
 
-Here ``XLSpike`` appears twice. To convert just those two occurrences, group by
-``annotation`` and select the recorded text. Setting ``select`` to ``"all"`` creates one
-event type for each distinct text.
+Here ``XLSpike`` appears twice. To convert just those two occurrences, select the recorded
+text in ``annotation`` with ``event_selection``. Each entry of the configuration is one event
+type, so writing two texts as two tables takes two entries.
 
 .. code-block:: python
 
     >>> interface = EDFEventsInterface(
     ...     file_path=file_path,
     ...     event_extraction_configuration={
-    ...         "markers": {
+    ...         "xl_spike": {
     ...             "event_source": "annotations",
-    ...             "separation": {"by_payload_fields": ["annotation"], "select": ["XLSpike"]},
+    ...             "event_selection": {"annotation": ["XLSpike"]},
     ...         },
     ...     },
     ... )
-    >>> interface.get_event_times("markers_XLSpike").tolist()
+    >>> interface.get_event_times("xl_spike").tolist()
     [1.9511719, 583.5722656]
     >>> interface.run_conversion(nwbfile_path=output_folder / "selected_markers.nwb")

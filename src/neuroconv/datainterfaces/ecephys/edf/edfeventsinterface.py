@@ -43,9 +43,8 @@ class EDFEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry can name the ``"annotations"``
             source with ``event_source``, which can be omitted because the file has just that one. Add
-            ``separation={"by_payload_fields": ["annotation"], "select": "all"}`` to write one event type per
-            distinct text, named by the entry name and the text (``"markers_XLSpike"``). A list of texts in
-            ``select`` requests particular texts instead, including types with no matches.
+            ``event_selection={"annotation": ["XLSpike"]}`` to keep only the annotations with those texts. One
+            entry is one event type, so two texts written as two tables are two entries.
             With None, write one ``EDFAnnotations`` table.
         metadata_key : str, optional
             Key under ``metadata["Events"]``. Defaults to the file stem.
@@ -57,15 +56,15 @@ class EDFEventsInterface(BaseEventsInterface):
         if len(self._timestamps) == 0:
             raise ValueError(f"'{Path(file_path).name}' holds no annotations.")
         configuration = self._resolve_event_sources(
-            event_extraction_configuration, {_ANNOTATIONS_SOURCE: {"supported_operations": ["separation"]}}
+            event_extraction_configuration, {_ANNOTATIONS_SOURCE: {"supported_operations": ["event_selection"]}}
         )
         if configuration is None:
             configuration = {"EDFAnnotations": {"event_source": _ANNOTATIONS_SOURCE}}
         for entry_name, entry in configuration.items():
-            fields = entry.get("separation", {}).get("by_payload_fields", ["annotation"])
-            if fields != ["annotation"]:
+            fields = sorted(entry.get("event_selection", {}))
+            if fields not in ([], ["annotation"]):
                 raise ValueError(
-                    f"Event extraction entry {entry_name!r} separates by {fields}, but an EDF annotation "
+                    f"Event extraction entry {entry_name!r} selects on {fields}, but an EDF annotation "
                     "carries one field, 'annotation'."
                 )
         self._event_extraction_configuration = configuration
