@@ -170,14 +170,14 @@ class TestWaveSurferIntracellularInterface:
         file_path = write_wavesurfer_file(version="1.0.2")
 
         with pytest.raises(ValueError, match="written by WaveSurfer 1.0.2, and only WaveSurfer 0.945"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+            WaveSurferIntracellularInterface(file_path=file_path)
 
     def test_current_clamp_response(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file()
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
         nwbfile = interface.create_nwbfile()
 
-        response = nwbfile.acquisition["CurrentClampSeriesCell00010002Electrode1"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell0001-0002Electrode1"]
         assert isinstance(response, CurrentClampSeries)
         np.testing.assert_array_equal(response.data, np.arange(40, dtype="int16"))
         # 0.001 V per count / 0.01 V per mV = 0.1 mV per count, and 0.5 V / 0.01 V per mV = 50 mV.
@@ -194,10 +194,10 @@ class TestWaveSurferIntracellularInterface:
             input_channels=[("Electrode 1 Current", "pA", 0.0005, True, LINEAR_COEFFICIENTS, np.arange(40))],
             output_channels=[("Command 1", "mV")],
         )
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
         nwbfile = interface.create_nwbfile()
 
-        response = nwbfile.acquisition["VoltageClampSeriesCell00010002Electrode1"]
+        response = nwbfile.acquisition["VoltageClampSeriesCell0001-0002Electrode1"]
         assert isinstance(response, VoltageClampSeries)
         # 0.001 V per count / 0.0005 V per pA = 2 pA per count, and 0.5 V / 0.0005 V per pA = 1000 pA.
         assert response.conversion == pytest.approx(2e-12)
@@ -205,12 +205,12 @@ class TestWaveSurferIntracellularInterface:
 
     def test_izero_response_and_no_stimulus(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(electrodes=[electrode(mode="i_equals_zero")])
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
         nwbfile = interface.create_nwbfile()
 
-        assert isinstance(nwbfile.acquisition["IZeroClampSeriesCell00010002Electrode1"], IZeroClampSeries)
+        assert isinstance(nwbfile.acquisition["IZeroClampSeriesCell0001-0002Electrode1"], IZeroClampSeries)
         with pytest.raises(ValueError, match="I=0 mode, which has no stimulus"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+            WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
 
     def test_inactive_channel_is_not_a_row(self, write_wavesurfer_file):
         # The monitor is the third channel, but the second is inactive, so the monitor is the second analogScans row.
@@ -221,10 +221,10 @@ class TestWaveSurferIntracellularInterface:
                 ("Electrode 1 Voltage", "mV", 0.01, True, LINEAR_COEFFICIENTS, np.arange(200, 240)),
             ]
         )
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
         nwbfile = interface.create_nwbfile()
 
-        response = nwbfile.acquisition["CurrentClampSeriesCell00010002Electrode1"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell0001-0002Electrode1"]
         np.testing.assert_array_equal(response.data, np.arange(200, 240, dtype="int16"))
 
     def test_nonlinear_calibration_raises(self, write_wavesurfer_file):
@@ -234,7 +234,7 @@ class TestWaveSurferIntracellularInterface:
         )
 
         with pytest.raises(ValueError, match="quadratic and cubic terms that change values by up to 10.74 counts"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+            WaveSurferIntracellularInterface(file_path=file_path)
 
     def test_monitor_unit_that_does_not_match_the_mode_raises(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(
@@ -242,16 +242,14 @@ class TestWaveSurferIntracellularInterface:
         )
 
         with pytest.raises(ValueError, match="is in 'pA', which is not a unit of the quantity monitored"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+            WaveSurferIntracellularInterface(file_path=file_path)
 
     def test_recorded_stimulus(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file()
-        interface = WaveSurferIntracellularInterface(
-            cell_id="cell1", file_path=file_path, stimulus_channel_name="Current Injection"
-        )
+        interface = WaveSurferIntracellularInterface(file_path=file_path, stimulus_channel_name="Current Injection")
         nwbfile = interface.create_nwbfile()
 
-        stimulus = nwbfile.stimulus["CurrentClampStimulusSeriesCell00010002Electrode1"]
+        stimulus = nwbfile.stimulus["CurrentClampStimulusSeriesCell0001-0002Electrode1"]
         np.testing.assert_array_equal(stimulus.data, np.arange(100, 140, dtype="int16"))
         # 0.001 V per count / 0.0025 V per pA = 0.4 pA per count, and 0.5 V / 0.0025 V per pA = 200 pA.
         assert stimulus.conversion == pytest.approx(4e-13)
@@ -261,9 +259,7 @@ class TestWaveSurferIntracellularInterface:
         file_path = write_wavesurfer_file()
 
         with pytest.raises(ValueError, match="'Electrode 1 Voltage' is in 'mV', which is not a unit of the quantity"):
-            WaveSurferIntracellularInterface(
-                cell_id="cell1", file_path=file_path, stimulus_channel_name="Electrode 1 Voltage"
-            )
+            WaveSurferIntracellularInterface(file_path=file_path, stimulus_channel_name="Electrode 1 Voltage")
 
     def test_channel_names_and_clamp_mode_before_construction(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(electrodes=[electrode(mode="i_equals_zero")])
@@ -276,21 +272,20 @@ class TestWaveSurferIntracellularInterface:
 
     def test_stimulus_type_is_the_protocol_file_name(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(protocol_file=r"R:\Lab\protocols\CC excitability 20 pA steps.cfg")
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
         nwbfile = interface.create_nwbfile()
 
         assert list(nwbfile.intracellular_recordings["stimulus_type"][:]) == ["CC excitability 20 pA steps"] * 2
 
     def test_session_start_time_is_the_run_start(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(clock_at_run_start=(2025, 3, 10, 13, 17, 39.5))
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path)
 
         assert interface.get_metadata()["NWBFile"]["session_start_time"] == datetime(2025, 3, 10, 13, 17, 39, 500000)
 
     def test_device_from_the_electrode_type(self, write_wavesurfer_file):
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=write_wavesurfer_file())
+        interface = WaveSurferIntracellularInterface(file_path=write_wavesurfer_file())
         manual_interface = WaveSurferIntracellularInterface(
-            cell_id="cell1",
             file_path=write_wavesurfer_file(file_name="manual.h5", electrodes=[electrode(electrode_type="Manual")]),
         )
 
@@ -300,7 +295,18 @@ class TestWaveSurferIntracellularInterface:
                 "description": "Axon Multiclamp amplifier, as set for the electrode in WaveSurfer.",
             }
         }
-        assert "Devices" not in manual_interface.get_metadata()
+        # The file records no electrode identity, so the electrode entry only links the amplifier.
+        metadata = interface.get_metadata()
+        assert metadata["Icephys"]["IntracellularElectrodes"] == {
+            "axon_multiclamp": {"device_metadata_key": "axon_multiclamp"}
+        }
+        assert metadata["Icephys"]["PatchClampSeries"]["cell_0001-0002_Electrode_1"]["electrode_metadata_key"] == (
+            "axon_multiclamp"
+        )
+        manual_metadata = manual_interface.get_metadata()
+        assert "Devices" not in manual_metadata
+        assert "IntracellularElectrodes" not in manual_metadata["Icephys"]
+        assert "electrode_metadata_key" not in manual_metadata["Icephys"]["PatchClampSeries"]["manual_Electrode_1"]
 
     def test_two_electrodes_need_a_name(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(
@@ -315,10 +321,10 @@ class TestWaveSurferIntracellularInterface:
         )
 
         with pytest.raises(ValueError, match=r"several electrodes, so pass one of \['Electrode 1', 'Electrode 2'\]"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path)
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, electrode_name="Electrode 2")
+            WaveSurferIntracellularInterface(file_path=file_path)
+        interface = WaveSurferIntracellularInterface(file_path=file_path, electrode_name="Electrode 2")
         nwbfile = interface.create_nwbfile()
-        response = nwbfile.acquisition["CurrentClampSeriesCell00010002Electrode2"]
+        response = nwbfile.acquisition["CurrentClampSeriesCell0001-0002Electrode2"]
         np.testing.assert_array_equal(response.data, np.arange(300, 340, dtype="int16"))
 
 
@@ -327,23 +333,31 @@ class TestWaveSurferStimulusReconstruction:
 
     @staticmethod
     def get_template(file_path) -> np.ndarray:
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+        """The distinct commands, joined in the order the sweeps first play them."""
+        interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
-        return np.asarray(nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell00010002Electrode1"].data)
+        templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
+        distinct_series = list(dict.fromkeys(templates[row].timeseries for row in range(len(templates))))
+        return np.concatenate([np.asarray(series.data) for series in distinct_series])
 
     def test_square_pulse_amplitude_follows_the_episode(self, write_wavesurfer_file):
         # Delay 0.5 s and duration 1 s cover the samples at 0.55 ... 1.45 s, indices 5 to 14; amplitude 10*i.
         file_path = write_wavesurfer_file()
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+        interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
 
-        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell00010002Electrode1"]
-        first_sweep = [0.0] * 5 + [10.0] * 10 + [0.0] * 5
-        second_sweep = [0.0] * 5 + [20.0] * 10 + [0.0] * 5
-        np.testing.assert_array_equal(template.data, first_sweep + second_sweep)
-        assert template.conversion == 1e-12
+        first_template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell0001-0002Electrode1Waveform0"]
+        second_template = nwbfile.stimulus_template[
+            "CurrentClampStimulusSeriesTemplateCell0001-0002Electrode1Waveform1"
+        ]
+        np.testing.assert_array_equal(first_template.data, [0.0] * 5 + [10.0] * 10 + [0.0] * 5)
+        np.testing.assert_array_equal(second_template.data, [0.0] * 5 + [20.0] * 10 + [0.0] * 5)
+        assert first_template.conversion == 1e-12
         templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
-        assert [(templates[row].idx_start, templates[row].count) for row in range(2)] == [(0, 20), (20, 20)]
+        assert [(templates[row].timeseries, templates[row].idx_start, templates[row].count) for row in range(2)] == [
+            (first_template, 0, 20),
+            (second_template, 0, 20),
+        ]
 
     def test_dc_offset_is_zero_outside_the_pulse(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(stimuli=[square_pulse("Step", amplitude="10", dc_offset="1")])
@@ -469,11 +483,9 @@ class TestWaveSurferStimulusReconstruction:
 
         # Both sweeps play the same silent command, so the template holds it once.
         np.testing.assert_array_equal(self.get_template(file_path), np.zeros(20))
-        interface = WaveSurferIntracellularInterface(
-            cell_id="cell1", file_path=empty_file_path, reconstruct_stimulus=True
-        )
+        interface = WaveSurferIntracellularInterface(file_path=empty_file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
-        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell00030004Electrode1"]
+        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell0003-0004Electrode1"]
         np.testing.assert_array_equal(template.data, np.zeros(20))
 
     def test_sequence_cycles_its_maps(self, write_wavesurfer_file):
@@ -487,29 +499,34 @@ class TestWaveSurferStimulusReconstruction:
             input_channels=[("Electrode 1 Voltage", "mV", 0.01, True, LINEAR_COEFFICIENTS, np.arange(60))],
         )
         interface = WaveSurferIntracellularInterface(
-            cell_id="cell1", file_path=write_wavesurfer_file(**options), reconstruct_stimulus=True
+            file_path=write_wavesurfer_file(**options), reconstruct_stimulus=True
         )
         nwbfile = interface.create_nwbfile()
         not_repeating = self.get_template(write_wavesurfer_file(do_repeat_sequence=False, **options))
 
-        # Repeating, the third sweep plays the first sweep's command, so the template holds two commands.
-        repeating = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell00010002Electrode1"]
-        np.testing.assert_array_equal(np.asarray(repeating.data)[[5, 25]], [1.0, 5.0])
+        # Repeating, the third sweep plays the first sweep's command, so there are two templates.
+        first_template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell0001-0002Electrode1Waveform0"]
+        second_template = nwbfile.stimulus_template[
+            "CurrentClampStimulusSeriesTemplateCell0001-0002Electrode1Waveform1"
+        ]
+        assert len(nwbfile.stimulus_template) == 2
+        np.testing.assert_array_equal(np.asarray(first_template.data)[5], 1.0)
+        np.testing.assert_array_equal(np.asarray(second_template.data)[5], 5.0)
         templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
-        assert [(templates[row].idx_start, templates[row].count) for row in range(3)] == [(0, 20), (20, 20), (0, 20)]
+        assert [templates[row].timeseries for row in range(3)] == [first_template, second_template, first_template]
         np.testing.assert_array_equal(not_repeating[[5, 25, 45]], [1.0, 5.0, 0.0])
 
     def test_stimulation_rate_gives_the_template_its_own_sweeps(self, write_wavesurfer_file):
-        # At 20 Hz a 2 s sweep is 40 template samples against 20 response samples. The template's times start at
-        # 0.0 and run on at the stimulation rate, with no gap between its commands.
+        # At 20 Hz a 2 s sweep is 40 template samples against 20 response samples. Each template's times start at
+        # 0.0 and run on at the stimulation rate.
         file_path = write_wavesurfer_file(stimulation_rate=20.0)
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+        interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
 
         templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
-        assert [(templates[row].idx_start, templates[row].count) for row in range(2)] == [(0, 40), (40, 40)]
-        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell00010002Electrode1"]
-        np.testing.assert_allclose(template.get_timestamps()[[0, 39, 40]], [0.0, 1.95, 2.0])
+        assert [(templates[row].idx_start, templates[row].count) for row in range(2)] == [(0, 40), (0, 40)]
+        template = nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateCell0001-0002Electrode1Waveform1"]
+        np.testing.assert_allclose(template.get_timestamps()[[0, 39]], [0.0, 1.95])
 
     def test_expression_stimulus_raises(self, write_wavesurfer_file):
         stimulus = dict(
@@ -522,7 +539,7 @@ class TestWaveSurferStimulusReconstruction:
             Delegate=dict(Expression="sin(t)"),
         )
         file_path = write_wavesurfer_file(stimuli=[stimulus])
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+        interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
 
         with pytest.raises(NotImplementedError, match="WaveSurfer stimulus type 'Expression' is not supported"):
             interface.create_nwbfile()
@@ -531,13 +548,13 @@ class TestWaveSurferStimulusReconstruction:
         file_path = write_wavesurfer_file(stimulation_enabled=False)
 
         with pytest.raises(ValueError, match="Stimulation was disabled for this run"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+            WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
 
     def test_separate_stimulation_trigger_raises(self, write_wavesurfer_file):
         file_path = write_wavesurfer_file(stimulation_uses_acquisition_trigger=False)
 
         with pytest.raises(ValueError, match="whose stimulation uses the acquisition trigger"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+            WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
 
 
 class TestWaveSurferIntracellularConverter:
@@ -552,22 +569,22 @@ class TestWaveSurferIntracellularConverter:
         )
         converter = WaveSurferIntracellularConverter(
             data_interfaces=[
-                WaveSurferIntracellularInterface(cell_id="cell1", file_path=first_run),
-                WaveSurferIntracellularInterface(cell_id="cell1", file_path=second_run),
+                WaveSurferIntracellularInterface(file_path=first_run),
+                WaveSurferIntracellularInterface(file_path=second_run),
             ]
         )
         metadata = converter.get_metadata()
         nwbfile = converter.create_nwbfile(metadata=metadata)
 
         assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 3, 10, 13, 17, 39, 500000)
-        second_response = nwbfile.acquisition["CurrentClampSeriesCell00030004Electrode1"]
+        second_response = nwbfile.acquisition["CurrentClampSeriesCell0003-0004Electrode1"]
         np.testing.assert_allclose(second_response.get_timestamps()[[0, 20]], [60.5, 65.5])
         sequential = nwbfile.icephys_sequential_recordings
         assert list(sequential["stimulus_type"][:]) == ["FI steps", "Spontaneous"]
         assert len(nwbfile.intervals["sweeps"]) == 4
-        # Both runs were made on one cell, so they share its electrode.
-        assert [electrode.cell_id for electrode in nwbfile.icephys_electrodes.values()] == ["cell1"]
-        assert second_response.electrode is nwbfile.icephys_electrodes["IntracellularElectrodeCell1"]
+        # The runs name no electrode, so both are written on the placeholder.
+        assert list(nwbfile.icephys_electrodes) == ["PlaceholderIntracellularElectrode"]
+        assert second_response.electrode.device.name == "AxonMulticlamp"
 
     def test_repetitions_and_conditions(self, write_wavesurfer_file):
         run_specifications = [
@@ -577,7 +594,6 @@ class TestWaveSurferIntracellularConverter:
         ]
         interfaces = [
             WaveSurferIntracellularInterface(
-                cell_id="cell1",
                 file_path=write_wavesurfer_file(file_name, clock_at_run_start=(2025, 3, 10, 13, 17, seconds)),
                 repetition=repetition,
                 condition=condition,
@@ -603,16 +619,25 @@ class TestWaveSurferIntracellularConverter:
         )
         converter = WaveSurferIntracellularConverter(
             data_interfaces=[
-                WaveSurferIntracellularInterface(file_path=file_path, cell_id="cell1", electrode_name="Electrode 1"),
-                WaveSurferIntracellularInterface(file_path=file_path, cell_id="cell2", electrode_name="Electrode 2"),
+                WaveSurferIntracellularInterface(file_path=file_path, electrode_name="Electrode 1"),
+                WaveSurferIntracellularInterface(file_path=file_path, electrode_name="Electrode 2"),
             ]
         )
-        nwbfile = converter.create_nwbfile()
+        # The user states the two electrodes and points each series at its own.
+        metadata = converter.get_metadata()
+        metadata["Icephys"]["IntracellularElectrodes"] = {
+            electrode_key: dict(name=electrode_name, description="Whole-cell patch electrode.")
+            for electrode_key, electrode_name in [("first", "ElectrodeA"), ("second", "ElectrodeB")]
+        }
+        metadata["Icephys"]["PatchClampSeries"]["cell_0001-0002_Electrode_1"]["electrode_metadata_key"] = "first"
+        metadata["Icephys"]["PatchClampSeries"]["cell_0001-0002_Electrode_2"]["electrode_metadata_key"] = "second"
+        nwbfile = converter.create_nwbfile(metadata=metadata)
 
         assert len(nwbfile.intracellular_recordings) == 4
         assert len(nwbfile.icephys_simultaneous_recordings) == 2
         assert len(nwbfile.icephys_sequential_recordings) == 1
-        assert sorted(electrode.cell_id for electrode in nwbfile.icephys_electrodes.values()) == ["cell1", "cell2"]
+        assert nwbfile.acquisition["CurrentClampSeriesCell0001-0002Electrode1"].electrode.name == "ElectrodeA"
+        assert nwbfile.acquisition["CurrentClampSeriesCell0001-0002Electrode2"].electrode.name == "ElectrodeB"
 
 
 class TestWaveSurferCurrentClampSteps(DataInterfaceTestMixin):
@@ -620,9 +645,7 @@ class TestWaveSurferCurrentClampSteps(DataInterfaceTestMixin):
 
     data_interface_cls = WaveSurferIntracellularInterface
     file_path = WAVESURFER_DATA_PATH / "current_clamp" / "current_steps" / "m114_0279-0281.h5"
-    interface_kwargs = dict(
-        file_path=file_path, cell_id="cell1", stimulus_channel_name="Current Injection", reconstruct_stimulus=True
-    )
+    interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Current Injection", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0279-0281_Electrode_1", "m114_0279-0281_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
 
@@ -634,13 +657,18 @@ class TestWaveSurferCurrentClampSteps(DataInterfaceTestMixin):
         interface = WaveSurferIntracellularInterface(**self.interface_kwargs)
         nwbfile = interface.create_nwbfile()
 
-        template = np.asarray(
-            nwbfile.stimulus_template["CurrentClampStimulusSeriesTemplateM11402790281Electrode1"].data
-        )
+        templates = [
+            np.asarray(
+                nwbfile.stimulus_template[
+                    f"CurrentClampStimulusSeriesTemplateM1140279-0281Electrode1Waveform{index}"
+                ].data
+            )
+            for index in range(3)
+        ]
         # At 10 kHz the samples at 0.50005 ... 0.99995 s, indices 5000 to 9999 of each 20000-sample sweep, are on.
-        np.testing.assert_array_equal(template[[4999, 5000, 9999, 10000]], [0.0, 0.0, 0.0, 0.0])
-        np.testing.assert_array_equal(template[[24999, 25000, 29999, 30000]], [0.0, 20.0, 20.0, 0.0])
-        np.testing.assert_array_equal(template[[44999, 45000, 49999, 50000]], [0.0, 40.0, 40.0, 0.0])
+        np.testing.assert_array_equal(templates[0][[4999, 5000, 9999, 10000]], [0.0, 0.0, 0.0, 0.0])
+        np.testing.assert_array_equal(templates[1][[4999, 5000, 9999, 10000]], [0.0, 20.0, 20.0, 0.0])
+        np.testing.assert_array_equal(templates[2][[4999, 5000, 9999, 10000]], [0.0, 40.0, 40.0, 0.0])
         assert (
             list(nwbfile.intracellular_recordings["stimulus_type"][:])
             == ["PA_Ch1_CC excitability 20 pA steps to 200 pA"] * 3
@@ -652,9 +680,7 @@ class TestWaveSurferVoltageClampTestPulse(DataInterfaceTestMixin):
 
     data_interface_cls = WaveSurferIntracellularInterface
     file_path = WAVESURFER_DATA_PATH / "voltage_clamp" / "test_pulse" / "m114_0275-0277.h5"
-    interface_kwargs = dict(
-        file_path=file_path, cell_id="cell1", stimulus_channel_name="Voltage Cmd", reconstruct_stimulus=True
-    )
+    interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Voltage Cmd", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0275-0277_Electrode_1", "m114_0275-0277_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
 
@@ -670,7 +696,7 @@ class TestWaveSurferVoltageClampTestPulse(DataInterfaceTestMixin):
         templates = nwbfile.intracellular_recordings["stimuli"]["stimulus_template"]
         assert [(templates[row].idx_start, templates[row].count) for row in range(3)] == [(0, 6000)] * 3
         template = np.asarray(
-            nwbfile.stimulus_template["VoltageClampStimulusSeriesTemplateM11402750277Electrode1"].data
+            nwbfile.stimulus_template["VoltageClampStimulusSeriesTemplateM1140275-0277Electrode1"].data
         )
         assert len(template) == 6000
         np.testing.assert_array_equal(template[[1999, 2000, 3999, 4000]], [0.0, -5.0, -5.0, 0.0])
@@ -686,17 +712,17 @@ class TestWaveSurferRealFileConfigurations:
         )
 
         with pytest.raises(ValueError, match="'Voltage Cmd' is in 'mV', which is not a unit of the quantity commanded"):
-            WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, stimulus_channel_name="Voltage Cmd")
+            WaveSurferIntracellularInterface(file_path=file_path, stimulus_channel_name="Voltage Cmd")
 
     def test_only_the_first_stimulus_bound_to_a_channel_plays(self):
         # The map binds a 30 mV / -50 mV pulse pair (from 0.5 s, 1.5 s each) and then a -0.005 mV pulse at 0.1 s to
         # the same channel. WaveSurfer plays only the first binding, so the samples at 0.1 s stay 0.
         file_path = WAVESURFER_DATA_PATH / "voltage_clamp" / "two_stimuli_bound_to_one_channel" / "m114_0435-0436.h5"
-        interface = WaveSurferIntracellularInterface(cell_id="cell1", file_path=file_path, reconstruct_stimulus=True)
+        interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
 
         template = np.asarray(
-            nwbfile.stimulus_template["VoltageClampStimulusSeriesTemplateM11404350436Electrode1"].data
+            nwbfile.stimulus_template["VoltageClampStimulusSeriesTemplateM1140435-0436Electrode1"].data
         )
         np.testing.assert_array_equal(
             template[[1000, 4999, 5000, 19999, 20000, 34999, 35000]], [0, 0, 30, 30, -50, -50, 0]

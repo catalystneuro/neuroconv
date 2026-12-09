@@ -14,7 +14,6 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
     Interface for intracellular electrophysiology recorded with WaveSurfer 0.945 (.h5).
 
     One interface instance corresponds to one electrode in one WaveSurfer file, which holds one run of one protocol.
-    The file does not record which cell the electrode was in, so ``cell_id`` names it.
     The clamp mode and the response channel come from the electrode's settings in the file header. The response is
     written as a single continuous ``PatchClampSeries`` of raw int16 counts, with each sweep recorded through the
     NWB ``IntracellularRecordings`` table by ``(start_index, count)`` ranges. The conversion uses the constant and
@@ -32,7 +31,6 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
     def __init__(
         self,
         file_path: FilePath,
-        cell_id: str,
         *,
         electrode_name: str | None = None,
         stimulus_channel_name: str | None = None,
@@ -47,9 +45,6 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
         ----------
         file_path : FilePath
             Path to the WaveSurfer .h5 file.
-        cell_id : str
-            The cell the electrode recorded in this run, which keys the ``IntracellularElectrode``. Interfaces given
-            the same cell share one electrode.
         electrode_name : str, optional
             The WaveSurfer electrode to convert, by its name in the Electrodes window (for example
             ``"Electrode 1"``). Required when the file has more than one electrode.
@@ -71,11 +66,10 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
             stem plus the electrode name.
         verbose : bool, default: False
         """
-        super().__init__(cell_id=cell_id, verbose=verbose)
+        super().__init__(verbose=verbose)
         self._file_path = file_path
         self.source_data = dict(
             file_path=file_path,
-            cell_id=cell_id,
             electrode_name=electrode_name,
             stimulus_channel_name=stimulus_channel_name,
             reconstruct_stimulus=reconstruct_stimulus,
@@ -188,15 +182,13 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
         metadata["Icephys"] = {}
 
         device_metadata_key = self._device_metadata_key
-        electrode_metadata_key = self._electrode_metadata_key
         series_metadata_key = self._series_metadata_key
         name_suffix = to_camel_case(self._run_electrode_label)
 
-        electrode_metadata = {
-            "name": f"IntracellularElectrode{to_camel_case(electrode_metadata_key)}",
-            "description": f"Patch-clamp electrode '{self._electrode_name}' in WaveSurfer.",
-            "cell_id": self._cell_id,
-        }
+        # The file records no electrode identity, so the electrode is the writer's placeholder. Where the electrode
+        # names an amplifier, the electrode entry states only the link to it, keyed by the amplifier so every run
+        # recorded on it meets at one entry. A Manual electrode names no amplifier, and the series names no electrode.
+        series_metadata = {}
         if device_metadata_key is not None:
             electrode_type = self._file.electrode["Type"]
             metadata["Devices"] = {
@@ -205,8 +197,10 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
                     "description": f"{electrode_type} amplifier, as set for the electrode in WaveSurfer.",
                 }
             }
-            electrode_metadata["device_metadata_key"] = device_metadata_key
-        metadata["Icephys"]["IntracellularElectrodes"] = {electrode_metadata_key: electrode_metadata}
+            metadata["Icephys"]["IntracellularElectrodes"] = {
+                device_metadata_key: {"device_metadata_key": device_metadata_key}
+            }
+            series_metadata["electrode_metadata_key"] = device_metadata_key
 
         response_type_name = {
             "voltage_clamp": "VoltageClampSeries",
@@ -217,7 +211,7 @@ class WaveSurferIntracellularInterface(BaseIcephysInterface):
             series_metadata_key: {
                 "name": f"{response_type_name}{name_suffix}",
                 "description": f"Intracellular response ({self._mode}) on '{self._file.electrode['MonitorChannelName']}'.",
-                "electrode_metadata_key": electrode_metadata_key,
+                **series_metadata,
             }
         }
         stimulus_type_name = {
