@@ -430,7 +430,7 @@ def _detect_occurrences(
         has no line position, so it gets no ``line_index``. ``_on_change_columns`` in ``tools/events.py`` gives
         their metadata.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     if "signal_conditioning" in entry:
         line = _condition_signal(trace, entry["signal_conditioning"])
     else:
@@ -477,7 +477,7 @@ def _detect_code_changes(
     lines_codes : numpy.ndarray
         The code each occurrence changed to, as the narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = detection["lines"]
     code = _select_bits(trace=trace, bits=lines)
     onset_samples, _ = _detect_events(code, "value_change")
@@ -517,7 +517,7 @@ def _detect_strobed_codes(
     lines_codes : numpy.ndarray
         The code read at each strobe, as the narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = detection["lines"]
     strobe = detection["on_strobe"]
     code = _select_bits(trace=trace, bits=lines)
@@ -573,7 +573,7 @@ def _detect_pattern_changes(
         The code the lines changed to at each onset, ``detection.lines[k]`` supplying bit ``k``, as the
         narrowest unsigned integer type that holds it.
     """
-    detection = entry["detection"]
+    detection = entry["event_detection"]
     lines = list(detection["lines"])
     on_pattern = detection["on_pattern"]
     code = _select_bits(trace=trace, bits=lines)

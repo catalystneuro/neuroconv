@@ -336,7 +336,7 @@ names the port in ``event_source`` and the line's position in ``lines``:
     ...     event_extraction_configuration={
     ...         "camera_sync": {
     ...             "event_source": "digital_inputs",
-    ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
+    ...             "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ...     verbose=False,
@@ -365,7 +365,7 @@ continuous trace is also wanted.
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
-    ...             "detection": {"on_change": {"onset": "rising"}},
+    ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ... )
@@ -394,12 +394,12 @@ that become events:
     ...     event_extraction_configuration={
     ...         "DIGITAL-IN-01": {
     ...             "event_source": "digital_inputs",
-    ...             "detection": {"lines": [0], "on_change": {"onset": "rising"}},
+    ...             "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
     ...         },
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
     ...             "signal_conditioning": {"binarize": 5000},
-    ...             "detection": {"on_change": {"onset": "rising"}},
+    ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },
     ... )

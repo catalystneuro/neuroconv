@@ -74,7 +74,7 @@ class _Plexon2EventsReader:
         self.source_info = {}
         for name, identity in self._channels.items():
             kind = self._channel_kinds[identity]
-            entry = {"supported_operations": ["separation"] if kind == "word" else []}
+            entry = {"supported_operations": ["event_selection"] if kind == "word" else []}
             if identity in cineplex_identities:
                 entry["unsupported_reason"] = (
                     "Only individual digital inputs and strobed words are supported. CinePlex channels are "

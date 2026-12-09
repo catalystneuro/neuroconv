@@ -74,18 +74,18 @@ is how many of them are open, so nothing is lost.
     ...     "frames": {
     ...         "event_source": "BNC Sync Output",
     ...         "signal_conditioning": {"binarize": "midpoint"},
-    ...         "detection": {"on_change": {"onset": "rising"}},
+    ...         "event_detection": {"on_change": {"onset": "rising"}},
     ...     },
     ...     # An odor-concentration stimulus, cut at two boundaries worth telling apart.
     ...     "odor_low": {
     ...         "event_source": "GPIO-2",
     ...         "signal_conditioning": {"binarize": 136},
-    ...         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "odor_high": {
     ...         "event_source": "GPIO-2",
     ...         "signal_conditioning": {"binarize": 192},
-    ...         "detection": {"on_change": {"onset": "rising", "end": "falling"}},
+    ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ... }
     >>> interface = InscopixGpioEventsInterface(

@@ -1,4 +1,5 @@
 # Behavior
+from .behavior.anipose.aniposedatainterface import AniposeInterface
 from .behavior.audio.audiointerface import AudioInterface
 from .behavior.boris.borisdatainterface import BORISInterface
 from .behavior.bsoid.bsoidinterface import BSOiDInterface
@@ -8,6 +9,7 @@ from .behavior.ethovision.ethovisionmanualscoringinterface import (
     EthoVisionManualScoringInterface,
 )
 from .behavior.ethovision.ethovisiontrackinterface import EthoVisionTrackInterface
+from .behavior.facemap.facemapdatainterface import FacemapInterface
 from .behavior.fictrac.fictracdatainterface import FicTracDataInterface
 from .behavior.lightningpose.lightningposedatainterface import (
     LightningPoseDataInterface,
@@ -261,6 +263,7 @@ interface_list = [
     MinianSegmentationInterface,
     ThorImagingInterface,
     # Behavior
+    AniposeInterface,
     BORISInterface,
     ExternalVideoInterface,
     InternalVideoInterface,
@@ -275,6 +278,7 @@ interface_list = [
     FicTracDataInterface,
     NeuralynxNvtInterface,
     LightningPoseDataInterface,
+    FacemapInterface,
     MedPCInterface,
     VameInterface,
     MoseqKeyPointsInterface,
@@ -350,6 +354,7 @@ interfaces_by_category = dict(
         BrukerVoltageRecording=BrukerVoltageRecordingInterface,
     ),
     behavior=dict(
+        Anipose=AniposeInterface,
         ExternalVideo=ExternalVideoInterface,
         InternalVideo=InternalVideoInterface,
         DANNCE=DANNCEInterface,
@@ -364,6 +369,7 @@ interfaces_by_category = dict(
         MoseqKeyPoints=MoseqKeyPointsInterface,
         BSOiD=BSOiDInterface,
         OptiTrack=OptiTrackInterface,
+        Facemap=FacemapInterface,
         # Text
         CsvTimeIntervals=CsvTimeIntervalsInterface,
         ExcelTimeIntervals=ExcelTimeIntervalsInterface,

@@ -126,7 +126,7 @@ class TestIntanDigitalInterfaceSplit:
             event_extraction_configuration={
                 name: {
                     "event_source": "digital_inputs",
-                    "detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
+                    "event_detection": {"lines": [line], "on_change": {"onset": "falling", "end": "rising"}},
                 }
                 # This recording's software names its lines from 0, so the name and the position agree.
                 for name, line in (("DIGITAL-IN-12", 12), ("DIGITAL-IN-13", 13), ("DIGITAL-IN-14", 14))

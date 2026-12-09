@@ -255,7 +255,7 @@ class TestOnChangeColumns:
     descriptions are checked here, once, and the format tests check only the column names."""
 
     def test_a_line_of_a_port_has_its_position_and_its_change(self):
-        entry = {"event_source": "digital_port", "detection": {"lines": [1], "on_change": {"onset": "rising"}}}
+        entry = {"event_source": "digital_port", "event_detection": {"lines": [1], "on_change": {"onset": "rising"}}}
 
         expected_columns = {
             "line_index": {
@@ -275,7 +275,7 @@ class TestOnChangeColumns:
         entry = {
             "event_source": "analog",
             "signal_conditioning": {"binarize": 2.5},
-            "detection": {"on_change": {"onset": "rising"}},
+            "event_detection": {"on_change": {"onset": "rising"}},
         }
 
         expected_columns = {

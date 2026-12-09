@@ -147,7 +147,8 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
             board's own name: the digital word ``"XD0"`` or an analog channel such as ``"XA1"``. SpikeGLX
             saves its digital lines packed into one integer word, so an entry on the word picks a line by
             its bit position, counted from 0:
-            ``{"camera": {"event_source": "XD0", "detection": {"lines": [0], "on_change": {"onset": "rising"}}}}``.
+            ``{"camera": {"event_source": "XD0",
+            "event_detection": {"lines": [0], "on_change": {"onset": "rising"}}}}``.
             An entry on an analog channel cuts it into a line with ``signal_conditioning={"binarize": c}``,
             where ``c`` is in the stored values. If None (default), every line of the word with events becomes
             an event type with one row per change of the line, and the analog channels are skipped. ``{}``
