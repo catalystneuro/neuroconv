@@ -28,6 +28,9 @@ class TestAniposeInterfaceOptimizationReflectedAxes(MultiCameraPoseEstimationInt
         file_path=str(
             ANIPOSE_DATA_PATH / "triangulation" / "optimization_reflected_axes" / "Fly 1_0" / "pose-3d" / FLY_FILE_NAME
         ),
+        calibration_file_path=str(
+            ANIPOSE_DATA_PATH / "triangulation" / "optimization_reflected_axes" / "Calibration" / "calibration.toml"
+        ),
         sampling_rate=300.0,
     )
     save_directory = OUTPUT_PATH
@@ -67,8 +70,70 @@ class TestAniposeInterfaceOptimizationReflectedAxes(MultiCameraPoseEstimationInt
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    # No calibration is given
-    expected_camera_setup = None
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and `distortions`
+    expected_camera_setup = {
+        "A": dict(
+            intrinsic_matrix=[[83630.82401000882, 0.0, 416.0], [0.0, 83630.82401000882, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.784842963317389, -0.14043416417599902, 0.6035725047277817],
+                [-0.02578175293359814, 0.9657406808970751, 0.25822517010571333],
+                [-0.619158157619562, -0.2182273649033096, 0.7543341388671915],
+            ],
+            translation_vector=[-1.346478745000883, -1.281072614112934, 272.5000926682519],
+            distortion_coefficients=[-382.2615185185141, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "B": dict(
+            intrinsic_matrix=[[28566.13948406662, 0.0, 416.0], [0.0, 28566.13948406662, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9628095611951194, 0.13515443465403476, 0.2339466342237262],
+                [-0.12583965389541252, 0.9905597589749203, -0.05436676748741428],
+                [-0.2390860313333769, 0.022905080067444093, 0.9707281941554802],
+            ],
+            translation_vector=[1.282685678143543, 0.1697268702256969, 116.7999635710155],
+            distortion_coefficients=[-193.9798509054391, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "C": dict(
+            intrinsic_matrix=[[51249.7799166655, 0.0, 416.0], [0.0, 51249.7799166655, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.7705421056936093, 0.3988654131685639, -0.4971631980860303],
+                [-0.3801036884690447, 0.9136792194108374, 0.14391480128544878],
+                [0.511650319422832, 0.07808115134059934, 0.8556385244014205],
+            ],
+            translation_vector=[3.176364103707726, -1.512155274426663, 114.6052336212577],
+            distortion_coefficients=[-926.4216760508087, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "D": dict(
+            intrinsic_matrix=[[185362.3807158913, 0.0, 416.0], [0.0, 185362.3807158913, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.1545273615494387, 0.4787170570106803, -0.8642634285098507],
+                [-0.961418895648718, -0.2743658771569141, 0.019926679139198877],
+                [-0.22758515246423378, 0.8339984081393381, 0.5026446593756678],
+            ],
+            translation_vector=[2.512258200477775, -1.974674007558714, 610.842142994706],
+            distortion_coefficients=[-12321.80037437405, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "E": dict(
+            intrinsic_matrix=[[19001.46361153924, 0.0, 416.0], [0.0, 19001.46361153924, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.9412277547035733, -0.007224867523966727, -0.33769529914544427],
+                [-0.29641345779986494, 0.49703674657395747, 0.8155326692354531],
+                [0.16195485732387785, 0.8676994144543583, -0.4699663289479002],
+            ],
+            translation_vector=[-0.7129205808380553, -3.562537326342272, 72.12305946638604],
+            distortion_coefficients=[-64.16426932835044, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "F": dict(
+            intrinsic_matrix=[[81194.35298572075, 0.0, 416.0], [0.0, 81194.35298572075, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.7766527191813417, -0.4632096617233578, 0.4269043957074701],
+                [-0.13903267123060475, 0.7870382747503335, 0.6010330027614958],
+                [-0.6143943929746676, 0.40744025741714585, -0.6756566927938621],
+            ],
+            translation_vector=[-2.227337804740284, -2.056692098411848, 380.8449544143373],
+            distortion_coefficients=[2036.230541611134, 0.0, 0.0, 0.0, 0.0],
+        ),
+    }
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -102,6 +167,14 @@ class TestAniposeInterfaceOptimizationWithoutAxes(MultiCameraPoseEstimationInter
             / "pose-3d"
             / "2019_04_15_session1_event013_.csv"
         ),
+        calibration_file_path=str(
+            ANIPOSE_DATA_PATH
+            / "triangulation"
+            / "optimization_without_axes"
+            / "2019_04_15"
+            / "calibration"
+            / "calibration.toml"
+        ),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -122,8 +195,30 @@ class TestAniposeInterfaceOptimizationWithoutAxes(MultiCameraPoseEstimationInter
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    # No calibration is given
-    expected_camera_setup = None
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and `distortions`
+    expected_camera_setup = {
+        "1": dict(
+            intrinsic_matrix=[[2408.31086, 0.0, 744.606275], [0.0, 2410.48885, 521.416025], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9191874334800237, 0.0192889298274984, -0.3933476824877919],
+                [-0.2101280725773454, 0.868766567318383, -0.4484315383921647],
+                [0.3330775514010766, 0.49484602524011795, 0.8026124569533666],
+            ],
+            translation_vector=[-4.30049433, 1.40030132, 34.64523522],
+            distortion_coefficients=[-0.295935491, -0.682596812, -0.0018305334, -0.0019563378, -2.45871901],
+        ),
+        "2": dict(
+            intrinsic_matrix=[[1618.88246, 0.0, 787.789688], [0.0, 1604.08944, 556.23672], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.5783287728213994, -0.1816467169399556, 0.7953240224913554],
+                [0.4772849559255308, 0.8659760821067362, -0.14927992519502237],
+                [-0.6616153726857157, 0.46592906696621, 0.5875161301461762],
+            ],
+            translation_vector=[-7.1677885, -5.4567031, 33.9316818],
+            distortion_coefficients=[-0.34279323, -0.55180567, 0.00208599118, -0.00220793974, 5.36952758],
+        ),
+    }
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesHandD"
@@ -149,6 +244,13 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(MultiCameraPoseEstimationInter
             / "Fly 1_0"
             / "pose-3d"
             / FLY_FILE_NAME
+        ),
+        calibration_file_path=str(
+            ANIPOSE_DATA_PATH
+            / "triangulation"
+            / "ransac_non_orthogonal_axes_version_1_1_24"
+            / "Calibration"
+            / "calibration.toml"
         ),
         sampling_rate=300.0,
     )
@@ -189,8 +291,70 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(MultiCameraPoseEstimationInter
     ]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 100
-    # No calibration is given
-    expected_camera_setup = None
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and `distortions`
+    expected_camera_setup = {
+        "A": dict(
+            intrinsic_matrix=[[83630.82401000882, 0.0, 416.0], [0.0, 83630.82401000882, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.784842963317389, -0.14043416417599902, 0.6035725047277817],
+                [-0.02578175293359814, 0.9657406808970751, 0.25822517010571333],
+                [-0.619158157619562, -0.2182273649033096, 0.7543341388671915],
+            ],
+            translation_vector=[-1.346478745000883, -1.281072614112934, 272.5000926682519],
+            distortion_coefficients=[-382.2615185185141, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "B": dict(
+            intrinsic_matrix=[[28566.13948406662, 0.0, 416.0], [0.0, 28566.13948406662, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9628095611951194, 0.13515443465403476, 0.2339466342237262],
+                [-0.12583965389541252, 0.9905597589749203, -0.05436676748741428],
+                [-0.2390860313333769, 0.022905080067444093, 0.9707281941554802],
+            ],
+            translation_vector=[1.282685678143543, 0.1697268702256969, 116.7999635710155],
+            distortion_coefficients=[-193.9798509054391, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "C": dict(
+            intrinsic_matrix=[[51249.7799166655, 0.0, 416.0], [0.0, 51249.7799166655, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.7705421056936093, 0.3988654131685639, -0.4971631980860303],
+                [-0.3801036884690447, 0.9136792194108374, 0.14391480128544878],
+                [0.511650319422832, 0.07808115134059934, 0.8556385244014205],
+            ],
+            translation_vector=[3.176364103707726, -1.512155274426663, 114.6052336212577],
+            distortion_coefficients=[-926.4216760508087, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "D": dict(
+            intrinsic_matrix=[[185362.3807158913, 0.0, 416.0], [0.0, 185362.3807158913, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.1545273615494387, 0.4787170570106803, -0.8642634285098507],
+                [-0.961418895648718, -0.2743658771569141, 0.019926679139198877],
+                [-0.22758515246423378, 0.8339984081393381, 0.5026446593756678],
+            ],
+            translation_vector=[2.512258200477775, -1.974674007558714, 610.842142994706],
+            distortion_coefficients=[-12321.80037437405, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "E": dict(
+            intrinsic_matrix=[[19001.46361153924, 0.0, 416.0], [0.0, 19001.46361153924, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.9412277547035733, -0.007224867523966727, -0.33769529914544427],
+                [-0.29641345779986494, 0.49703674657395747, 0.8155326692354531],
+                [0.16195485732387785, 0.8676994144543583, -0.4699663289479002],
+            ],
+            translation_vector=[-0.7129205808380553, -3.562537326342272, 72.12305946638604],
+            distortion_coefficients=[-64.16426932835044, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "F": dict(
+            intrinsic_matrix=[[81194.35298572075, 0.0, 416.0], [0.0, 81194.35298572075, 316.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [-0.7766527191813417, -0.4632096617233578, 0.4269043957074701],
+                [-0.13903267123060475, 0.7870382747503335, 0.6010330027614958],
+                [-0.6143943929746676, 0.40744025741714585, -0.6756566927938621],
+            ],
+            translation_vector=[-2.227337804740284, -2.056692098411848, 380.8449544143373],
+            distortion_coefficients=[2036.230541611134, 0.0, 0.0, 0.0, 0.0],
+        ),
+    }
     expected_rate = 300.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesL1A"
@@ -217,6 +381,7 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(MultiCameraPoseEstimation
     data_interface_cls = AniposeInterface
     interface_kwargs = dict(
         file_path=str(MOUSE_SESSION_PATH / "pose-3d" / MOUSE_FILE_NAME),
+        calibration_file_path=str(MOUSE_SESSION_PATH / "calibration" / "calibration.toml"),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -225,8 +390,30 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(MultiCameraPoseEstimation
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
-    # No calibration is given
-    expected_camera_setup = None
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and `distortions`
+    expected_camera_setup = {
+        "cam1": dict(
+            intrinsic_matrix=[[2485.950274473837, 0.0, 512.0], [0.0, 2485.950274473837, 384.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9603935654827112, 0.22846625204366433, -0.15952232149930118],
+                [-0.21227336835581567, 0.9707361016963908, 0.11230065872545344],
+                [0.18051098710682895, -0.0739904895267994, 0.9807860067279217],
+            ],
+            translation_vector=[91.1988779874646, -72.90394960179236, -403.6933569731253],
+            distortion_coefficients=[-0.1571633978596249, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "cam2": dict(
+            intrinsic_matrix=[[2621.575666944569, 0.0, 512.0], [0.0, 2621.575666944569, 384.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.6228245836171408, 0.033525217028993214, 0.7816428838448501],
+                [-0.043741838541722707, 0.9990108834505516, -0.00799414212648245],
+                [-0.7811377532824315, -0.029211548581125284, 0.6236749921444401],
+            ],
+            translation_vector=[-486.2412326015878, -8.682945360190255, -204.9069068457088],
+            distortion_coefficients=[-0.1371355266458318, 0.0, 0.0, 0.0, 0.0],
+        ),
+    }
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
@@ -266,6 +453,15 @@ class TestAniposeInterfaceWithoutTransformColumns(MultiCameraPoseEstimationInter
             / "pose-3d"
             / MOUSE_FILE_NAME
         ),
+        calibration_file_path=str(
+            ANIPOSE_DATA_PATH
+            / "binary_data_layout"
+            / "without_transform_columns_version_0_5_2"
+            / "020920_preDTreaches_day2"
+            / "JiDT12"
+            / "calibration"
+            / "calibration.toml"
+        ),
         sampling_rate=200.0,
     )
     save_directory = OUTPUT_PATH
@@ -274,8 +470,30 @@ class TestAniposeInterfaceWithoutTransformColumns(MultiCameraPoseEstimationInter
     expected_keypoint_names = ["l-base", "l-edge", "l-middle", "r-base", "r-edge", "r-middle"]
     # Rows of the pose-3d CSV
     expected_number_of_frames = 112
-    # No calibration is given
-    expected_camera_setup = None
+    # Per camera of the calibration.toml: `matrix`, the rotation matrix of the Rodrigues vector `rotation` as
+    # `cv2.Rodrigues` computes it, `translation`, and `distortions`
+    expected_camera_setup = {
+        "cam1": dict(
+            intrinsic_matrix=[[2485.950274473837, 0.0, 512.0], [0.0, 2485.950274473837, 384.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.9603935654827112, 0.22846625204366433, -0.15952232149930118],
+                [-0.21227336835581567, 0.9707361016963908, 0.11230065872545344],
+                [0.18051098710682895, -0.0739904895267994, 0.9807860067279217],
+            ],
+            translation_vector=[91.1988779874646, -72.90394960179236, -403.6933569731253],
+            distortion_coefficients=[-0.1571633978596249, 0.0, 0.0, 0.0, 0.0],
+        ),
+        "cam2": dict(
+            intrinsic_matrix=[[2621.575666944569, 0.0, 512.0], [0.0, 2621.575666944569, 384.0], [0.0, 0.0, 1.0]],
+            rotation_matrix=[
+                [0.6228245836171408, 0.033525217028993214, 0.7816428838448501],
+                [-0.043741838541722707, 0.9990108834505516, -0.00799414212648245],
+                [-0.7811377532824315, -0.029211548581125284, 0.6236749921444401],
+            ],
+            translation_vector=[-486.2412326015878, -8.682945360190255, -204.9069068457088],
+            distortion_coefficients=[-0.1371355266458318, 0.0, 0.0, 0.0, 0.0],
+        ),
+    }
     expected_rate = 200.0
     expected_starting_time = 0.0
     expected_first_series_name = "PoseEstimationSeriesLBase"
