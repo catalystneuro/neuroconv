@@ -656,7 +656,7 @@ class TestEventSourceResolution:
         configuration = {"requested": {"event_source": "events", "event_detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'requested' requests unsupported operations ['event_detection'] "
-            "for source 'events'. Supported operations: ['separation']."
+            "for source 'events'. Supported operations: ['event_selection', 'separation']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
@@ -811,11 +811,11 @@ class TestEventDetection:
     def test_code_change_gives_one_event_per_change_of_the_code(self, lines, expected_lines_codes, tmp_path):
         """Each change of the code is an event (*), carrying the code it changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        events             *       *       *       *   *   *       *
 
         At 0.3 s both lines change on the same sample, which is one event. With lines [1, 0] line 1 is
         bit 0, so the codes are 2, 1, 3, 1, 0, 2, 0.
@@ -835,14 +835,14 @@ class TestEventDetection:
             assert table["lines_code"].data.dtype == np.dtype("uint8")
 
     def test_code_change_separated_by_lines_code(self):
-        """Selecting codes 1 and 3 keeps the events marked x, as two event types.
+        """Selecting lines_code 1 and 3 keeps the events marked x, as two event types.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
-        select       x               x               x
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        events             *       *       *       *   *   *       *
+        select             x               x               x
         """
         configuration = {
             "codes": {
@@ -869,12 +869,12 @@ class TestEventDetection:
     def test_strobe_reads_the_code_at_each_strobe(self):
         """Each rise of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events           *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                 *       *           *           *
 
         The strobes at 0.4 and 0.7 s both find code 2, which is two events. The code 3 at 0.5 s is never read.
         """
@@ -899,12 +899,12 @@ class TestEventDetection:
     def test_strobe_reads_the_code_at_each_falling_strobe(self):
         """Each fall of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events               *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                     *       *           *           *
         """
         configuration = {
             "codes": {
@@ -928,13 +928,13 @@ class TestEventDetection:
         """The patterns [0, 2] and [1, 2] hold where marked (x). Each stretch is an event (*) that ends when the
         lines leave the patterns (|), and its code says which pattern the lines entered.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns         x       x           x           x
-        events           *---|   *---|       *---|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns               x       x           x           x
+        events                 *---|   *---|       *---|       *---|
         """
         configuration = {
             "trials": {
@@ -963,13 +963,13 @@ class TestEventDetection:
         """The patterns [1] and [1, 2] hold where marked (x). Entering them is an event (*) that ends when the
         lines leave them (|).
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns             x   x           x
-        events               *-------|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns                   x   x           x
+        events                     *-------|       *---|
 
         The move from [1] to [1, 2] at 0.4 s stays inside the patterns, so it is not an event. At 0.5 s line 0
         rises, so the lines leave them.
@@ -1000,13 +1000,13 @@ class TestEventDetection:
     def test_pattern_leaving_gives_one_event_per_exit(self):
         """Each time the lines leave the pattern [0] (x) is an event (*), carrying the code they changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        pattern      x                               x
-        events           *                               *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        pattern            x                               x
+        events                 *                               *
 
         Line 0 stays high at 0.2 and 1.0 s, but line 2 rises, so the lines leave the pattern.
         """
@@ -1292,6 +1292,206 @@ class TestEventSeparation:
         configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
         expected_error = (
             "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+
+class TestEventSelection:
+    """``event_selection`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
+
+    def test_basic_selection(self):
+        """Selecting outcome 1 gives one event type, named by the entry, with the events of outcome 1.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": [1]}}}
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+
+        expected_table_names = {"NoGo"}
+        table_names = set(nwbfile.events)
+        assert table_names == expected_table_names
+
+        table = nwbfile.get_events_table("NoGo")
+
+        # The events whose outcome is 1.
+        expected_timestamps = [0.2, 0.4, 0.6, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+        # The other payload fields come with the selected events.
+        expected_sides = ["left", "right", "left", "right"]
+        sides = list(table["side"][:])
+        assert sides == expected_sides
+
+    def test_select_two_possible_values(self):
+        """Selecting amplitudes 0 and 7 keeps the events with either of them.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"ends": {"event_source": "events", "event_selection": {"amplitude": [0.0, 7.0]}}}
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Ends")
+
+        # The first event has amplitude 0 and the last amplitude 7.
+        expected_timestamps = [0.1, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_values_from_two_fields(self):
+        """Selecting outcome 1 and side right keeps the events with both.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        Two fields work as an intersection, so an event is kept only if it matches every field. A union across
+        fields can be written as one entry per field, but an intersection has no other way to be written. The
+        union needed in practice is within one field, and the list of values already gives it.
+        """
+        configuration = {
+            "no_go_right": {"event_source": "events", "event_selection": {"outcome": [1], "side": ["right"]}}
+        }
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("NoGoRight")
+
+        # The events whose outcome is 1 and whose side is right.
+        expected_timestamps = [0.4, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_none_fetches_missing_values(self):
+        """Selecting None keeps the events with no value, whichever way the field stores it.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        The float field ``amplitude`` stores a missing value as NaN. The integer field ``outcome`` cannot hold NaN,
+        so here outcome 0 is declared in ``missing_values`` as the value that stands for a missing one.
+        """
+        configuration = {
+            "no_amplitude": {"event_source": "events", "event_selection": {"amplitude": [None]}},
+            "no_outcome": {"event_source": "events", "event_selection": {"outcome": [None]}},
+        }
+        interface = MockEventsInterface(
+            num_events=8,
+            event_payload="multi value",
+            event_extraction_configuration=configuration,
+            missing_values={"outcome": 0},
+        )
+
+        nwbfile = interface.create_nwbfile()
+
+        # The amplitude of the fifth and sixth events is NaN.
+        expected_no_amplitude_timestamps = [0.5, 0.6]
+        no_amplitude_timestamps = nwbfile.get_events_table("NoAmplitude")["timestamp"][:]
+        np.testing.assert_allclose(no_amplitude_timestamps, expected_no_amplitude_timestamps)
+
+        # The events whose outcome is the declared missing value 0.
+        expected_no_outcome_timestamps = [0.1, 0.3, 0.5, 0.7]
+        no_outcome_timestamps = nwbfile.get_events_table("NoOutcome")["timestamp"][:]
+        np.testing.assert_allclose(no_outcome_timestamps, expected_no_outcome_timestamps)
+
+    def test_select_value_that_never_occurs(self):
+        """Selecting outcome 2, which no event has, gives an empty table.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {
+            "outcome_with_non_existent_value": {"event_source": "events", "event_selection": {"outcome": [2]}}
+        }
+        interface = MockEventsInterface(
+            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
+        )
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("OutcomeWithNonExistentValue")
+
+        # No event has outcome 2.
+        expected_number_of_rows = 0
+        number_of_rows = len(table)
+        assert number_of_rows == expected_number_of_rows
+
+    def test_selection_applies_to_the_detected_events(self):
+        """Selecting lines_code 1 keeps the events marked x.
+
+        time        0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0       0   1   1   0   0   1   1   0   0   1   1   0
+        line 1       0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code   0   1   1   2   2   3   3   2   0   1   1   0
+        events           *       *       *       *   *   *       *
+        select           x                               x
+        """
+        configuration = {
+            "lines_code_1": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [0, 1], "on_code_change": {}},
+                "event_selection": {"lines_code": [1]},
+            }
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("LinesCode1")
+
+        expected_timestamps = [0.1, 0.9]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_bare_value_raises(self):
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": 1}}}
+
+        expected_error = (
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: 1 is not of type 'array'"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_empty_list_raises(self):
+        configuration = {"no_go": {"event_source": "events", "event_selection": {"outcome": []}}}
+
+        expected_error = (
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: [] should be non-empty"
+        )
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+
+    def test_selection_and_separation_in_one_entry_raise(self):
+        configuration = {
+            "choices": {
+                "event_source": "events",
+                "event_selection": {"outcome": [1]},
+                "separation": {"by_payload_fields": ["side"], "select": "all"},
+            }
+        }
+
+        expected_error = (
+            "Event extraction entry 'choices' sets both 'event_selection' and 'separation'. An entry with "
+            "'event_selection' is one event type, so it takes no 'separation'."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
