@@ -153,8 +153,9 @@ class _BorisOccurrence:
     Attributes
     ----------
     onset : float
-        The time of the event, or of the bout's start, in seconds on the observation's own clock. The
-        observation's ``time offset`` is not applied here; it is a rigid shift and belongs to alignment.
+        The time of the event, or of the bout's start, in seconds, as BORIS stores it. BORIS adds the
+        observation's ``time offset`` to the media position before it stores an event, so this time
+        already includes it.
     subject : str
         The subject the event was attributed to, or the empty string for nobody.
     code : str
@@ -210,7 +211,7 @@ class _BorisObservation:
     description : str
         What the coder wrote about this observation, empty where they wrote nothing.
     time_offset : float
-        The rigid shift the observation declares, in seconds.
+        The rigid shift the observation declares, in seconds. The stored event times already include it.
     occurrences : list of _BorisOccurrence
         The events, in the order their first row appears in the file.
     """
