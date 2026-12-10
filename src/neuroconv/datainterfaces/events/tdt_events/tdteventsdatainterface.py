@@ -84,7 +84,7 @@ class TDTEventsInterface(TDTLoadMixin, BaseEventsInterface):
         recorded_names = [name for name, store in header.stores.items() if store.type_str == "epocs"]
         return list(dict.fromkeys([*declared_names, *recorded_names]))
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The epoc stores the tank holds, less the excluded ones and those with no events, from the epoc headers."""
         epocs = self.load(evtype=["epocs"]).epocs
         exclude_events = self.source_data["exclude_events"] or []
@@ -110,7 +110,7 @@ class TDTEventsInterface(TDTLoadMixin, BaseEventsInterface):
         metadata["NWBFile"]["session_start_time"] = session_start_datetime.isoformat()
 
         epocs = self.load(evtype=["epocs"]).epocs
-        for epoc_name in self.get_event_type_source_ids():
+        for epoc_name in self.get_event_type_ids():
             data = np.asarray(epocs[epoc_name].data)
             is_strobe = not _data_is_counter(data)
 
@@ -165,7 +165,7 @@ class TDTEventsInterface(TDTLoadMixin, BaseEventsInterface):
             if not _data_is_counter(data):
                 payload = {"strobe": np.array([_normalize_strobe_value(value) for value in data])}
             events_data_dict[epoc_name] = _EventsData(
-                event_type_source_id=epoc_name, timestamps=onset, durations=durations, payload=payload
+                event_type_id=epoc_name, timestamps=onset, durations=durations, payload=payload
             )
 
         self._events_data_dict = events_data_dict

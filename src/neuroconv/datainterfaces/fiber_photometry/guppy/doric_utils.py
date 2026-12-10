@@ -140,7 +140,7 @@ def build_doric_events_interface(
     event_store_ids : list of str
         The ``storesList.csv`` ids of the behavioral event stores GuPPy processed, each a digital
         line of the acquisition file. Each becomes one detection spec named for its store id, which
-        makes that id the seeded event type source id directly -- no renaming afterwards.
+        makes that id the seeded event type id directly -- no renaming afterwards.
     verbose : bool
         Whether the interface should print status messages.
 
@@ -165,7 +165,7 @@ def build_doric_events_interface(
         )
         for store_id in event_store_ids
     }
-    # Naming the GuPPy store id as the spec's event_name makes it the seeded event_type_source_id, so
+    # Naming the GuPPy store id as the spec's event_name makes it the seeded event_type_id, so
     # the converter's select/rename/route blocks join on it exactly as they do for the other formats.
     # (The display name is overwritten with GuPPy's label there.)
     # A Doric digital line is already two-valued, so it needs no bit selection -- 'midpoint' cuts

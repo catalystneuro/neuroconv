@@ -43,12 +43,12 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 
     def test_event_types_are_added_at_construction(self, monkeypatch):
         interface = MockEventsInterface(num_event_types=2)
-        expected_keys = interface.get_event_type_source_ids()
+        expected_keys = interface.get_event_type_ids()
 
         def fail_if_listed_again():
             raise AssertionError("temporal_alignment listed the event types after construction")
 
-        monkeypatch.setattr(interface, "get_event_type_source_ids", fail_if_listed_again)
+        monkeypatch.setattr(interface, "get_event_type_ids", fail_if_listed_again)
 
         assert list(interface.temporal_alignment.keys()) == expected_keys
 
@@ -600,7 +600,7 @@ class TestEventSourceResolution:
             event_extraction_configuration=event_extraction_configuration,
         )
         assert len(expected_timestamps) > 0
-        assert interface.get_event_type_source_ids() == ["first_read", "second_read"]
+        assert interface.get_event_type_ids() == ["first_read", "second_read"]
         np.testing.assert_array_equal(interface.get_event_times("first_read"), expected_timestamps)
         np.testing.assert_array_equal(interface.get_event_times("second_read"), expected_timestamps)
 
@@ -611,7 +611,7 @@ class TestEventSourceResolution:
             event_payload="multi value",
             event_extraction_configuration=event_extraction_configuration,
         )
-        assert interface.get_event_type_source_ids() == [requested_event_type]
+        assert interface.get_event_type_ids() == [requested_event_type]
         assert len(interface.get_event_times(requested_event_type)) == 0
 
         nwbfile = interface.create_nwbfile()
@@ -1606,7 +1606,7 @@ class TestEventsAcrossInterfaces:
         assert set(events.meanings_tables.keys()) == {"event_type_meanings", "outcome_meanings"}
 
     def test_unset_table_metadata_key_is_not_shared_across_interfaces(self):
-        # An unset table_metadata_key defaults to each type's own event_type_source_id, a per-type handle,
+        # An unset table_metadata_key defaults to each type's own event_type_id, a per-type handle,
         # NOT a shared table. Two solo types in different interfaces that both leave it unset are not a merge,
         # even though they happen to share the default source id "events". Each writes its own table named from
         # its event_name, with its own independent outcome column, so the differing labels are not a conflict.
@@ -1904,7 +1904,7 @@ class TestGetEventTimes:
         """The property the single path buys: the query cannot disagree with the file."""
         interface = MockEventsInterface()
 
-        queried_timestamps = interface.get_event_times(event_type_source_id="events")
+        queried_timestamps = interface.get_event_times(event_type_id="events")
         expected_timestamps = [0.1, 0.2, 0.3, 0.4]
         np.testing.assert_allclose(queried_timestamps, expected_timestamps)
 
@@ -1919,7 +1919,7 @@ class TestGetEventTimes:
         interface = MockEventsInterface()
         interface.temporal_alignment.shift_times(5.0)
 
-        shifted_timestamps = interface.get_event_times(event_type_source_id="events")
+        shifted_timestamps = interface.get_event_times(event_type_id="events")
         expected_timestamps = [5.1, 5.2, 5.3, 5.4]
 
         np.testing.assert_allclose(shifted_timestamps, expected_timestamps)
@@ -1928,19 +1928,19 @@ class TestGetEventTimes:
         """The handles the query takes, since a derived identifier is not guessable."""
         interface = MockEventsInterface(num_event_types=3)
 
-        event_type_source_ids = interface.get_event_type_source_ids()
-        expected_event_type_source_ids = ["events_0", "events_1", "events_2"]
+        event_type_ids = interface.get_event_type_ids()
+        expected_event_type_ids = ["events_0", "events_1", "events_2"]
 
-        assert event_type_source_ids == expected_event_type_source_ids
-        for event_type_source_id in event_type_source_ids:
-            assert interface.get_event_times(event_type_source_id=event_type_source_id).size == 4
+        assert event_type_ids == expected_event_type_ids
+        for event_type_id in event_type_ids:
+            assert interface.get_event_times(event_type_id=event_type_id).size == 4
 
     def test_an_event_type_that_is_not_read_raises_naming_the_ones_that_are(self):
         interface = MockEventsInterface(num_event_types=2)
         expected_error = (
             "No event type 'camera' in MockEventsInterface. This interface reads ['events_0', 'events_1'], "
-            "which get_event_type_source_ids lists."
+            "which get_event_type_ids lists."
         )
 
         with pytest.raises(KeyError, match=re.escape(expected_error)):
-            interface.get_event_times(event_type_source_id="camera")
+            interface.get_event_times(event_type_id="camera")

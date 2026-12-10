@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from pynwb.testing.mock.file import mock_NWBFile
 
-from neuroconv.tools.events import _get_event_type_source_ids
+from neuroconv.tools.events import _get_event_type_ids
 from neuroconv.tools.testing.mock_interfaces import _MockSignalEncodedEventsInterface
 
 
@@ -25,7 +25,7 @@ def event_type_ids(interface):
     Derived from the configuration rather than read off ``_detection_plan``, since the plan is
     grouped by signal (one read per signal) and so its keys are signal handles, not event types.
     """
-    return _get_event_type_source_ids(interface._detection_configuration)
+    return _get_event_type_ids(interface._detection_configuration)
 
 
 class TestDefaults:
@@ -467,7 +467,7 @@ class TestGetEventTimesOnAReading:
             },
         )
 
-        timestamps_from_point_reading = point_interface.get_event_times(event_type_source_id="camera")
-        timestamps_from_durative_reading = durative_interface.get_event_times(event_type_source_id="camera")
+        timestamps_from_point_reading = point_interface.get_event_times(event_type_id="camera")
+        timestamps_from_durative_reading = durative_interface.get_event_times(event_type_id="camera")
 
         np.testing.assert_allclose(timestamps_from_durative_reading, timestamps_from_point_reading)

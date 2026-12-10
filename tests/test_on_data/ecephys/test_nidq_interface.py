@@ -708,7 +708,7 @@ def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
     )
     with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
         interface = SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration=detection_configuration)
-    assert interface._events_interface.get_event_type_source_ids() == ["XD0_bit0_rising", "camera_exposure"]
+    assert interface._events_interface.get_event_type_ids() == ["XD0_bit0_rising", "camera_exposure"]
 
     from pynwb.testing.mock.file import mock_NWBFile
 

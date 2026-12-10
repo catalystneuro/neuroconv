@@ -347,7 +347,7 @@ class BORISInterface(BaseEventsInterface):
                         payload[f"stop_{column_name}"] = column
 
             events_data_dict[code] = _EventsData(
-                event_type_source_id=code, timestamps=onsets, durations=durations, payload=payload
+                event_type_id=code, timestamps=onsets, durations=durations, payload=payload
             )
         self._events_data_dict = events_data_dict
         return self._events_data_dict

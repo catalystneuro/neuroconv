@@ -158,7 +158,7 @@ class EthoVisionManualScoringInterface(BaseEthogramEventsInterface):
             if any(is_point) and not all(is_point):
                 raise ValueError(f"EthoVision behavior '{behavior}' appears as both a point and state behavior.")
             events_data_dict[behavior] = _EventsData(
-                event_type_source_id=behavior,
+                event_type_id=behavior,
                 timestamps=np.asarray([event.onset for event in events], dtype=float),
                 durations=None if all(is_point) else np.asarray([event.duration for event in events], dtype=float),
                 payload={

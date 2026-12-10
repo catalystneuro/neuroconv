@@ -129,7 +129,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             verbose=verbose,
         )
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -178,11 +178,11 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         gpio = read_gpio(self.source_data["file_path"])
         metadata["NWBFile"]["session_start_time"] = gpio.timing.start.to_datetime().replace(tzinfo=timezone.utc)
 
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": to_snake_case(event_type_source_id),
-                "event_description": f"Events derived from Inscopix GPIO channel '{event_type_source_id}'.",
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": to_snake_case(event_type_id),
+                "event_description": f"Events derived from Inscopix GPIO channel '{event_type_id}'.",
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -199,15 +199,15 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
 
         gpio = read_gpio(self.source_data["file_path"])
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["event_source"]])
             onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=np.asarray(amplitudes, dtype="float64"),
                 timestamps=np.asarray(timestamps_microseconds, dtype="float64") / 1e6,
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

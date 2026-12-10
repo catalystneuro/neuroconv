@@ -375,7 +375,7 @@ def npm_event_source_id_to_store_id(*, folder_path: DirectoryPath, event_store_i
     Returns
     -------
     dict
-        ``event_type_source_id -> storesList.csv id``, one entry per store.
+        ``event_type_id -> storesList.csv id``, one entry per store.
     """
     if event_store_ids == ["event0"]:
         return {_npm_event_file(folder_path).stem: "event0"}

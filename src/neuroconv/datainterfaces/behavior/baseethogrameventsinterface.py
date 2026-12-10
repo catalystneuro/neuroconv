@@ -41,15 +41,14 @@ class BaseEthogramEventsInterface(_BaseEthogramInterface, BaseEventsInterface):
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         behavior_types = {row["behavior"]: row.get("behavior_type") for row in self._get_behaviors()}
         closed_by_event_type = {
-            event_type_source_id: np.isfinite(events.durations)
-            for event_type_source_id, events in events_data.items()
-            if behavior_types.get(event_types[event_type_source_id]["event_name"]) == "state"
-            and events.durations is not None
+            event_type_id: np.isfinite(events.durations)
+            for event_type_id, events in events_data.items()
+            if behavior_types.get(event_types[event_type_id]["event_name"]) == "state" and events.durations is not None
         }
         # A bout carries the columns of its event that every closed state has, so the subjects of a shared table
         # can still be told apart.
         column_specifications = [
-            event_types[event_type_source_id].get("columns", {}) for event_type_source_id in closed_by_event_type
+            event_types[event_type_id].get("columns", {}) for event_type_id in closed_by_event_type
         ]
         payload_keys = [
             payload_key
@@ -58,11 +57,11 @@ class BaseEthogramEventsInterface(_BaseEthogramInterface, BaseEventsInterface):
         ]
         start_times, stop_times, labels = [], [], []
         payload_values = {payload_key: [] for payload_key in payload_keys}
-        for event_type_source_id, closed in closed_by_event_type.items():
-            events = events_data[event_type_source_id]
+        for event_type_id, closed in closed_by_event_type.items():
+            events = events_data[event_type_id]
             start_times.extend(events.timestamps[closed])
             stop_times.extend(events.timestamps[closed] + events.durations[closed])
-            labels.extend([event_types[event_type_source_id]["event_name"]] * int(closed.sum()))
+            labels.extend([event_types[event_type_id]["event_name"]] * int(closed.sum()))
             for payload_key in payload_keys:
                 payload_values[payload_key].extend(np.asarray(events.payload[payload_key])[closed])
         order = np.argsort(start_times, kind="stable")
@@ -78,7 +77,7 @@ class BaseEthogramEventsInterface(_BaseEthogramInterface, BaseEventsInterface):
         source_events = None
         event_tables = metadata["Events"].get("EventTables", {})
         table_metadata_keys = {
-            entry.get("table_metadata_key", event_type_source_id) for event_type_source_id, entry in event_types.items()
+            entry.get("table_metadata_key", event_type_id) for event_type_id, entry in event_types.items()
         }
         if len(table_metadata_keys) == 1:
             table_entry = event_tables.get(next(iter(table_metadata_keys)), {})

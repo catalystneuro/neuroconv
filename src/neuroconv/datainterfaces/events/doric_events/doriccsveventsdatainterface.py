@@ -121,12 +121,12 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             # With no configuration a line gets a table only when it has events, so the lines are read here.
             self._events_data_dict = None
             events_data_dict = {
-                event_type_source_id: events
-                for event_type_source_id, events in self._get_events_data_dict().items()
+                event_type_id: events
+                for event_type_id, events in self._get_events_data_dict().items()
                 if len(events.timestamps)
             }
             self._event_extraction_configuration = {
-                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+                event_type_id: configuration[event_type_id] for event_type_id in events_data_dict
             }
 
         super().__init__(
@@ -152,7 +152,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
             source_lines.setdefault(source, {})[line] = column
         return source_lines
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -180,7 +180,7 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         The columns are ``(group, name)`` pairs. The time column is the one whose name holds ``Time``
         (the shared ``Time(s)`` clock); the digital lines are the columns whose group is ``Digital I/O``.
         Analog columns (``Analog In.``/``Analog Out.``) and the trailing empty column are ignored. Each
-        digital column's name (e.g. ``DI/O-1``) is its ``event_type_source_id`` (identity-in-header).
+        digital column's name (e.g. ``DI/O-1``) is its ``event_type_id`` (identity-in-header).
         """
         import pandas as pd
 
@@ -206,14 +206,14 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         metadata = super().get_metadata()
 
         # Identity-in-header: each digital column name is its own event type. The column name is kept as
-        # the event_type_source_id, but the human-facing event_name drops the "/" (an NWB object name
+        # the event_type_id, but the human-facing event_name drops the "/" (an NWB object name
         # cannot contain a slash), so "DI/O-1" seeds a table named "DIO-1". With a configuration the entries
         # come from it and no line is read: the event types are what was asked for, also a line that never
         # fired. With no configuration they are the lines with events, read when the interface was constructed.
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id.replace("/", ""),
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": event_type_id.replace("/", ""),
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -231,15 +231,15 @@ class DoricCSVEventsInterface(BaseEventsInterface):
         time = dataframe[self._time_column].to_numpy(dtype="float64")
 
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             line = entry["event_detection"]["lines"][0]
             column = self._source_lines[entry["event_source"]][line]
             # Each column holds one 0/1 line. Placing it back at its position on the source lets the entry
             # address the line as it would in a word.
             word = dataframe[column].to_numpy().astype("uint64") << line
             onsets, durations, payload = _detect_occurrences(entry=entry, trace=word, timestamps=time)
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

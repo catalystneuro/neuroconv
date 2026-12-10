@@ -295,7 +295,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         """Name every analog group's segments and the events half's event types in one ``temporal_alignment``.
 
         An analog group is keyed ``{metadata_key}_{group_key}_{segment_index}``, one key per written
-        ``TimeSeries``. An event type keeps its ``event_type_source_id``, as in every events interface, and is
+        ``TimeSeries``. An event type keeps its ``event_type_id``, as in every events interface, and is
         linked rather than added again, so the events half and the board share one state and a shift of the
         board moves both. Adding the objects reads nothing.
         """
@@ -312,16 +312,16 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
         if self._events_interface is None:
             return
         events_alignment = self._events_interface.temporal_alignment
-        for event_type_source_id in events_alignment.keys():
+        for event_type_id in events_alignment.keys():
             # Two keys alike would replace one object with the other, and a shift meant for one would move the other
-            if event_type_source_id in self._alignment.keys():
+            if event_type_id in self._alignment.keys():
                 raise ValueError(
-                    f"The event type '{event_type_source_id}' has the same temporal alignment key as an analog "
+                    f"The event type '{event_type_id}' has the same temporal alignment key as an analog "
                     f"group of this {type(self).__name__}. Give the event type another name in "
                     "`event_extraction_configuration`."
                 )
             self._alignment._link_time_bearing_object(
-                key=event_type_source_id, time_bearing_object=events_alignment[event_type_source_id]
+                key=event_type_id, time_bearing_object=events_alignment[event_type_id]
             )
 
     @property
@@ -393,7 +393,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
 
         event_tables = dict(metadata["Events"].get("EventTables", {}))
         event_types = {}
-        for group_key, labels_by_event_type_source_id in self._legacy_events_routing.items():
+        for group_key, labels_by_event_type_id in self._legacy_events_routing.items():
             group_metadata = legacy_block.get(group_key, {})
             defaults = default_metadata.get(group_key, {})
             event_tables[group_key] = {
@@ -403,11 +403,11 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
             # `meanings` was appended to the description as a stopgap; it has a real home now, as the
             # per-type description that the writer turns into a MeaningsTable.
             meanings = group_metadata.get("meanings", {})
-            for event_type_source_id, label in labels_by_event_type_source_id.items():
+            for event_type_id, label in labels_by_event_type_id.items():
                 entry = {"event_name": label, "table_metadata_key": group_key}
                 if label in meanings:
                     entry["event_description"] = meanings[label]
-                event_types[event_type_source_id] = entry
+                event_types[event_type_id] = entry
 
         metadata["Events"]["EventTables"] = event_tables
         metadata["Events"][self.metadata_key] = {"event_types": event_types}
@@ -745,7 +745,7 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
                 metadata=metadata,
             )
 
-        if self._events_interface is not None and self._events_interface.get_event_type_source_ids():
+        if self._events_interface is not None and self._events_interface.get_event_type_ids():
             events_metadata = (
                 self._rewrite_legacy_events_metadata(metadata) if self._uses_legacy_digital_path else metadata
             )

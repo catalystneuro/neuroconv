@@ -1911,13 +1911,13 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
     # columns of each, in the order they are written, so an extra or a missing column fails the round trip.
     expected_columns_per_table: dict[str, tuple[str, ...]] | None = None
 
-    #: ``event_type_source_id`` to ``event_name``. Empty means the interface's own names are written.
+    #: ``event_type_id`` to ``event_name``. Empty means the interface's own names are written.
     event_names: dict[str, str] = {}
 
     def edit_metadata(self, metadata: dict) -> dict:
         event_types = metadata["Events"][self.interface.metadata_key]["event_types"]
-        for event_type_source_id, event_name in self.event_names.items():
-            event_types[event_type_source_id]["event_name"] = event_name
+        for event_type_id, event_name in self.event_names.items():
+            event_types[event_type_id]["event_name"] = event_name
         return metadata
 
     def check_read_nwb(self, nwbfile_path: str):
@@ -1939,12 +1939,12 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         written_columns = {table_name: table.colnames for table_name, table in nwbfile.events.items()}
         assert written_columns == self.expected_columns_per_table
 
-        for event_type_source_id in self.interface.get_event_type_source_ids():
-            entry = event_types[event_type_source_id]
+        for event_type_id in self.interface.get_event_type_ids():
+            entry = event_types[event_type_id]
 
             # The table this type routes into, named the way the writer names it: a declared EventTables
             # entry, else the event_name of a type alone on its table, else the shared table_metadata_key.
-            table_metadata_key = entry.get("table_metadata_key", event_type_source_id)
+            table_metadata_key = entry.get("table_metadata_key", event_type_id)
             declared_entry = events_metadata.get("EventTables", {}).get(table_metadata_key)
             sharing_the_table = [
                 source_id
@@ -1967,7 +1967,7 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
                 rows = np.flatnonzero(np.asarray(table[type_column_name][:]) == entry["event_name"])
             written_timestamps = np.asarray(table["timestamp"][:])[rows]
 
-            assert_allclose(written_timestamps, self.interface.get_event_times(event_type_source_id))
+            assert_allclose(written_timestamps, self.interface.get_event_times(event_type_id))
 
         nwbfile.read_io.close()
 

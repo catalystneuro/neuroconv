@@ -264,8 +264,8 @@ class BlackrockEventsInterface(BaseEventsInterface):
         if self._events.comment:
             metadata["NWBFile"]["session_description"] = self._events.comment
 
-        for event_type_source_id, events in self._get_events_data_dict().items():
-            entry = {"event_name": event_type_source_id}
+        for event_type_id, events in self._get_events_data_dict().items():
+            entry = {"event_name": event_type_id}
             if "comment" in events.payload:
                 entry["event_description"] = _COMMENTS_DESCRIPTION
             if "reason" in events.payload:
@@ -304,7 +304,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
                         for reason in reasons
                     },
                 }
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = entry
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = entry
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -325,14 +325,14 @@ class BlackrockEventsInterface(BaseEventsInterface):
             else:
                 events = self._read_packets(entry["event_source"])
             separated = _separate_events({entry_name: entry}, {entry_name: events})
-            for event_type_source_id, event_type_events in separated.items():
-                if event_type_source_id in events_data_dict:
+            for event_type_id, event_type_events in separated.items():
+                if event_type_id in events_data_dict:
                     raise ValueError(
-                        f"Event extraction entries {entry_by_event_type[event_type_source_id]!r} and {entry_name!r} "
-                        f"both produce event type {event_type_source_id!r}. Rename one of the entries."
+                        f"Event extraction entries {entry_by_event_type[event_type_id]!r} and {entry_name!r} "
+                        f"both produce event type {event_type_id!r}. Rename one of the entries."
                     )
-                events_data_dict[event_type_source_id] = event_type_events
-                entry_by_event_type[event_type_source_id] = entry_name
+                events_data_dict[event_type_id] = event_type_events
+                entry_by_event_type[event_type_id] = entry_name
         self._events_data_dict = events_data_dict
         return self._events_data_dict
 
@@ -358,7 +358,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 color=packets["color"],
             )
         timestamps = packets["timestamp"] / self._events.timestamp_resolution
-        return _EventsData(event_type_source_id=source, timestamps=timestamps, payload=payload)
+        return _EventsData(event_type_id=source, timestamps=timestamps, payload=payload)
 
     def _detect_on_digital_inputs(self, entry: dict) -> _EventsData:
         """Read the events of a ``event_detection`` entry on the lines of the digital input port.
@@ -414,7 +414,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             durations = np.full(len(onset_indices), np.nan)
             durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
         return _EventsData(
-            event_type_source_id="digital_inputs",
+            event_type_id="digital_inputs",
             timestamps=timestamps[onset_indices],
             durations=durations,
             payload=payload,
