@@ -14,7 +14,8 @@ _TRANSFORM_CENTER_COLUMNS = [f"center_{axis}" for axis in range(3)]
 
 
 def _read_pose_3d(file_path: Path) -> dict:
-    """Return the keypoints, frame indices, positions, scores and frame transform of a pose-3d CSV.
+    """Return the keypoints, frame indices, positions, scores, errors, camera counts and frame transform of a
+    pose-3d CSV.
 
     The CSV has one row per frame and, for each keypoint, the columns ``<keypoint>_x``, ``_y``, ``_z``, ``_error``,
     ``_ncams`` and ``_score``, then the frame transform ``M_00`` to ``M_22`` and ``center_0`` to ``center_2`` (from
@@ -41,6 +42,8 @@ def _read_pose_3d(file_path: Path) -> dict:
         [table[[f"{name}_{axis}" for axis in "xyz"]].to_numpy(dtype="float64") for name in keypoint_names], axis=1
     )
     scores = table[[f"{name}_score" for name in keypoint_names]].to_numpy(dtype="float64")
+    errors = table[[f"{name}_error" for name in keypoint_names]].to_numpy(dtype="float64")
+    camera_counts = table[[f"{name}_ncams" for name in keypoint_names]].to_numpy(dtype="float64")
 
     transform = None
     if columns.issuperset(_TRANSFORM_MATRIX_COLUMNS + _TRANSFORM_CENTER_COLUMNS):
@@ -54,6 +57,8 @@ def _read_pose_3d(file_path: Path) -> dict:
         frame_indices=table["fnum"].to_numpy(dtype="int64"),
         positions=positions,  # (n_frames, n_keypoints, 3)
         scores=scores,  # (n_frames, n_keypoints)
+        errors=errors,  # (n_frames, n_keypoints)
+        camera_counts=camera_counts,  # (n_frames, n_keypoints), float since Anipose writes NaN in it
         transform=transform,
     )
 
