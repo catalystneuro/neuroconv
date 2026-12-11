@@ -190,6 +190,7 @@ type ``task_events``:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {"task_events": {"event_source": "events"}}
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_times("task_events").round(2).tolist()
@@ -200,6 +201,7 @@ recording does not have raises an error that lists the names it has:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> MockEventsInterface(event_extraction_configuration={"trials": {"event_source": "other"}})
     Traceback (most recent call last):
         ...
@@ -210,18 +212,19 @@ table. That is, the source was there and nothing happened on it:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {"unused_input": {"event_source": "silent"}}
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_times("unused_input").size
     0
 
-Without a configuration, an interface writes its default event types: what the format provides,
-usually one table per source that has events, and no empty tables. Some interfaces have no default and
-need a configuration, and the page of each format says what its default is. To leave out the sources
-with no events, the interface reads the events of every source when it is constructed. This is slow on
-a long recording.
-With a configuration, the interfaces that read sampled signals check the entries against the header of
-the file and read the samples only when the file is written.
+The default is usually one table per source that has events. Some interfaces require a configuration.
+The gallery page for each format describes its default.
+
+Without a configuration, an interface may need to read the recording to determine which sources have
+events. This can be slow on long recordings. With an explicit configuration, NeuroConv attempts to
+defer reading the samples until the events are needed. How much work can be deferred depends on the
+format.
 
 Options of one format
 ---------------------
@@ -305,6 +308,7 @@ line 1:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "digital_port",
@@ -334,6 +338,7 @@ An entry on an analog source states its conditioning and takes no ``lines``:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "stimulus": {
     ...         "event_source": "analog",
@@ -382,6 +387,7 @@ edges to the other sample.
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "camera_exposure": {
     ...         "event_source": "digital_port",
@@ -447,6 +453,7 @@ This entry reads the code on lines 0 and 1 each time line 2 rises, as in the pic
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "trial_condition": {
     ...         "event_source": "digital_port",
@@ -480,6 +487,7 @@ the synthetic recording holds the changes of two lines:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {"digital_input": {"event_source": "line_changes"}}
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.create_nwbfile().events["DigitalInput"].to_dataframe().reset_index(drop=True)
@@ -499,6 +507,7 @@ the line, and with an ``end`` it pairs each onset with the next end on the same 
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "reward_window": {
     ...         "event_source": "line_changes",
@@ -533,6 +542,7 @@ entry below is the event type of one outcome:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
     ...     "go_trial": {"event_source": "events", "event_selection": {"outcome": [0]}},
     ...     "no_go_trial": {"event_source": "events", "event_selection": {"outcome": [1]}},
@@ -578,6 +588,7 @@ the strobed codes of the detection section and write one event type per code:
 
 .. code-block:: python-console
 
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> strobed_code = {"lines": [0, 1], "on_strobe": {"line": 2, "onset": "rising"}}
     >>> configuration = {
     ...     "left_trial": {
@@ -625,35 +636,38 @@ A configuration states parameters. Anything that needs an algorithm is out of it
 - an adaptive or drifting threshold, or one derived per trial
 - peak detection, template matching, or anything reading the history of the trace
 
-Configure what the configuration can express, take those times out, refine them in your own code, and
-write the result with the pynwb API. Build the file with the interface, add your own ``EventsTable`` to
-it, and write it:
+For peak detection or hysteresis, work from the original trace. If your rule only needs event times,
+get them with ``get_event_times()``. Here a rise on line 0 counts as a lever press, and we ignore
+further rises for 0.5 s after each press.
 
 .. code-block:: python
 
     from pynwb.event import EventsTable
 
     from neuroconv.tools.nwb_helpers import configure_and_write_nwbfile
+    from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
 
-    # Everything the interface can do on its own.
-    nwbfile = interface.create_nwbfile(metadata=metadata)
+    configuration = {
+        "lever_rise": {
+            "event_source": "digital_port",
+            "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+        },
+    }
+    interface = MockEventsInterface(event_extraction_configuration=configuration)
+    nwbfile = interface.create_nwbfile()
 
-    # The times the configuration resolved to, refined however you need.
-    times = interface.get_event_times("lever_press")
-    onsets, durations = your_event_detection_pipeline(times)
-
-    # Your own table, added to the same file.
-    table = EventsTable(name="LeverPresses", description="Lever presses, from your own detection.")
-    for onset, duration in zip(onsets, durations):
-        # check_ragged=False keeps the fill linear: without it hdmf rescans the whole column on
-        # every add_row, and every value here is a scalar so the check can only answer False.
-        table.add_row(timestamp=onset, duration=duration, check_ragged=False)
+    table = EventsTable(name="LeverPresses", description="Lever presses at least 0.5 seconds apart.")
+    last_press = float("-inf")
+    for time in interface.get_event_times("lever_rise"):
+        if time - last_press >= 0.5:
+            table.add_row(timestamp=time)
+            last_press = time
     nwbfile.add_events_table(table)
-
     configure_and_write_nwbfile(nwbfile, nwbfile_path="session.nwb")
 
-``add_events_table`` puts the table in ``nwbfile.events``. That is where the events interfaces write
-too. So a file assembled this way has the same layout as one written entirely by NeuroConv.
+``add_events_table`` puts ``LeverPresses`` beside ``LeverRise`` in ``nwbfile.events``. ``LeverRise`` holds
+all three rises at 0.1, 0.5 and 0.9 s. ``LeverPresses`` holds the two that count as presses at 0.1 and
+0.9 s.
 
 Limitations and gotchas
 -----------------------
