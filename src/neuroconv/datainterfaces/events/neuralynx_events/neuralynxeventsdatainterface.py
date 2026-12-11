@@ -8,7 +8,7 @@ from ...ecephys.neuralynx._neuralynx_events_reader import read_event_file
 from ....tools.events import _separate_events
 from ....utils import DeepDict
 
-_EVENT_TYPE_ID = "event_records"
+_EVENT_TYPE_ID = "events"
 
 _COLUMNS = {
     "event_id": {
