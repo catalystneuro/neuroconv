@@ -151,6 +151,34 @@ def _infer_nan_timestamps(timestamps):
     return timestamps
 
 
+def _read_csv(file_path: FilePath) -> pd.DataFrame:
+    """
+    Read a DeepLabCut CSV output file.
+
+    DeepLabCut writes three header rows (``scorer``, ``bodyparts``, ``coords``) for a single-animal project
+    and four (``scorer``, ``individuals``, ``bodyparts``, ``coords``) for a multi-animal one. Reading a
+    multi-animal file with three header rows turns the ``coords`` row into data, so the number of header rows
+    is taken from the label of the second row.
+
+    Parameters
+    ----------
+    file_path : FilePath
+        Path to the CSV file written by DeepLabCut.
+
+    Returns
+    -------
+    pd.DataFrame
+        The pose estimation table, with one column level per header row.
+    """
+    with open(file_path, "r", encoding="utf-8") as file:
+        file.readline()
+        second_row_label = file.readline().split(",", 1)[0].strip()
+    number_of_header_rows = 4 if second_row_label == "individuals" else 3
+
+    # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
+    return pd.read_csv(file_path, header=list(range(number_of_header_rows)), index_col=0, float_precision="round_trip")
+
+
 def _ensure_individuals_in_header(df, individual_name: str):
     """
     Ensure that the 'individuals' column is present in the header of the given DataFrame.

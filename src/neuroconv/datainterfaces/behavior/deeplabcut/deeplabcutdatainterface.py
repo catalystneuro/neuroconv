@@ -50,6 +50,8 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         FileNotFoundError
             If the file does not exist.
         """
+        from ._dlc_utils import _read_csv
+
         file_path = Path(file_path)
 
         if not file_path.exists():
@@ -59,8 +61,7 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if ".h5" in file_path.suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in file_path.suffixes:
-            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
+            df = _read_csv(file_path)
         else:
             raise IOError(f"The file {file_path} passed in is not a valid DeepLabCut output data file.")
 
@@ -417,6 +418,7 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
             _get_edges_from_config,
             _get_graph_edges,
             _get_video_info_from_config_file,
+            _read_csv,
         )
 
         # Extract information from the DeepLabCut data
@@ -426,8 +428,7 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if ".h5" in Path(file_path).suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in Path(file_path).suffixes:
-            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
+            df = _read_csv(file_path)
 
         # Ensure individuals in header if needed
         df = _ensure_individuals_in_header(df, self.subject_name)
@@ -633,14 +634,13 @@ class DeepLabCutInterface(BasePoseEstimationInterface):
         if self._animal_dataframe is not None:
             return self._animal_dataframe
 
-        from ._dlc_utils import _ensure_individuals_in_header
+        from ._dlc_utils import _ensure_individuals_in_header, _read_csv
 
         file_path = Path(self.source_data["file_path"])
         if ".h5" in file_path.suffixes:
             df = pd.read_hdf(file_path)
         elif ".csv" in file_path.suffixes:
-            # Round-trip parsing reads each value as the float DeepLabCut wrote, whatever the pandas version
-            df = pd.read_csv(file_path, header=[0, 1, 2], index_col=0, float_precision="round_trip")
+            df = _read_csv(file_path)
         df = _ensure_individuals_in_header(df, self.subject_name)
         self._animal_dataframe = df.xs(self.subject_name, level="individuals", axis=1)
         return self._animal_dataframe
