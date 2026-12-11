@@ -86,7 +86,7 @@ class PlexonEventsInterface(BaseEventsInterface):
         def read_source(source: str) -> _EventsData:
             timestamps, words = native_events[source]
             payload = {} if words is None else {_STROBED_WORD: words}
-            return _EventsData(event_type_source_id=source, timestamps=timestamps, payload=payload)
+            return _EventsData(event_type_id=source, timestamps=timestamps, payload=payload)
 
         populated_sources = (source for source, (timestamps, _) in native_events.items() if timestamps.size)
         self._events_data_dict = _select_plexon_events(populated_sources, configuration, read_source)

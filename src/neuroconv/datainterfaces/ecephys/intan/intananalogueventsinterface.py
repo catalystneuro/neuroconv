@@ -105,7 +105,7 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         streams = cls._read_adc_streams(str(file_path), saved_files_are_split=False)
         return [str(channel) for recording in streams.values() for channel in recording.get_channel_ids()]
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names."""
         return list(self._event_extraction_configuration)
 
@@ -113,10 +113,10 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         """Seed one event type per configured entry without reading the ADC trace."""
         metadata = super().get_metadata()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for event_type_source_id in self.get_event_type_source_ids():
-            event_types[event_type_source_id] = {
-                "event_name": event_type_source_id,
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            event_types[event_type_id] = {
+                "event_name": event_type_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -126,7 +126,7 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
             return self._events_data_dict
 
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             recording = self._recording_extractors[self._channel_streams[entry["event_source"]]]
             trace = recording.get_traces(channel_ids=[entry["event_source"]])[:, 0]
             onsets, durations, payload = _detect_occurrences(
@@ -134,8 +134,8 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
                 trace=trace,
                 timestamps=partial(recording.sample_index_to_time, segment_index=0),
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id, timestamps=onsets, durations=durations, payload=payload
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id, timestamps=onsets, durations=durations, payload=payload
             )
 
         self._events_data_dict = events_data_dict

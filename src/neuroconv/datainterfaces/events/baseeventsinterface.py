@@ -1,3 +1,4 @@
+import warnings
 from abc import abstractmethod
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
@@ -17,14 +18,14 @@ class _EventsData:
     """One event type's occurrences: the IO-independent internal representation (events taxonomy, Layer 3).
 
     Format-agnostic; every event source maps into this, independent of both the source format and NWB.
-    Self-contained: it carries its own ``event_type_source_id`` (the type's identity) alongside the
+    Self-contained: it carries its own ``event_type_id`` (the type's identity) alongside the
     Extent (``timestamps`` and, for an interval type, ``durations``) and the Payload (``payload``, a
     typed field-map). :meth:`BaseEventsInterface._get_events_data_dict` returns these in a dict keyed by
-    ``event_type_source_id`` for convenient grouping; that key mirrors the object's own field.
+    ``event_type_id`` for convenient grouping; that key mirrors the object's own field.
 
     Attributes
     ----------
-    event_type_source_id : str
+    event_type_id : str
         The source's own handle for this event type (e.g. a TDT epoc name), meaning-free. It is the join
         key to the metadata ``event_types`` entry, whose ``event_name``/``event_description`` supply the
         human-facing name and meaning.
@@ -44,11 +45,11 @@ class _EventsData:
         event type, so two streams may reuse the same field name.
     missing_values : dict[str, object]
         The value a payload field holds where the source states none, keyed by field, for a field whose
-        dtype has no missing value of its own (``-1`` in an integer field). ``separation`` and
-        ``event_selection`` treat it as missing, like ``None`` and NaN.
+        dtype has no missing value of its own (``-1`` in an integer field). ``event_selection`` treats it
+        as missing, like ``None`` and NaN.
     """
 
-    event_type_source_id: str
+    event_type_id: str
     timestamps: np.ndarray
     durations: np.ndarray | None = None
     payload: dict[str, np.ndarray] = field(default_factory=dict)
@@ -66,7 +67,7 @@ class BaseEventsInterface(BaseDataInterface):
     objects inside ``nwbfile.events``.
 
     The metadata lives under a per-interface ``metadata_key`` as an ``event_types`` block, one entry
-    per event type keyed by its ``event_type_source_id``. Each entry carries a required ``event_name``
+    per event type keyed by its ``event_type_id``. Each entry carries a required ``event_name``
     (seeded from the source id) and an optional ``event_description``: a source carries handles, not
     prose, so an interface that reads no description omits the key rather than inventing one, and the
     writer treats an absent description as empty. It also carries
@@ -100,7 +101,7 @@ class BaseEventsInterface(BaseDataInterface):
         # coerced once even though get_metadata, add_to_nwbfile, and alignment all read it.
         self._events_data_dict = None
         self._alignment = _TemporalAlignment()
-        for source_id in self.get_event_type_source_ids():
+        for source_id in self.get_event_type_ids():
             self._alignment._add_time_bearing_object(
                 key=source_id,
                 get_native_times=lambda source_id=source_id: self._get_events_data_dict()[source_id].timestamps,
@@ -175,12 +176,6 @@ class BaseEventsInterface(BaseDataInterface):
                     f"Supported operations: {supported_operations}."
                 )
 
-            if "event_selection" in entry and "separation" in entry:
-                raise ValueError(
-                    f"Event extraction entry {entry_name!r} sets both 'event_selection' and 'separation'. An entry "
-                    "with 'event_selection' is one event type, so it takes no 'separation'."
-                )
-
             detection = entry.get("event_detection")
             if detection is not None:
                 if "signal_conditioning" in supported_operations and "signal_conditioning" not in entry:
@@ -210,13 +205,13 @@ class BaseEventsInterface(BaseDataInterface):
     def temporal_alignment(self):
         return self._alignment
 
-    def _get_event_durations(self, event_type_source_id: str) -> np.ndarray | None:
+    def _get_event_durations(self, event_type_id: str) -> np.ndarray | None:
         """The durations of one event type on this interface's current clock, ``None`` for a type without any."""
-        return self.temporal_alignment[event_type_source_id].get_durations()
+        return self.temporal_alignment[event_type_id].get_durations()
 
     @abstractmethod
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
-        """Return the internal event representation, keyed by ``event_type_source_id``.
+        """Return the internal event representation, keyed by ``event_type_id``.
 
         Coerces the backend (a source file or an intermediate reader, e.g. the ``tdt`` reader) into
         the standard representation on the first call, and returns the cached
@@ -228,15 +223,15 @@ class BaseEventsInterface(BaseDataInterface):
         Returns
         -------
         dict[str, _EventsData]
-            Maps each ``event_type_source_id`` (the source's own handle for an event type, e.g. a TDT
+            Maps each ``event_type_id`` (the source's own handle for an event type, e.g. a TDT
             epoc name) to its :class:`_EventsData` (timestamps, optional durations, typed
             payload field-map). The writer joins this to the metadata by key: the ``event_types``
-            entry keyed by the same ``event_type_source_id``, and each of its ``columns`` keyed by a
+            entry keyed by the same ``event_type_id``, and each of its ``columns`` keyed by a
             ``field_source_id`` in this record's ``payload``.
         """
         raise NotImplementedError("Event interfaces must implement `_get_events_data_dict`.")
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """Return the identifiers of the event types this interface reads, in the order it reports them.
 
         The handles :meth:`get_event_times` takes, and the keys of the metadata's ``event_types`` block,
@@ -254,7 +249,19 @@ class BaseEventsInterface(BaseDataInterface):
         """
         return list(self._get_events_data_dict())
 
-    def get_event_times(self, event_type_source_id: str) -> np.ndarray:
+    def get_event_type_source_ids(self) -> list[str]:
+        """Deprecated and will be removed in v0.13.0. Use :meth:`get_event_type_ids` instead."""
+        warnings.warn(
+            "'get_event_type_source_ids' is deprecated and will be removed in v0.13.0. "
+            "Use 'get_event_type_ids' instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return self.get_event_type_ids()
+
+    def get_event_times(
+        self, event_type_id: str | None = None, *, event_type_source_id: str | None = None
+    ) -> np.ndarray:
         """Return the onset times of one configured event type, writing nothing.
 
         The read that a line used as a clock calls for: a camera's frame-out pulse or an alignment pulse
@@ -274,12 +281,14 @@ class BaseEventsInterface(BaseDataInterface):
 
         Parameters
         ----------
-        event_type_source_id : str
-            The identifier of the event type, as :meth:`get_event_type_source_ids` reports it. Not the
+        event_type_id : str
+            The identifier of the event type, as :meth:`get_event_type_ids` reports it. Not the
             metadata ``event_name``, which is the editable display name and which the interface never
             sees, since it hands out metadata and keeps none. Setting ``event_name`` on a spec in
             ``detection_configuration`` is what makes the identifier readable, since a named spec is
             addressed by that name.
+        event_type_source_id : str, optional
+            Deprecated and will be removed in v0.13.0. Use ``event_type_id`` instead.
 
         Returns
         -------
@@ -291,15 +300,23 @@ class BaseEventsInterface(BaseDataInterface):
         KeyError
             If no event type resolves to that identifier, naming the ones that do.
         """
+        if event_type_source_id is not None:
+            warnings.warn(
+                "'event_type_source_id' is deprecated and will be removed in v0.13.0. Use 'event_type_id' instead.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            event_type_id = event_type_source_id
+
         events_data_dict = self._get_events_data_dict()
 
-        if event_type_source_id not in events_data_dict:
+        if event_type_id not in events_data_dict:
             raise KeyError(
-                f"No event type '{event_type_source_id}' in {type(self).__name__}. This interface reads "
-                f"{sorted(events_data_dict)}, which get_event_type_source_ids lists."
+                f"No event type '{event_type_id}' in {type(self).__name__}. This interface reads "
+                f"{sorted(events_data_dict)}, which get_event_type_ids lists."
             )
 
-        return self.temporal_alignment[event_type_source_id].get_times()
+        return self.temporal_alignment[event_type_id].get_times()
 
     def get_metadata_schema(self) -> dict:
         """
@@ -342,7 +359,7 @@ class BaseEventsInterface(BaseDataInterface):
             "additionalProperties": {
                 "type": "object",
                 "properties": {
-                    # One entry per event type, keyed by event_type_source_id.
+                    # One entry per event type, keyed by event_type_id.
                     "event_types": {
                         "type": "object",
                         "additionalProperties": {
@@ -352,12 +369,12 @@ class BaseEventsInterface(BaseDataInterface):
                                 # The type's name and description. Dual role: name/describe the auto-created
                                 # table when the type is solo; label/mean the type in the ``event_type``
                                 # discriminator when merged. event_name is seeded from the
-                                # event_type_source_id; event_description is optional, since a source that
+                                # event_type_id; event_description is optional, since a source that
                                 # carries no description has none to report (absent is treated as empty).
                                 "event_name": {"type": "string"},
                                 "event_description": {"type": "string"},
                                 # Which table this type routes into (grouping). Optional; defaults to the
-                                # event_type_source_id, i.e. the type gets its own table.
+                                # event_type_id, i.e. the type gets its own table.
                                 "table_metadata_key": {"type": "string"},
                                 # value columns, keyed by field_source_id (a payload field); {} = timestamp-only
                                 "columns": {
@@ -400,7 +417,7 @@ class BaseEventsInterface(BaseDataInterface):
     def add_to_nwbfile(self, nwbfile: NWBFile, metadata: dict | None = None) -> None:
         """Write the events as ``pynwb.event.EventsTable`` objects inside ``nwbfile.events``.
 
-        Event types are grouped by ``table_metadata_key`` (which defaults to the ``event_type_source_id``,
+        Event types are grouped by ``table_metadata_key`` (which defaults to the ``event_type_id``,
         so by default each type gets its own table). A **solo** type (one type, no ``EventTables`` entry)
         becomes a table whose object name is the type's ``event_name`` CamelCased and whose description is
         its ``event_description``. A **merge** (several types on one key, a declared ``EventTables`` entry,
@@ -433,12 +450,12 @@ class BaseEventsInterface(BaseDataInterface):
         )
 
     def _get_aligned_events_data_dict(self) -> dict[str, _EventsData]:
-        """Return the events keyed by ``event_type_source_id``, with timestamps and durations on the current clock."""
+        """Return the events keyed by ``event_type_id``, with timestamps and durations on the current clock."""
         return {
-            event_type_source_id: replace(
+            event_type_id: replace(
                 event,
-                timestamps=self.get_event_times(event_type_source_id),
-                durations=self._get_event_durations(event_type_source_id),
+                timestamps=self.get_event_times(event_type_id),
+                durations=self._get_event_durations(event_type_id),
             )
-            for event_type_source_id, event in self._get_events_data_dict().items()
+            for event_type_id, event in self._get_events_data_dict().items()
         }

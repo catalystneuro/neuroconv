@@ -137,12 +137,12 @@ class DoricEventsInterface(BaseEventsInterface):
             # With no configuration a line gets a table only when it has events, so the lines are read here.
             self._events_data_dict = None
             events_data_dict = {
-                event_type_source_id: events
-                for event_type_source_id, events in self._get_events_data_dict().items()
+                event_type_id: events
+                for event_type_id, events in self._get_events_data_dict().items()
                 if len(events.timestamps)
             }
             self._event_extraction_configuration = {
-                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+                event_type_id: configuration[event_type_id] for event_type_id in events_data_dict
             }
 
         super().__init__(
@@ -153,7 +153,7 @@ class DoricEventsInterface(BaseEventsInterface):
         # The base class empties the cache, so the events of a default run are kept instead of read again.
         self._events_data_dict = events_data_dict
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -296,15 +296,15 @@ class DoricEventsInterface(BaseEventsInterface):
         if session_start_time is not None:
             metadata["NWBFile"]["session_start_time"] = session_start_time
 
-        # Each event_type_source_id resolved from the configuration is its own event type, and event_name
+        # Each event_type_id resolved from the configuration is its own event type, and event_name
         # (the human-facing label) defaults to that identifier. A .doric file ships no meaning for a line,
         # so only the name and the columns of the change are seeded here. With a configuration the entries
         # come from it and no line is read: the event types are what was asked for, also a line that never
         # fired. With no configuration they are the lines with events, read when the interface was constructed.
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id,
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": event_type_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -322,7 +322,7 @@ class DoricEventsInterface(BaseEventsInterface):
 
         events_data_dict = {}
         with h5py.File(self._file_path, "r") as f:
-            for event_type_source_id, entry in self._event_extraction_configuration.items():
+            for event_type_id, entry in self._event_extraction_configuration.items():
                 line = entry["event_detection"]["lines"][0]
                 _, paths = self._source_lines[entry["event_source"]][line]
                 # Doric stores each line as its own 0/1 dataset. Placing it back at its position on the
@@ -333,8 +333,8 @@ class DoricEventsInterface(BaseEventsInterface):
                     trace=word,
                     timestamps=np.asarray(f[paths["time_path"]][:], dtype="float64"),
                 )
-                events_data_dict[event_type_source_id] = _EventsData(
-                    event_type_source_id=event_type_source_id,
+                events_data_dict[event_type_id] = _EventsData(
+                    event_type_id=event_type_id,
                     timestamps=onsets,
                     durations=durations,
                     payload=payload,

@@ -183,7 +183,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         if session_start_time is not None:
             metadata["NWBFile"].update(session_start_time=session_start_time)
 
-        for event_type_source_id, event in self._get_events_data_dict().items():
+        for event_type_id, event in self._get_events_data_dict().items():
             # The columns are seeded from what the payload carries. What the file states about itself is
             # stated here (the sign of a state is the edge direction, a full word is the latched port);
             # what only the experimenter knows (which wire is the reward line) is left for the metadata.
@@ -222,8 +222,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 }
             if "text" in event.payload:
                 columns["text"] = {"column_name": "text", "description": "The text of this message."}
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": self._default_event_names.get(event_type_source_id, event_type_source_id),
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": self._default_event_names.get(event_type_id, event_type_id),
                 "columns": columns,
             }
         return metadata
@@ -244,7 +244,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             if stream_name not in records_by_stream:
                 records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
             timestamps, payload = records_by_stream[stream_name]
-            records = _EventsData(event_type_source_id=entry_name, timestamps=timestamps, payload=payload)
+            records = _EventsData(event_type_id=entry_name, timestamps=timestamps, payload=payload)
             if "event_detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
@@ -269,7 +269,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                     closed = end_indices >= 0
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
                 records = _EventsData(
-                    event_type_source_id=entry_name,
+                    event_type_id=entry_name,
                     timestamps=timestamps[onset_indices],
                     durations=durations,
                     payload=detected_payload,

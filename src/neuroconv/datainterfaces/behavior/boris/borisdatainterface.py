@@ -310,9 +310,7 @@ class BORISInterface(BaseEventsInterface):
             behavior = self._project.behaviors.get(code)
             is_point = behavior is None or behavior.behavior_type == "point"
 
-            onsets = (
-                np.array([occurrence.onset for occurrence in occurrences], dtype=float) + self._observation.time_offset
-            )
+            onsets = np.array([occurrence.onset for occurrence in occurrences], dtype=float)
             # A point behavior has no extent at all, which is `None`; a state behavior always has the
             # column, carrying `NaN` for a bout whose stop was never scored.
             durations = None
@@ -349,7 +347,7 @@ class BORISInterface(BaseEventsInterface):
                         payload[f"stop_{column_name}"] = column
 
             events_data_dict[code] = _EventsData(
-                event_type_source_id=code, timestamps=onsets, durations=durations, payload=payload
+                event_type_id=code, timestamps=onsets, durations=durations, payload=payload
             )
         self._events_data_dict = events_data_dict
         return self._events_data_dict

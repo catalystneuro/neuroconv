@@ -176,19 +176,19 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             # With no configuration a line gets a table only when it has events, so the lines are read here.
             self._events_data_dict = None
             events_data_dict = {
-                event_type_source_id: events
-                for event_type_source_id, events in self._get_events_data_dict().items()
+                event_type_id: events
+                for event_type_id, events in self._get_events_data_dict().items()
                 if len(events.timestamps)
             }
             self._event_extraction_configuration = {
-                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+                event_type_id: configuration[event_type_id] for event_type_id in events_data_dict
             }
 
         super().__init__(folder_path=folder_path, verbose=verbose)
         # The base class empties the cache, so the events of a default run are kept instead of read again.
         self._events_data_dict = events_data_dict
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing; none for ``{}``."""
         return list(self._event_extraction_configuration)
 
@@ -275,10 +275,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             if descriptor["kind"] != "word":
                 continue
             for line in descriptor["bits"]:
-                event_type_source_id = (
-                    signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}"
-                )
-                event_extraction_configuration[event_type_source_id] = {
+                event_type_id = signal_source_id if len(descriptor["bits"]) == 1 else f"{signal_source_id}_bit{line}"
+                event_extraction_configuration[event_type_id] = {
                     "event_source": signal_source_id,
                     "event_detection": {"lines": [line], "on_change": {"onset": "either"}},
                 }
@@ -296,7 +294,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
 
         event_extraction_configuration = {}
-        for event_type_source_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
+        for event_type_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
             onset, end = on_change_by_reading[spec["detection"]]
             detection = {"on_change": {"onset": onset} if end is None else {"onset": onset, "end": end}}
             entry = {"event_source": signal_source_id}
@@ -308,7 +306,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             if "event_time_convention" in spec:
                 detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
             entry["event_detection"] = detection
-            event_extraction_configuration[event_type_source_id] = entry
+            event_extraction_configuration[event_type_id] = entry
         return event_extraction_configuration
 
     def get_metadata(self) -> DeepDict:
@@ -319,10 +317,10 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
         The NIDQ board ships no meaning for a line, so the name and the columns of the change are seeded.
         """
         metadata = super().get_metadata()
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id,
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": event_type_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -345,7 +343,7 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
 
         events_data_dict = {}
         traces = {}  # read once per signal, however many entries take it as their source
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             signal_source_id = entry["event_source"]
             if signal_source_id not in traces:
                 channel_id = self._available_signals[signal_source_id]["channel_id"]
@@ -360,8 +358,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
                 trace=traces[signal_source_id],
                 timestamps=self.recording_extractor.sample_index_to_time,
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

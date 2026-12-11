@@ -18,7 +18,7 @@ metadata is written under such various configurations.
 
 For user-facing instructions on annotating events, see :ref:`annotate_events_metadata`.
 
-Throughout this document, ``event_type_source_id`` means whatever the source format (or its reader) uses to
+Throughout this document, ``event_type_id`` means whatever the source format (or its reader) uses to
 identify a type of event (licking, a camera frame onset, a reward). It may be a human-readable
 label, an internal numeric code, or a store or line name (e.g. a TDT store ``PtAB``, a NIDQ line
 ``XD0``); its form varies by format.
@@ -31,7 +31,7 @@ The events metadata system follows the same core principles as every modality (s
 
 1. **Dictionary-Based Organization.** Everything lives under ``metadata["Events"]``, dict-keyed at
    every level: each interface is namespaced by its ``metadata_key``, each event type within it by
-   its ``event_metadata_key`` (defaulting to the source's ``event_type_source_id``) under an
+   its ``event_metadata_key`` (defaulting to the source's ``event_type_id``) under an
    ``event_types`` block. Each event type carries a required ``event_name`` and an optional
    ``event_description``, and optionally a ``table_metadata_key`` naming a shared output table it
    joins. Keying every level lets several interfaces run in one conversion without clashing, and is
@@ -94,7 +94,7 @@ codes and the constant-value ``PC0_`` marker are from TDT demo tanks.
 
         "tdt_session": {                              # interface 1 (a TDT tank), keyed by its metadata_key
             "event_types": {
-                "PtAB": {                             # one entry per event_type_source_id (a TDT epoc store code)
+                "PtAB": {                             # one entry per event_type_id (a TDT epoc store code)
                     "event_name": "port_entries",      # solo: names its own table -> "PortEntries"
                     "event_description": "Nose-poke port entries, coded by port.",
                     "columns": {
@@ -156,7 +156,7 @@ value lets the caller pick a stable, readable name, or deliberately reuse a key.
 :ref:`metadata_key_naming` for the cross-modality rule.
 
 Its **role is disambiguation across interfaces**: every interface's columns live under its own
-``metadata_key``, so two interfaces can expose the same ``event_type_source_id`` (two tanks both with a
+``metadata_key``, so two interfaces can expose the same ``event_type_id`` (two tanks both with a
 store ``PtAB``, two boards both with a line ``XD0``) and never collide, because the full address
 includes the namespace: ``metadata["Events"][metadata_key]["event_types"][...]``.
 
@@ -171,7 +171,7 @@ The event_metadata_key
 ----------------------
 
 Inside an interface's ``event_types`` block, each event type is keyed by an ``event_metadata_key``,
-which defaults to its ``event_type_source_id``. It is **what you use to reach and edit one event type's
+which defaults to its ``event_type_id``. It is **what you use to reach and edit one event type's
 metadata**, and its entry holds the type's name and description, its (optional) table routing, and its
 value columns:
 
@@ -195,14 +195,14 @@ value columns:
 An entry holds:
 
 - ``event_name`` (required) and ``event_description`` (optional) , the type's name and description.
-  Interfaces seed ``event_name`` from the ``event_type_source_id`` and omit ``event_description``,
+  Interfaces seed ``event_name`` from the ``event_type_id`` and omit ``event_description``,
   which a source does not carry. They have a **dual role by layout**: when the type has
   its own table (the default), ``event_name`` becomes that table's NWB object name (CamelCased) and
   ``event_description`` its table description; when the type is pooled into a shared table (a merge),
   ``event_name`` becomes the type's label in that table's ``event_type`` discriminator column and
   ``event_description`` the meaning of that label in the column's ``MeaningsTable``.
 - ``table_metadata_key`` (optional) , which output table the event type is written into; defaults to
-  the ``event_type_source_id`` so the type gets its own table. Set it only to merge (see :ref:`The
+  the ``event_type_id`` so the type gets its own table. Set it only to merge (see :ref:`The
   table_metadata_key <events_handling_tables>`).
 - ``columns`` , the value columns of the event type, keyed by ``field_source_id``. An absent or empty
   ``columns`` map is a timestamps-only event; a populated one carries the event's payload.
@@ -234,7 +234,7 @@ The table_metadata_key
 
 ``table_metadata_key`` identifies an output table. Unlike the other keys (which *nest* metadata under
 them), this one is a **reference**: an event type names, in its ``table_metadata_key`` field, the
-table it is written into. It is **optional** and defaults to the ``event_type_source_id``, so by
+table it is written into. It is **optional** and defaults to the ``event_type_id``, so by
 default each event type routes to its own table.
 
 A **solo** event type (the only one routing to its table) needs no ``EventTables`` entry at all: the

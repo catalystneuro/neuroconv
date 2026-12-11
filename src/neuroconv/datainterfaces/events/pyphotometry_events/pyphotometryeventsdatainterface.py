@@ -126,12 +126,12 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             # With no configuration a line gets a table only when it has events, so the lines are read here.
             self._events_data_dict = None
             events_data_dict = {
-                event_type_source_id: events
-                for event_type_source_id, events in self._get_events_data_dict().items()
+                event_type_id: events
+                for event_type_id, events in self._get_events_data_dict().items()
                 if len(events.timestamps)
             }
             self._event_extraction_configuration = {
-                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+                event_type_id: configuration[event_type_id] for event_type_id in events_data_dict
             }
 
         super().__init__(
@@ -149,7 +149,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             header = _read_header(stream)
         return ["digital"] if _digital_input_count(header, _get_layout(header)) > 0 else []
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -181,15 +181,15 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
         if subject_id:
             metadata["Subject"]["subject_id"] = subject_id
 
-        # Each event_type_source_id resolved from the configuration is its own event type, and event_name
+        # Each event_type_id resolved from the configuration is its own event type, and event_name
         # (the human-facing label) defaults to that identifier. A .ppd carries no meaning for a line, not
         # even a label, so only the name and the columns of the change are seeded here. With a configuration
         # the entries come from it, also for a line that never fired. With no configuration they are the lines
         # with events, read when the interface was constructed.
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id,
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": event_type_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -203,7 +203,7 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             return self._events_data_dict
 
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             line = entry["event_detection"]["lines"][0]
             digital_signal = self._digital_signals[line]
 
@@ -218,8 +218,8 @@ class PyPhotometryEventsInterface(BaseEventsInterface):
             # source lets the entry address the line as it would in a word.
             word = np.asarray(digital_signal.data).astype("uint8") << line
             onsets, durations, payload = _detect_occurrences(entry=entry, trace=word, timestamps=read_clock)
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

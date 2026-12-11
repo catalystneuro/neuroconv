@@ -44,7 +44,7 @@ default table:
     ...     },
     ... }
     >>> interface = NeuralynxEventsInterface(file_path=file_path, event_extraction_configuration=event_extraction_configuration)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['port_2']
 
 .. seealso::

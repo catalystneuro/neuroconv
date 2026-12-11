@@ -150,7 +150,7 @@ class CSVEventsInterface(BaseEventsInterface):
         """One input table, including when it has a header but no occurrences."""
         return ["table"]
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """One type per distinct label, in first-appearance order, or the file stem when the file is one type.
 
         A CSV has no header that lists its types, so this is a pass over the label column, cached with the
@@ -271,11 +271,11 @@ class CSVEventsInterface(BaseEventsInterface):
 
         # Declare the structure the CSV carries: which event types exist, their source-derived names,
         # and any value columns' names. The type seeds the editable event_name and, by default, its own table.
-        for event_type_source_id in self.get_event_type_source_ids():
-            entry = {"event_name": event_type_source_id}
+        for event_type_id in self.get_event_type_ids():
+            entry = {"event_name": event_type_id}
             if columns:
                 entry["columns"] = deepcopy(columns)
-            event_types[event_type_source_id] = entry
+            event_types[event_type_id] = entry
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -300,20 +300,20 @@ class CSVEventsInterface(BaseEventsInterface):
                 file_stem = Path(self.source_data["file_path"]).stem
                 payload = {str(column): values[column] for column in value_columns}
                 events_data_dict[file_stem] = _EventsData(
-                    event_type_source_id=file_stem,
+                    event_type_id=file_stem,
                     timestamps=timestamps,
                     durations=durations,
                     payload=payload,
                 )
         else:
             for value in pd.unique(labels):
-                event_type_source_id = str(value)
+                event_type_id = str(value)
                 mask = labels == value
                 if not mask.any():
                     continue
                 payload = {str(column): values[column][mask] for column in value_columns}
-                events_data_dict[event_type_source_id] = _EventsData(
-                    event_type_source_id=event_type_source_id,
+                events_data_dict[event_type_id] = _EventsData(
+                    event_type_id=event_type_id,
                     timestamps=timestamps[mask],
                     durations=durations[mask] if durations is not None else None,
                     payload=payload,

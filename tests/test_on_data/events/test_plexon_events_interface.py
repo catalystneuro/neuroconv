@@ -54,7 +54,7 @@ def test_plexon_selected_words_and_silent_input(tmp_path):
             "strobes_65535": {"event_source": "Strobed", "event_selection": {"strobed_word": [65535]}},
         },
     )
-    assert interface.get_event_type_source_ids() == ["silent_input", "strobes_65282", "strobes_65535"]
+    assert interface.get_event_type_ids() == ["silent_input", "strobes_65282", "strobes_65535"]
     assert list(interface.temporal_alignment.keys()) == ["silent_input", "strobes_65282", "strobes_65535"]
 
     metadata = interface.get_metadata()
@@ -86,7 +86,7 @@ def test_plexon_custom_header_name_and_timestamp_clock():
             "strobes_100": {"event_selection": {"strobed_word": [100]}},
         },
     )
-    assert interface.get_event_type_source_ids() == ["strobes_100"]
+    assert interface.get_event_type_ids() == ["strobes_100"]
     assert interface.get_event_times("strobes_100").tolist() == [8593.72036, 8593.866827]
 
 
@@ -111,7 +111,7 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     sources = PlexonEventsInterface.get_available_event_sources(file_path)
     assert sources == ["0_0", "0", "input_4_4", "input_5", "input_4", "card_two"]
     interface = PlexonEventsInterface(file_path)
-    assert interface.get_event_type_source_ids() == ["0_0", "card_two"]
+    assert interface.get_event_type_ids() == ["0_0", "card_two"]
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=interface.get_metadata())
     # Every timestamp is 2**32 + 11 ticks of the 1 MHz clock, past the 32-bit wrap.
@@ -127,7 +127,7 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
             "strobes_65281": {"event_source": "card_two", "event_selection": {"strobed_word": [65281]}},
         },
     )
-    assert interface.get_event_type_source_ids() == ["strobes_65300", "strobes_65281"]
+    assert interface.get_event_type_ids() == ["strobes_65300", "strobes_65281"]
     metadata = interface.get_metadata()
     event_types = metadata["Events"][interface.metadata_key]["event_types"]
     for event_type, entry in event_types.items():

@@ -105,21 +105,6 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
                 "minProperties": 1,
                 "additionalProperties": {"type": "array", "minItems": 1},
             },
-            "separation": {
-                "type": "object",
-                "required": ["by_payload_fields", "select"],
-                "properties": {
-                    "by_payload_fields": {
-                        "type": "array",
-                        "items": {"type": "string", "minLength": 1},
-                        "minItems": 1,
-                        "maxItems": 2,
-                        "uniqueItems": True,
-                    },
-                    "select": {"anyOf": [{"type": "array"}, {"const": "all"}]},
-                },
-                "additionalProperties": False,
-            },
         },
         "additionalProperties": False,
     },
@@ -300,7 +285,7 @@ def _validate_spec(
 
 
 def _resolve_event_types(detection_configuration: dict) -> list[tuple[str, str, dict]]:
-    """The derivation itself: ``(event_type_source_id, signal_source_id, spec)``, in configuration order.
+    """The derivation itself: ``(event_type_id, signal_source_id, spec)``, in configuration order.
 
     Private, and the single place an identifier is computed or the cross-signal uniqueness check is run.
     The two public views are independent thin wrappers over this, so each depends only on the
@@ -335,23 +320,23 @@ def _resolve_event_types(detection_configuration: dict) -> list[tuple[str, str, 
         for spec in specs:
             event_name = spec.get("event_name")
             if event_name is not None:
-                event_type_source_id = event_name
+                event_type_id = event_name
             elif yields_one_event_type:
-                event_type_source_id = signal_source_id
+                event_type_id = signal_source_id
             else:
-                event_type_source_id = _derive_event_type_source_id(signal_source_id=signal_source_id, spec=spec)
-            if event_type_source_id in seen:
+                event_type_id = _derive_event_type_id(signal_source_id=signal_source_id, spec=spec)
+            if event_type_id in seen:
                 raise ValueError(
                     f"detection_configuration resolves two event types to the same identifier "
-                    f"'{event_type_source_id}'. Set 'event_name' on one of them to tell them apart."
+                    f"'{event_type_id}'. Set 'event_name' on one of them to tell them apart."
                 )
-            seen.add(event_type_source_id)
-            event_types.append((event_type_source_id, signal_source_id, spec))
+            seen.add(event_type_id)
+            event_types.append((event_type_id, signal_source_id, spec))
     return event_types
 
 
 def _resolve_detection_plan(detection_configuration: dict) -> dict[str, list[tuple[str, dict]]]:
-    """Resolve a ``detection_configuration`` into ``{signal_source_id: [(event_type_source_id, spec), ...]}``.
+    """Resolve a ``detection_configuration`` into ``{signal_source_id: [(event_type_id, spec), ...]}``.
 
     The structure the read walks, built from the ``detection_configuration`` alone. It is **grouped by
     signal** because reading is per signal while deriving is per event type: a
@@ -378,7 +363,7 @@ def _resolve_detection_plan(detection_configuration: dict) -> dict[str, list[tup
     Returns
     -------
     dict
-        ``signal_source_id -> [(event_type_source_id, spec), ...]``, one entry per signal to read and one
+        ``signal_source_id -> [(event_type_id, spec), ...]``, one entry per signal to read and one
         pair per event type to derive from it.
 
     Raises
@@ -388,12 +373,12 @@ def _resolve_detection_plan(detection_configuration: dict) -> dict[str, list[tup
         same identifier.
     """
     detection_plan: dict[str, list[tuple[str, dict]]] = {}
-    for event_type_source_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
-        detection_plan.setdefault(signal_source_id, []).append((event_type_source_id, spec))
+    for event_type_id, signal_source_id, spec in _resolve_event_types(detection_configuration):
+        detection_plan.setdefault(signal_source_id, []).append((event_type_id, spec))
     return detection_plan
 
 
-def _get_event_type_source_ids(detection_configuration: dict) -> list[str]:
+def _get_event_type_ids(detection_configuration: dict) -> list[str]:
     """The identifiers a ``detection_configuration`` resolves to, in configuration order.
 
     Everything ``get_metadata`` sees of the configuration, deliberately. Metadata names event types; it
@@ -401,7 +386,7 @@ def _get_event_type_source_ids(detection_configuration: dict) -> list[str]:
     is what stops a metadata question (does this event type carry a payload?) from pulling the detection
     vocabulary into the metadata layer.
     """
-    return [event_type_source_id for event_type_source_id, _, _ in _resolve_event_types(detection_configuration)]
+    return [event_type_id for event_type_id, _, _ in _resolve_event_types(detection_configuration)]
 
 
 def _translate_detection_configuration(detection_configuration: dict, line_addresses: dict) -> dict:
@@ -417,18 +402,18 @@ def _translate_detection_configuration(detection_configuration: dict, line_addre
     estimate_by_convention = {convention: estimate for estimate, convention in _TIMESTAMP_ESTIMATES.items()}
 
     event_extraction_configuration = {}
-    for event_type_source_id, line_name, spec in _resolve_event_types(detection_configuration):
+    for event_type_id, line_name, spec in _resolve_event_types(detection_configuration):
         source, line = line_addresses[line_name]
         onset, end = on_change_by_reading[spec["detection"]]
         on_change = {"onset": onset} if end is None else {"onset": onset, "end": end}
         detection = {"lines": [line], "on_change": on_change}
         if "event_time_convention" in spec:
             detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
-        event_extraction_configuration[event_type_source_id] = {"event_source": source, "event_detection": detection}
+        event_extraction_configuration[event_type_id] = {"event_source": source, "event_detection": detection}
     return event_extraction_configuration
 
 
-def _derive_event_type_source_id(signal_source_id: str, spec: dict) -> str:
+def _derive_event_type_id(signal_source_id: str, spec: dict) -> str:
     """Build a fan-out spec's identifier from its signal handle plus its distinguishing components."""
     conditioning = spec.get("signal_conditioning") or {}
     if not isinstance(conditioning.get("binarize", "midpoint"), str):
@@ -471,19 +456,13 @@ def _select_events(event_selection: dict, events) -> np.ndarray:
 
 
 def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dict:
-    """Apply each entry's ``event_selection`` or ``separation`` to the occurrences read for it, keyed by the resulting
-    identifiers.
+    """Apply each entry's ``event_selection`` to the occurrences read for it, keyed by entry name.
 
-    An entry without ``separation`` is one event type identified by the entry name, with every occurrence, or with
+    Each entry is one event type identified by the entry name, with every occurrence, or with
     ``event_selection`` only the occurrences whose value in each listed payload field is one of the listed values.
-    ``None`` in a list keeps the occurrences with no value. An entry with ``separation``
-    becomes one event type per item of ``select`` in the order listed, or with ``"select": "all"`` one per
-    distinct value, or pair of values, of ``by_payload_fields``, in order of first occurrence. The identifier is the entry
-    name followed by the values in the order of ``by_payload_fields``, joined with underscores.
-    Occurrences whose value is missing, ``None``, NaN or the value the reader declares in ``missing_values``, form an
-    event type of their own, requested in ``select`` with ``None`` and written as ``missing`` in the identifier.
-    Timestamps, durations and every payload field, including the separation fields, are selected with
-    the same rows, so a requested value with no occurrences gives a type with typed empty arrays.
+    ``None`` in a list keeps the occurrences with no value: ``None``, NaN or the value the reader declares in
+    ``missing_values``. Timestamps, durations and every payload field are selected with the same rows, so a
+    selection with no occurrences gives a type with typed empty arrays.
 
     Parameters
     ----------
@@ -495,89 +474,19 @@ def _separate_events(resolved_configuration: dict, events_by_entry: dict) -> dic
     Returns
     -------
     dict[str, _EventsData]
-        The event types of the interface, keyed by ``event_type_source_id``.
-
-    Raises
-    ------
-    ValueError
-        If two event types get the same identifier, including a field that holds both the text
-        ``"missing"`` and missing values.
+        The event types of the interface, keyed by ``event_type_id``.
     """
     events_by_identifier = {}
-    origins = {}  # identifier -> where the event type came from, to explain a collision
     for entry_name, events in events_by_entry.items():
-        entry = resolved_configuration[entry_name]
-        separation = entry.get("separation")
-        if separation is None:
-            event_selection = entry.get("event_selection")
-            indices = slice(None) if event_selection is None else _select_events(event_selection, events)
-            groups = [(entry_name, f"entry {entry_name!r}", indices)]
-        else:
-            fields = separation["by_payload_fields"]
-            indices_by_values = {}
-            for index in range(len(events.timestamps)):
-                values = tuple(_payload_value(events, field, index) for field in fields)
-                indices_by_values.setdefault(values, []).append(index)
-
-            selection = separation["select"]
-            if selection == "all":
-                requested = list(indices_by_values)
-            elif len(fields) == 1:
-                requested = list(dict.fromkeys((value,) for value in selection))
-            else:
-                requested = list(dict.fromkeys(tuple(item[field] for field in fields) for item in selection))
-
-            groups = []
-            requested_by_identifier = {}
-            for values in requested:
-                labels = ["missing" if value is None else str(value) for value in values]
-                identifier = "_".join([entry_name, *labels])
-                clashing = requested_by_identifier.setdefault(identifier, values)
-                for position, field in enumerate(fields):
-                    if {values[position], clashing[position]} == {None, "missing"}:
-                        # The remedy splits the requests between two entries: the missing values go to the second.
-                        split = {
-                            name: {
-                                "by_payload_fields": fields,
-                                "select": [
-                                    other[0] if len(fields) == 1 else dict(zip(fields, other))
-                                    for other in requested
-                                    if (other[position] is None) == goes_to_second
-                                ],
-                            }
-                            for name, goes_to_second in [(entry_name, False), (f"{entry_name}_without_{field}", True)]
-                        }
-                        raise ValueError(
-                            f"Event extraction entry {entry_name!r} separates by {field!r}, where some occurrences "
-                            f"have the text 'missing' and others have no value (None or NaN). Occurrences with no "
-                            f"value get an event type ending in '_missing', so the two can't be told apart in one "
-                            f"entry. Split it into two entries with the same settings as {entry_name!r} except for the "
-                            f"separation, for example:\n"
-                            + "\n".join(
-                                f"    {name!r}: 'separation': {separation}" for name, separation in split.items()
-                            )
-                        )
-                groups.append(
-                    (
-                        identifier,
-                        f"entry {entry_name!r} with {dict(zip(fields, values))}",
-                        np.asarray(indices_by_values.get(values, []), dtype=int),
-                    )
-                )
-
-        for identifier, origin, indices in groups:
-            if identifier in origins:
-                raise ValueError(
-                    f"Two event types get the identifier {identifier!r}: {origins[identifier]} and {origin}."
-                )
-            origins[identifier] = origin
-            events_by_identifier[identifier] = replace(
-                events,
-                event_type_source_id=identifier,
-                timestamps=events.timestamps[indices],
-                durations=None if events.durations is None else events.durations[indices],
-                payload={field: field_values[indices] for field, field_values in events.payload.items()},
-            )
+        event_selection = resolved_configuration[entry_name].get("event_selection")
+        indices = slice(None) if event_selection is None else _select_events(event_selection, events)
+        events_by_identifier[entry_name] = replace(
+            events,
+            event_type_id=entry_name,
+            timestamps=events.timestamps[indices],
+            durations=None if events.durations is None else events.durations[indices],
+            payload={field: field_values[indices] for field, field_values in events.payload.items()},
+        )
     return events_by_identifier
 
 
@@ -670,7 +579,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
     nwbfile : NWBFile
         The NWB file to add the events to.
     events_data : dict
-        The ``_EventsData`` of each event type, keyed by ``event_type_source_id``, with its timestamps and
+        The ``_EventsData`` of each event type, keyed by ``event_type_id``, with its timestamps and
         durations on the interface's current clock.
     metadata : dict
         Metadata dictionary with the ``Events`` field.
@@ -696,7 +605,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
     # live in one interface or several (a converter passes every interface's block in the one dict). Only
     # genuine merges are checked: a table with a declared `EventTables` entry, or one that more than one type
     # in a single interface routes to. Two interfaces that merely leave `table_metadata_key` unset (so it
-    # defaults to each type's own `event_type_source_id`) are not a shared table even if those defaults
+    # defaults to each type's own `event_type_id`) are not a shared table even if those defaults
     # coincide.
     #
     # Count, per interface block, how many types route to each table key (tells a real within-interface
@@ -755,16 +664,16 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
     event_types = events_metadata[metadata_key]["event_types"]
 
     # Group event types by the table they route to; table_metadata_key defaults to the source id.
-    event_type_source_ids_by_table = {}
-    for event_type_source_id, entry in event_types.items():
-        table_metadata_key = entry.get("table_metadata_key", event_type_source_id)
-        event_type_source_ids_by_table.setdefault(table_metadata_key, []).append(event_type_source_id)
+    event_type_ids_by_table = {}
+    for event_type_id, entry in event_types.items():
+        table_metadata_key = entry.get("table_metadata_key", event_type_id)
+        event_type_ids_by_table.setdefault(table_metadata_key, []).append(event_type_id)
 
-    table_owners = {}  # table object name -> event_type_source_ids this call wrote into it (to name collisions)
+    table_owners = {}  # table object name -> event_type_ids this call wrote into it (to name collisions)
     for (
         table_metadata_key,
-        event_type_source_ids,
-    ) in event_type_source_ids_by_table.items():
+        event_type_ids,
+    ) in event_type_ids_by_table.items():
         # Resolve the table name/description: a declared EventTables entry wins, else a solo type
         # supplies both, else the name comes from the routing key and the description stays empty.
         declared_entry = event_tables_metadata.get(table_metadata_key)
@@ -773,8 +682,8 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
                 declared_entry["table_name"],
                 declared_entry["description"],
             )
-        elif len(event_type_source_ids) == 1:
-            only = event_types[event_type_source_ids[0]]
+        elif len(event_type_ids) == 1:
+            only = event_types[event_type_ids[0]]
             table_name = _to_events_table_name(only["event_name"])
             description = only.get("event_description", "")
         else:
@@ -791,7 +700,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
         # The user asks to combine several event types into one table by declaring an EventTables entry
         # or by routing more than one type to the same table_metadata_key; either needs an event_type
         # column. A table another interface already wrote continues such a combine.
-        wants_merge = declared_entry is not None or len(event_type_source_ids) > 1
+        wants_merge = declared_entry is not None or len(event_type_ids) > 1
         is_merge = wants_merge or existing_table is not None
         if existing_table is not None and type_column_name not in existing_table.colnames:
             if wants_merge:
@@ -810,7 +719,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
                     "interface writes it as a shared table from the start."
                 )
             # No combine was intended: this event type's table name is already taken by another type.
-            offender = event_type_source_ids[0]
+            offender = event_type_ids[0]
             offender_name = event_types[offender]["event_name"]
             prior = table_owners.get(table_name, [])
             if prior:
@@ -826,7 +735,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
                 "shared table with the same table_metadata_key if you meant to combine them."
             )
 
-        table_owners.setdefault(table_name, []).extend(event_type_source_ids)
+        table_owners.setdefault(table_name, []).extend(event_type_ids)
         if existing_table is not None:
             table = existing_table
         elif is_ethogram_events:
@@ -858,11 +767,11 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
             table = EventsTable(name=table_name, description=description)
         if is_ethogram_events:
             catalogued_behaviors = set(table.ethogram["behavior"].data)
-            for event_type_source_id in event_type_source_ids:
-                event_name = event_types[event_type_source_id]["event_name"]
+            for event_type_id in event_type_ids:
+                event_name = event_types[event_type_id]["event_name"]
                 if event_name not in catalogued_behaviors:
                     raise ValueError(
-                        f"Event type '{event_type_source_id}' writes the label '{event_name}' into "
+                        f"Event type '{event_type_id}' writes the label '{event_name}' into "
                         f"'{table_name}', but its catalogue '{table.ethogram.name}' has no behavior of that "
                         "name. An event_name renamed in metadata must be renamed in the catalogue too."
                     )
@@ -870,7 +779,7 @@ def _add_events_to_nwbfile(nwbfile: NWBFile, *, events_data: dict, metadata: dic
             table=table,
             events_data=events_data,
             event_types=event_types,
-            event_type_source_ids=event_type_source_ids,
+            event_type_ids=event_type_ids,
             is_merge=is_merge,
             type_column_name=type_column_name,
         )
@@ -916,7 +825,7 @@ def _append_events_to_table(
     table: EventsTable,
     events_data: dict,
     event_types: dict,
-    event_type_source_ids: list,
+    event_type_ids: list,
     is_merge: bool,
     type_column_name: str,
 ) -> None:
@@ -941,16 +850,16 @@ def _append_events_to_table(
     # which columns those are is read off the data rather than declared: a metadata flag would be a
     # second place for the same fact to live and to disagree.
     ragged_column_names = set()
-    for event_type_source_id in event_type_source_ids:
-        event = event_data[event_type_source_id]
+    for event_type_id in event_type_ids:
+        event = event_data[event_type_id]
         timestamps = event.timestamps
         durations = event.durations
-        entry = event_types[event_type_source_id]
+        entry = event_types[event_type_id]
         event_name = entry["event_name"]
         resolved_columns = []
         for field_source_id, column_spec in entry.get("columns", {}).items():
             assert field_source_id in event.payload, (
-                f"Event type '{event_type_source_id}' declares a column for payload field "
+                f"Event type '{event_type_id}' declares a column for payload field "
                 f"'{field_source_id}', but its payload has no such field (has {sorted(event.payload)})."
             )
             column_name = column_spec["column_name"]
@@ -987,7 +896,7 @@ def _append_events_to_table(
             rows.append((float(timestamp), event_name, duration, cells))
 
     n_existing = len(table.id)
-    has_duration = any(event_data[source_id].durations is not None for source_id in event_type_source_ids)
+    has_duration = any(event_data[source_id].durations is not None for source_id in event_type_ids)
     if n_existing == 0:  # a fresh table: this interface decides whether it carries durations
         table_has_duration = has_duration
     else:
@@ -1103,8 +1012,8 @@ def _append_events_to_table(
         )
         existing_values = set(meanings_table["value"].data) if meanings_table is not None else set()
         described_types = []
-        for event_type_source_id in event_type_source_ids:
-            entry = event_types[event_type_source_id]
+        for event_type_id in event_type_ids:
+            entry = event_types[event_type_id]
             event_name = entry["event_name"]
             event_description = entry.get("event_description", "")
             if event_name in existing_values or not event_description:
