@@ -464,7 +464,7 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         # Neither the board's folder nor the Message Center folder of this recording holds a record.
         folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_spikes"
         interface = OpenEphysBinaryEventsInterface(folder_path=folder_path)
-        assert interface.get_event_type_source_ids() == []
+        assert interface.get_event_type_ids() == []
 
         nwbfile = interface.create_nwbfile()
         assert len(nwbfile.events) == 0

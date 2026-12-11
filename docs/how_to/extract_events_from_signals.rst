@@ -35,7 +35,7 @@ This example uses a synthetic recording. Each configuration key names an event t
     ...     "unused_input": {"event_source": "silent"},
     ... }
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['trial_starts', 'unused_input']
     >>> interface.get_event_times("unused_input").size
     0
@@ -74,8 +74,8 @@ from the lower value to the higher one.
 Both routes land on the same thing, which is why the reading vocabulary is the same whatever the signal
 was.
 
-You can watch the model run without writing a file. ``get_event_type_source_ids()`` lists the event
-types a configuration resolves to and ``get_event_times(event_type_source_id)`` hands back one type's
+You can watch the model run without writing a file. ``get_event_type_ids()`` lists the event
+types a configuration resolves to and ``get_event_times(event_type_id)`` hands back one type's
 times, which is the quickest way to find out that a cut sits on the wrong side of the noise, or that a
 line you expected to fire never toggled.
 

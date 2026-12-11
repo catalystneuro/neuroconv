@@ -89,7 +89,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         # The derived identifiers are the addressing keys; each CamelCases into its table's object name.
-        assert interface.get_event_type_source_ids() == ["Camera1_rising", "Camera1_falling"]
+        assert interface.get_event_type_ids() == ["Camera1_rising", "Camera1_falling"]
         rising_events = nwbfile.get_events_table("Camera1Rising")
         falling_events = nwbfile.get_events_table("Camera1Falling")
         assert np.allclose(rising_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
@@ -182,7 +182,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
     def test_metadata_propagation(self):
         """The editable events metadata reaches each event type by ``metadata_key`` -> its
-        ``event_type_source_id`` (the line name, the join key) and sets a friendly ``event_name``, which
+        ``event_type_id`` (the line name, the join key) and sets a friendly ``event_name``, which
         the writer CamelCases into the table's NWB object name, and an ``event_description``, which becomes
         that table's description. Names and descriptions are the whole annotation surface here: these
         events are timestamps (+durations) only, no value column."""
@@ -202,7 +202,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
         metadata = interface.get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime(2024, 1, 1)  # not in the file; supply for the write
 
-        # Reach the event types by metadata_key -> event_type_source_id (the addressing/join keys).
+        # Reach the event types by metadata_key -> event_type_id (the addressing/join keys).
         event_types = metadata["Events"][metadata_key]["event_types"]
         assert set(event_types) == {cam_id, exc1_id, exc2_id}
 

@@ -187,4 +187,4 @@ class _Plexon2EventsReader:
         payload = {}
         if has_words:
             payload[_STROBED_WORD] = np.concatenate(words) if words else np.empty(0, dtype=np.uint16)
-        return _EventsData(event_type_source_id=name, timestamps=timestamps, payload=payload)
+        return _EventsData(event_type_id=name, timestamps=timestamps, payload=payload)

@@ -48,7 +48,7 @@ from ...datainterfaces.ophys.basesegmentationextractorinterface import (
 )
 from ...tools.events import (
     _detect_on_line_changes,
-    _get_event_type_source_ids,
+    _get_event_type_ids,
     _resolve_detection_plan,
     _separate_events,
     _validate_detection_configuration,
@@ -401,12 +401,12 @@ class MockEventsInterface(BaseEventsInterface):
         metadata = super().get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
 
-        for index, event_type_source_id in enumerate(self.get_event_type_source_ids()):
+        for index, event_type_id in enumerate(self.get_event_type_ids()):
             suffix = "" if self._num_event_types == 1 else f"_{index}"
             # One branch per payload mode, spelled out in full rather than composed from shared pieces:
             # between them the modes cover the three ways the writer treats a value column, and stating
             # each mode's columns outright is what makes which-mode-covers-which readable.
-            payload = self._get_events_data_dict()[event_type_source_id].payload
+            payload = self._get_events_data_dict()[event_type_id].payload
             if "lines_code" in payload:
                 # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
                 columns = {
@@ -489,10 +489,10 @@ class MockEventsInterface(BaseEventsInterface):
             # test repoints these types' table_metadata_key at a shared key and declares the table there.
             # Only what the source actually carries: no event_description (the mock has none to report),
             # and no columns key at all for a timestamps-only type.
-            entry = {"event_name": event_type_source_id}
+            entry = {"event_name": event_type_id}
             if columns:
                 entry["columns"] = columns
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = entry
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = entry
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -509,13 +509,13 @@ class MockEventsInterface(BaseEventsInterface):
             self._events_data_dict = _separate_events(self._event_extraction_configuration, events_by_entry)
         return self._events_data_dict
 
-    def _read_event_source(self, event_type_source_id: str, source_name: str) -> _EventsData:
+    def _read_event_source(self, event_type_id: str, source_name: str) -> _EventsData:
         """Generate the occurrences of one synthetic source, before any selection."""
         if source_name == "line_changes":
             # Changes of two lines, each with its time, line and direction. Line 0 pulses twice. Line 1 falls
             # once before it is seen rising, pulses once, and rises again without falling.
             edges = _EventsData(
-                event_type_source_id=event_type_source_id,
+                event_type_id=event_type_id,
                 timestamps=np.array([0.05, 0.10, 0.15, 0.30, 0.40, 0.42, 0.45, 0.70]),
                 payload={
                     "line_index": np.array([1, 0, 0, 1, 0, 1, 0, 1]),
@@ -524,7 +524,7 @@ class MockEventsInterface(BaseEventsInterface):
                     ),
                 },
             )
-            entry = self._event_extraction_configuration[event_type_source_id]
+            entry = self._event_extraction_configuration[event_type_id]
             if "event_detection" not in entry:
                 return edges
             onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=edges)
@@ -535,7 +535,7 @@ class MockEventsInterface(BaseEventsInterface):
                 closed = end_indices >= 0
                 durations[closed] = edges.timestamps[end_indices[closed]] - timestamps[closed]
             return _EventsData(
-                event_type_source_id=event_type_source_id,
+                event_type_id=event_type_id,
                 timestamps=timestamps,
                 durations=durations,
                 payload={field: edges.payload[field][onset_indices] for field in ("line_index", "line_change")},
@@ -552,13 +552,13 @@ class MockEventsInterface(BaseEventsInterface):
             else:
                 # A magnitude that is high from 0.2 to 0.4 s and from 0.6 to 0.8 s.
                 trace = np.array([0.0, 0.1, 4.9, 5.0, 0.2, 0.0, 5.1, 4.8, 0.1, 0.0])
-            entry = self._event_extraction_configuration[event_type_source_id]
+            entry = self._event_extraction_configuration[event_type_id]
             if "on_code_change" in entry["event_detection"]:
                 timestamps, lines_codes = _detect_code_changes(
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
-                    event_type_source_id=event_type_source_id,
+                    event_type_id=event_type_id,
                     timestamps=timestamps,
                     payload={"lines_code": lines_codes},
                 )
@@ -567,7 +567,7 @@ class MockEventsInterface(BaseEventsInterface):
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
-                    event_type_source_id=event_type_source_id,
+                    event_type_id=event_type_id,
                     timestamps=timestamps,
                     payload={"lines_code": lines_codes},
                 )
@@ -576,7 +576,7 @@ class MockEventsInterface(BaseEventsInterface):
                     entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
                 )
                 return _EventsData(
-                    event_type_source_id=event_type_source_id,
+                    event_type_id=event_type_id,
                     timestamps=timestamps,
                     durations=durations,
                     payload={"lines_code": lines_codes},
@@ -584,9 +584,7 @@ class MockEventsInterface(BaseEventsInterface):
             timestamps, durations, payload = _detect_occurrences(
                 entry=entry, trace=trace, timestamps=0.1 * np.arange(len(trace))
             )
-            return _EventsData(
-                event_type_source_id=event_type_source_id, timestamps=timestamps, durations=durations, payload=payload
-            )
+            return _EventsData(event_type_id=event_type_id, timestamps=timestamps, durations=durations, payload=payload)
 
         duration = 0.05 if self._event_extent == "event with duration" else None
         index = self._source_indices[source_name]
@@ -614,7 +612,7 @@ class MockEventsInterface(BaseEventsInterface):
                 ),  # left, left, right, right, ...
             }
         return _EventsData(
-            event_type_source_id=event_type_source_id,
+            event_type_id=event_type_id,
             timestamps=timestamps,
             durations=durations,
             payload=payload,
@@ -786,9 +784,9 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
         self._detection_configuration = detection_configuration
         super().__init__(verbose=verbose)
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration resolves to, read from nothing."""
-        return _get_event_type_source_ids(self._detection_configuration)
+        return _get_event_type_ids(self._detection_configuration)
 
     SIGNAL_SOURCE_ID = "word"
 
@@ -879,10 +877,8 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
         metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
         # Derived from the configuration, so metadata costs no signal generation, does not depend on a
         # plan existing, and lists exactly what will be written, including a line that never fired.
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": event_type_source_id
-            }
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {"event_name": event_type_id}
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -899,7 +895,7 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
         events_data_dict = {}
         for signal_source_id, detection_specs in detection_plan.items():
             signal = self._get_signal(signal_source_id)
-            for event_type_source_id, spec in detection_specs:
+            for event_type_id, spec in detection_specs:
                 conditioned = _condition_signal(signal, spec["signal_conditioning"])
                 onset_samples, offset_samples = _detect_events(conditioned, spec["detection"])
                 onsets, durations = _samples_to_seconds(
@@ -908,8 +904,8 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
                     timestamps=timestamps,
                     event_time_convention=spec.get("event_time_convention", "sample_after_transition"),
                 )
-                events_data_dict[event_type_source_id] = _EventsData(
-                    event_type_source_id=event_type_source_id,
+                events_data_dict[event_type_id] = _EventsData(
+                    event_type_id=event_type_id,
                     timestamps=onsets,
                     durations=durations,
                 )
@@ -1039,12 +1035,12 @@ class MockEthogramInterface(BaseEthogramEventsInterface):
             return self._events_data_dict
         self._events_data_dict = {
             "Walking": _EventsData(
-                event_type_source_id="Walking", timestamps=np.array([1.0, 5.0]), durations=np.array([2.0, 1.5])
+                event_type_id="Walking", timestamps=np.array([1.0, 5.0]), durations=np.array([2.0, 1.5])
             ),
             "Grooming": _EventsData(
-                event_type_source_id="Grooming", timestamps=np.array([3.5, 8.0]), durations=np.array([1.0, np.nan])
+                event_type_id="Grooming", timestamps=np.array([3.5, 8.0]), durations=np.array([1.0, np.nan])
             ),
-            "Glancing": _EventsData(event_type_source_id="Glancing", timestamps=np.array([0.5, 4.0, 7.0])),
+            "Glancing": _EventsData(event_type_id="Glancing", timestamps=np.array([0.5, 4.0, 7.0])),
         }
         return self._events_data_dict
 
@@ -1076,9 +1072,9 @@ class MockEthogramInterface(BaseEthogramEventsInterface):
             labeling_method="manual",
             source_software=self.source_software,
         )
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = dict(
-                event_name=event_type_source_id,
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = dict(
+                event_name=event_type_id,
                 table_metadata_key=self.metadata_key,
             )
         return metadata

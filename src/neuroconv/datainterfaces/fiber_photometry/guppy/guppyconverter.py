@@ -455,7 +455,7 @@ class GuppyConverter(ConverterPipe):
         return metadata
 
     @staticmethod
-    def _store_id_for(events_spec: dict, event_type_source_id: str) -> str:
+    def _store_id_for(events_spec: dict, event_type_id: str) -> str:
         """Return the ``storesList.csv`` id one of ``events_spec``'s seeded event types belongs to.
 
         Most events interfaces key their types by the same id GuPPy recorded, so this is the identity.
@@ -463,7 +463,7 @@ class GuppyConverter(ConverterPipe):
         case in :func:`~.npm_utils.npm_event_source_id_to_store_id` -- whose spec carries the
         translation. It is per spec because two interfaces can seed the same id for different stores.
         """
-        return events_spec["source_id_to_store_id"].get(event_type_source_id, event_type_source_id)
+        return events_spec["source_id_to_store_id"].get(event_type_id, event_type_id)
 
     def _iter_event_type_blocks(self, metadata: dict):
         """Yield ``(events_spec, events_block)`` for each events interface, in registration order.

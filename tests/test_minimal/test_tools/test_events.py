@@ -9,7 +9,7 @@ tests on real data.
 import pytest
 
 from neuroconv.tools.events import (
-    _get_event_type_source_ids,
+    _get_event_type_ids,
     _on_change_columns,
     _resolve_detection_plan,
     _validate_detection_configuration,
@@ -176,11 +176,11 @@ class TestResolveDetectionPlan:
             ]
         }
 
-        assert _get_event_type_source_ids(detection_configuration) == ["Lick", "DI/O-1_falling"]
+        assert _get_event_type_ids(detection_configuration) == ["Lick", "DI/O-1_falling"]
 
     def test_derivation_is_content_based_not_positional(self):
         """Reordering a signal's specs renames nothing, so a list is order-insensitive."""
-        forward = _get_event_type_source_ids(
+        forward = _get_event_type_ids(
             {
                 "DI/O-1": [
                     {"signal_conditioning": {"binarize": "midpoint"}, "detection": "rising"},
@@ -188,7 +188,7 @@ class TestResolveDetectionPlan:
                 ]
             }
         )
-        reversed_order = _get_event_type_source_ids(
+        reversed_order = _get_event_type_ids(
             {
                 "DI/O-1": [
                     {"signal_conditioning": {"binarize": "midpoint"}, "detection": "falling"},
@@ -213,7 +213,7 @@ class TestResolveDetectionPlan:
             "DI/O-2": [{"signal_conditioning": {"binarize": "midpoint"}, "detection": "high_period"}],
         }
 
-        assert _get_event_type_source_ids(detection_configuration) == [
+        assert _get_event_type_ids(detection_configuration) == [
             "DI/O-1_rising",
             "DI/O-1_falling",
             "DI/O-2",

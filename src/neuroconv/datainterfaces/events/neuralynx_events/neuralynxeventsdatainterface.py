@@ -8,7 +8,7 @@ from ...ecephys.neuralynx._neuralynx_events_reader import read_event_file
 from ....tools.events import _separate_events
 from ....utils import DeepDict
 
-_EVENT_TYPE_SOURCE_ID = "event_records"
+_EVENT_TYPE_ID = "event_records"
 
 _COLUMNS = {
     "event_id": {
@@ -132,11 +132,11 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         """
         return [source for source in dict.fromkeys(read_event_file(file_path).records["source"]) if source is not None]
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types of the file: one holding every record by default, else those of the configuration."""
         if self._event_extraction_configuration is None:
-            return [_EVENT_TYPE_SOURCE_ID]
-        return super().get_event_type_source_ids()
+            return [_EVENT_TYPE_ID]
+        return super().get_event_type_ids()
 
     def get_metadata(self) -> DeepDict:
         """Get the metadata, with the session start time from the time the file was opened.
@@ -150,9 +150,9 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         if self._event_file.time_opened is not None:
             metadata["NWBFile"]["session_start_time"] = self._event_file.time_opened.isoformat()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for event_type_source_id in self._get_events_data_dict():
+        for event_type_id in self._get_events_data_dict():
             columns = {field: dict(column) for field, column in _COLUMNS.items()}
-            event_types[event_type_source_id] = {"event_name": event_type_source_id, "columns": columns}
+            event_types[event_type_id] = {"event_name": event_type_id, "columns": columns}
         return metadata
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
@@ -163,7 +163,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         records = self._event_file.records
         configuration = self._event_extraction_configuration
         if configuration is None:
-            self._events_data_dict = {_EVENT_TYPE_SOURCE_ID: _read_records(_EVENT_TYPE_SOURCE_ID, records)}
+            self._events_data_dict = {_EVENT_TYPE_ID: _read_records(_EVENT_TYPE_ID, records)}
         else:
             events_by_entry = {
                 entry_name: _read_records(entry_name, records[records["source"] == entry["event_source"]])
@@ -173,7 +173,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         return self._events_data_dict
 
 
-def _read_records(event_type_source_id: str, records: np.ndarray) -> _EventsData:
+def _read_records(event_type_id: str, records: np.ndarray) -> _EventsData:
     """The records as one event type, with the board, port and port direction their text states."""
     payload = dict(
         event_id=records["event_id"],
@@ -185,7 +185,7 @@ def _read_records(event_type_source_id: str, records: np.ndarray) -> _EventsData
     )
 
     return _EventsData(
-        event_type_source_id=event_type_source_id,
+        event_type_id=event_type_id,
         timestamps=records["timestamp"].astype("float64") / 1e6,
         payload=payload,
         missing_values=_MISSING_VALUES,

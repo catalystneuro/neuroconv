@@ -33,7 +33,7 @@ and no value labels:
 
 .. code-block:: text
 
-    PtAB  (EventsTable in /events; the table is named after the store's event_type_source_id)
+    PtAB  (EventsTable in /events; the table is named after the store's event_type_id)
     ┌───────────┬────────┐
     │ timestamp │ strobe │   <- the value column, named after its field_source_id; raw codes, no MeaningsTable
     ├───────────┼────────┤
@@ -57,7 +57,7 @@ Annotation supplies that, and it is just editing the dict ``get_metadata()`` see
 edits that dict; apply the ones you need, then pass the result to ``create_nwbfile``.
 
 **Inspect what the interface extracted.** Print the seeded dict to see the event types the
-interface found (each keyed by its ``event_type_source_id``) and the seeded defaults:
+interface found (each keyed by its ``event_type_id``) and the seeded defaults:
 
 .. code-block:: python
 
@@ -69,7 +69,7 @@ interface found (each keyed by its ``event_type_source_id``) and the seeded defa
     {
         "behavioral_session": {                   # the interface's metadata_key
             "event_types": {
-                "PtAB": {                         # one entry per event type found (its event_type_source_id)
+                "PtAB": {                         # one entry per event type found (its event_type_id)
                     "event_name": "PtAB",          # seeded to the source id; names its own table
                     "columns": {                  # value columns, keyed by field_source_id
                         "strobe": {               # the strobe value field
@@ -307,7 +307,7 @@ How to Annotate Multiple Events Interfaces
 
 A single conversion often runs several event interfaces, here a TDT tank and a SpikeGLX NIDQ stream,
 wired together in an ``NWBConverter``. Each interface gets its own ``metadata_key``, and that key is
-what keeps them apart: two sources can expose the **same** ``event_type_source_id`` (two tanks both with a
+what keeps them apart: two sources can expose the **same** ``event_type_id`` (two tanks both with a
 store ``PtAB``, two boards both with a line ``XD0``), and the ``metadata_key`` namespaces each
 interface's ``event_types`` block so those identical ids never clash.
 
@@ -325,7 +325,7 @@ interface's ``event_types`` block so those identical ids never clash.
     converter = NWBConverter(data_interfaces={"tdt": tdt_interface, "nidq": nidq_interface})
     metadata = converter.get_metadata()
 
-    # Each interface's event types live under its own metadata_key, so identical event_type_source_ids
+    # Each interface's event types live under its own metadata_key, so identical event_type_ids
     # from different interfaces never collide: metadata["Events"]["tdt"] vs ["nidq"].
     metadata["Events"]["tdt"]["event_types"]["PtAB"]["columns"]["strobe"]["column_name"] = "choice"
     # XD0 is a bare marker (no value column); name its table via event_name.
