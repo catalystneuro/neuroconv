@@ -27,11 +27,11 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
         / "cheetah64_hardware"
         / "Events.nev"
     )
-    expected_temporal_alignment_keys = ("event_records",)
+    expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("Cheetah 32 DIO board 0 input TTL",)
-    expected_rows_per_table = {"EventRecords": 5}
+    expected_rows_per_table = {"Events": 5}
     expected_columns_per_table = {
-        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+        "Events": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -39,7 +39,7 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
 
         # Every event type has the same six columns. The descriptions are checked in TestNamedTTLValues.
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
-        column_names = list(event_types["event_records"]["columns"])
+        column_names = list(event_types["events"]["columns"])
         assert column_names == expected_column_names
 
         # The header line "## Time Opened: (m/d/y): 5/29/2012  At Time: 14:23:19.38".
@@ -50,7 +50,7 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
-        event_records = nwbfile.events["EventRecords"]
+        event_records = nwbfile.events["Events"]
 
         # The timestamps of the records, which count microseconds, in seconds.
         expected_timestamps = np.array([701704988, 701705978, 702004628, 702404588, 702429602]) / 1e6
@@ -105,15 +105,15 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         / "Events.nev"
     )
     # The start of the recording and the typed comment have no source; the named inputs are sources.
-    expected_temporal_alignment_keys = ("event_records",)
+    expected_temporal_alignment_keys = ("events",)
     expected_event_sources = (
         "detection",
         "stimulation",
         "TTL Input on AcqSystem1_0 board 0 port 0",
     )
-    expected_rows_per_table = {"EventRecords": 12}
+    expected_rows_per_table = {"Events": 12}
     expected_columns_per_table = {
-        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+        "Events": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -146,13 +146,13 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
         }
 
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
-        columns = event_types["event_records"]["columns"]
+        columns = event_types["events"]["columns"]
         assert columns == expected_columns
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
-        event_records = nwbfile.events["EventRecords"]
+        event_records = nwbfile.events["Events"]
 
         expected_event_strings = [
             "Starting Recording",
@@ -235,11 +235,11 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
         / "Events.nev"
     )
     # Every record is a message with no TTL value, so the file lists no source.
-    expected_temporal_alignment_keys = ("event_records",)
+    expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ()
-    expected_rows_per_table = {"EventRecords": 5}
+    expected_rows_per_table = {"Events": 5}
     expected_columns_per_table = {
-        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+        "Events": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -247,13 +247,13 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
 
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
-        column_names = list(event_types["event_records"]["columns"])
+        column_names = list(event_types["events"]["columns"])
         assert column_names == expected_column_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
-        event_records = nwbfile.events["EventRecords"]
+        event_records = nwbfile.events["Events"]
 
         expected_event_strings = [
             "Starting Recording",
@@ -540,11 +540,11 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     data_interface_cls = NeuralynxEventsInterface
 
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
-    expected_temporal_alignment_keys = ("event_records",)
+    expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("TTL Input on AcqSystem1_0 board 0 port 2",)
-    expected_rows_per_table = {"EventRecords": 15}
+    expected_rows_per_table = {"Events": 15}
     expected_columns_per_table = {
-        "EventRecords": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
+        "Events": ("timestamp", "event_id", "ttl_value", "event_string", "board", "port", "port_direction"),
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -552,13 +552,13 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
 
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
-        column_names = list(event_types["event_records"]["columns"])
+        column_names = list(event_types["events"]["columns"])
         assert column_names == expected_column_names
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
-        event_records = nwbfile.events["EventRecords"]
+        event_records = nwbfile.events["Events"]
 
         # Line 0 of port 2 rises and falls six times between the start and the stop of the recording.
         expected_event_strings = [
