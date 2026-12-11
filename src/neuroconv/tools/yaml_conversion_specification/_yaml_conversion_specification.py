@@ -9,6 +9,7 @@ from pydantic import DirectoryPath, FilePath
 from referencing import Registry, Resource
 
 from ..data_transfers import automatic_dandi_upload
+from ..path_expansion import LocalPathExpander
 from ...nwbconverter import NWBConverter
 from ...utils import dict_deep_update, load_dict_from_file
 
@@ -150,9 +151,25 @@ def run_conversion_from_yaml(
     )
 
     file_counter = 0
-    for experiment in specification["experiments"].values():
+    for experiment_name, experiment in specification["experiments"].items():
         experiment_metadata = experiment.get("metadata", dict())
-        for session in experiment["sessions"]:
+        sessions = list(experiment.get("sessions", []))
+        if "path_expansion" in experiment:
+            source_data_spec = {
+                interface_name: {
+                    **interface_spec,
+                    "base_directory": data_folder_path / interface_spec["base_directory"],
+                }
+                for interface_name, interface_spec in experiment["path_expansion"].items()
+            }
+            expanded_sessions = LocalPathExpander().expand_paths(source_data_spec)
+            if not expanded_sessions:
+                raise ValueError(f"No source paths matched path_expansion for experiment '{experiment_name}'.")
+            for session in expanded_sessions:
+                # Custom path fields can group sources but are not NWB metadata.
+                session.get("metadata", {}).pop("extras", None)
+            sessions.extend(expanded_sessions)
+        for session in sessions:
             file_counter += 1
 
             source_data = session["source_data"]
@@ -174,7 +191,7 @@ def run_conversion_from_yaml(
                 message = (
                     "The 'upload_to_dandiset' prompt was found in the YAML specification, "
                     "but the 'session_id' was not found for session with info block: "
-                    f"\n\n {json.dumps(obj=session, indent=2)}\n\n"
+                    f"\n\n {json.dumps(obj=session, indent=2, default=str)}\n\n"
                     "File intended for DANDI upload must include a session ID."
                 )
                 raise ValueError(message)
