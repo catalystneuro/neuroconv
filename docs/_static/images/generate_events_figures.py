@@ -767,8 +767,8 @@ def build_conditioning_binarize():
     ax.text(-0.45, value_to_y(cut), "cut  ", ha="right", va="center", fontsize=11, color=RED)
     ax.annotate("", xy=(2.5, 1.02), xytext=(2.5, 1.62), arrowprops=dict(arrowstyle="-|>", color=NOTE, lw=1.6))
     ax.text(2.72, 1.32, "cut at the level you give", ha="left", va="center", fontsize=11, color=NOTE)
-    _draw_cut_output(ax, (analog > cut).astype(int))
-    clean(ax, xlim=_CUT_X_LIM, ylim=_CUT_Y_LIM, title='{"binarize": 550.0}')
+    _draw_cut_output(ax, (analog >= cut).astype(int))
+    clean(ax, xlim=_CUT_X_LIM, ylim=_CUT_Y_LIM, title='{"binarize": {"stored_value": 550}}')
 
     fig.tight_layout()
     fig.savefig(OUTDIR / "events_conditioning_binarize.png", dpi=200, bbox_inches="tight")

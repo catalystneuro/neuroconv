@@ -102,7 +102,7 @@ entry says where the event type is read and which operations produce it:
 
     event_extraction_configuration = {
         "<event type id>": {
-            "event_source": "<source>",       # the source of the recording that is read
+            "event_source": "<source>",       # required in every entry
             "signal_conditioning": {...},     # an analog trace becomes a line
             "event_detection": {...},         # lines become events
             "event_selection": {...},         # the events with the values listed are kept
@@ -184,8 +184,8 @@ sources:
 sampled lines, a word of three lines, and ``analog`` is an analog signal. ``line_changes`` holds the
 change-triggered events of two lines.
 
-Each entry names its source in ``event_source``. This entry reads the ``events`` source as the event
-type ``task_events``:
+Every entry must include ``event_source``, even when the recording has only one source.
+This entry reads the ``events`` source as the event type ``task_events``.
 
 .. code-block:: python-console
 
@@ -195,8 +195,7 @@ type ``task_events``:
     >>> interface.get_event_times("task_events").round(2).tolist()
     [0.1, 0.2, 0.3, 0.4]
 
-An entry can leave ``event_source`` out when the recording has exactly one source. A name that the
-recording does not have raises an error that lists the names it has:
+If you name a source the recording does not have, the error lists the available sources.
 
 .. code-block:: python-console
 
@@ -247,15 +246,15 @@ Conditioning: how an analog trace becomes a line
 Only analog signals need conditioning. A sampled digital word already holds lines, so an entry on
 that source starts at detection.
 
-``signal_conditioning`` holds ``binarize``, the level at which the trace is cut into high and low. An
-entry on an analog source has to state it as there is no default cut.
+For an analog source, set ``binarize`` in ``signal_conditioning`` to specify the threshold.
+Samples at or above the threshold are high. Samples below it are low.
 
-- ``{"binarize": 550.0}`` cuts at the level given. This is the case of a pulse wired into an analog
-  input, or a photodiode trace.
-- ``{"binarize": "midpoint"}`` cuts at ``(min + max) / 2`` of the data. This is for a signal that
-  already has two values, whatever they are, such as a pulse between 0 and 5. On a trace with more than
-  two levels the minimum and maximum are whatever extremes the recording reached. Give a number
-  there.
+- A numeric threshold requires ``stored_value``. For example, ``{"binarize": {"stored_value": 550}}``
+  sets the threshold at 550 on the unscaled trace shown below.
+- For a signal that already has two levels, such as a pulse between 0 and 5,
+  ``{"binarize": "midpoint"}`` sets the threshold at ``(min + max) / 2`` of the recorded samples.
+  On a noisy trace the extremes can vary between recordings. Use ``stored_value`` to keep
+  the same threshold across recordings.
 
 .. image:: ../_static/images/events_conditioning_binarize.png
    :width: 640px
@@ -343,7 +342,7 @@ An entry on an analog source states its conditioning and takes no ``lines``:
     >>> configuration = {
     ...     "stimulus": {
     ...         "event_source": "analog",
-    ...         "signal_conditioning": {"binarize": 2.5},
+    ...         "signal_conditioning": {"binarize": {"stored_value": 2.5}},
     ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ... }
@@ -707,10 +706,9 @@ The events of ``go_trial`` are then in the file twice, once in each table.
 Cut points are in stored values
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-A ``binarize`` level is compared against the numbers the file holds. The ``TimeSeries`` written for
-the same channel declares its physical unit and a conversion factor. A level in volts is a different
-number. Read the traces of the channel without scaling to see the values your level is compared
-against.
+Inspect the channel without scaling to choose ``stored_value``. The ``TimeSeries`` for that
+channel may use a conversion factor to express the samples in volts. For example, if a stored
+value of 550 corresponds to 0.0336 volts on your channel, set ``stored_value`` to ``550``.
 
 A duration can be the sampling grid
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
