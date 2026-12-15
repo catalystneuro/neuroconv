@@ -896,7 +896,10 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
         for signal_source_id, detection_specs in detection_plan.items():
             signal = self._get_signal(signal_source_id)
             for event_type_id, spec in detection_specs:
-                conditioned = _condition_signal(signal, spec["signal_conditioning"])
+                conditioning = spec["signal_conditioning"]
+                if not isinstance(conditioning.get("binarize", "midpoint"), str):
+                    conditioning = {"binarize": {"stored_value": conditioning["binarize"]}}
+                conditioned = _condition_signal(signal, conditioning)
                 onset_samples, offset_samples = _detect_events(conditioned, spec["detection"])
                 onsets, durations = _samples_to_seconds(
                     onset_samples=onset_samples,

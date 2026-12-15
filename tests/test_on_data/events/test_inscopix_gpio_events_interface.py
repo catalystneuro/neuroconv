@@ -61,7 +61,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         },
         "GPIO-2": {
             "event_source": "GPIO-2",
-            "signal_conditioning": {"binarize": 136},
+            "signal_conditioning": {"binarize": {"stored_value": 136}},
             "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
         },
     }

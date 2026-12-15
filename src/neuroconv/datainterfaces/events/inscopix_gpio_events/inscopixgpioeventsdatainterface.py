@@ -67,7 +67,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             "signal_conditioning": {"binarize": "midpoint"}, "event_detection": {"on_change": {"onset":
             "rising"}}}}``. A channel that is already two-valued takes ``{"binarize": "midpoint"}``, whose
             cut falls strictly between its levels whatever they are (a ``0``/``1`` line and a line at 48
-            and 64 alike), and a coded channel takes ``{"binarize": c}`` naming where to cut.
+            and 64 alike), and a coded channel takes ``{"binarize": {"stored_value": c}}`` naming where to cut.
 
             To distinguish the levels of a coded channel, give each cut an entry of its own on the same
             channel, rather than reading the code itself::
@@ -75,12 +75,12 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
                 {
                     "odor_present": {
                         "event_source": "GPIO-2",
-                        "signal_conditioning": {"binarize": 136},
+                        "signal_conditioning": {"binarize": {"stored_value": 136}},
                         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                     "odor_high": {
                         "event_source": "GPIO-2",
-                        "signal_conditioning": {"binarize": 192},
+                        "signal_conditioning": {"binarize": {"stored_value": 192}},
                         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                 }

@@ -45,9 +45,9 @@ class IntanAnalogEventsInterface(BaseEventsInterface):
         event_extraction_configuration : dict
             Entries keyed by the event type identifier. Each entry names an ADC channel in ``event_source``
             (``"ANALOG-IN-1"``, ``"ANALOG-OUT-1"``), cuts it into a line with
-            ``signal_conditioning={"binarize": cut}`` and says which changes are events with
-            ``detection={"on_change": {"onset": ...}}``. ``cut`` is in the stored ADC values, matching the
-            raw ``IntanAnalogInterface`` trace, or ``"midpoint"``.
+            ``signal_conditioning={"binarize": {"stored_value": cut}}`` or ``{"binarize": "midpoint"}`` and says
+            which changes are events with ``detection={"on_change": {"onset": ...}}``. ``cut`` is in the stored
+            ADC values, matching the raw ``IntanAnalogInterface`` trace.
         metadata_key : str, optional
             The key under ``metadata["Events"]``. Defaults to ``"intan_analog_events"``.
         verbose : bool, default: False
