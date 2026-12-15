@@ -364,7 +364,7 @@ continuous trace is also wanted.
     ...     event_extraction_configuration={
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
-    ...             "signal_conditioning": {"binarize": 5000},
+    ...             "signal_conditioning": {"binarize": {"stored_value": 5000}},
     ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },
@@ -398,7 +398,7 @@ that become events:
     ...         },
     ...         "ANALOG-OUT-1": {
     ...             "event_source": "ANALOG-OUT-1",
-    ...             "signal_conditioning": {"binarize": 5000},
+    ...             "signal_conditioning": {"binarize": {"stored_value": 5000}},
     ...             "event_detection": {"on_change": {"onset": "rising"}},
     ...         },
     ...     },

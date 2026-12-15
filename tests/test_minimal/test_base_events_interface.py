@@ -723,7 +723,7 @@ class TestEventDetection:
         configuration = {
             "photodiode": {
                 "event_source": "analog",
-                "signal_conditioning": {"binarize": 2.5},
+                "signal_conditioning": {"binarize": {"stored_value": 2.5}},
                 "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         }

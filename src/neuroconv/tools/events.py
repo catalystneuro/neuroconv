@@ -32,7 +32,19 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
             "signal_conditioning": {
                 "type": "object",
                 "required": ["binarize"],
-                "properties": {"binarize": {"anyOf": [{"const": "midpoint"}, {"type": "number"}]}},
+                "properties": {
+                    "binarize": {
+                        "anyOf": [
+                            {"const": "midpoint"},
+                            {
+                                "type": "object",
+                                "required": ["stored_value"],
+                                "properties": {"stored_value": {"type": "number"}},
+                                "additionalProperties": False,
+                            },
+                        ]
+                    }
+                },
                 "additionalProperties": False,
             },
             "event_detection": {

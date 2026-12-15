@@ -48,7 +48,8 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
     with ``detection={"lines": [n], ...}``.
 
     Each analog channel is a source of its own, so ``XA``/``MA`` can be cut into events with
-    ``signal_conditioning={"binarize": c}`` (a photodiode or a lever trace cut into a discrete signal).
+    ``signal_conditioning={"binarize": {"stored_value": c}}`` (a photodiode or a lever trace cut into a discrete
+    signal).
     They are never derived by default, since there is no defensible cut point to invent.
     """
 
@@ -77,9 +78,9 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             ``event_source``, by the board's own name: the digital word ``"XD0"``, or an analog channel such as
             ``"XA1"``. An entry on the word picks one of its lines in ``detection={"lines": [n], ...}``,
             where a line is its bit position. An entry on an analog channel cuts it into a line with
-            ``signal_conditioning={"binarize": c}``. ``on_change`` says which changes are events. If None
-            (default), every line of the word with events gives one row per change and the analog channels are
-            skipped. ``{}`` writes no events.
+            ``signal_conditioning={"binarize": {"stored_value": c}}``. ``on_change`` says which changes are
+            events. If None (default), every line of the word with events gives one row per change and the analog
+            channels are skipped. ``{}`` writes no events.
         detection_configuration : dict, optional
             The deprecated shape, keyed by the signal, which the parent passes on after warning. It is
             translated to an ``event_extraction_configuration`` with the same event type identifiers.
@@ -301,8 +302,10 @@ class _SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             conditioning = spec["signal_conditioning"]
             if "bits" in conditioning:
                 detection["lines"] = list(conditioning["bits"])
-            else:
+            elif isinstance(conditioning["binarize"], str):
                 entry["signal_conditioning"] = dict(conditioning)
+            else:
+                entry["signal_conditioning"] = {"binarize": {"stored_value": conditioning["binarize"]}}
             if "event_time_convention" in spec:
                 detection["timestamp_estimate"] = estimate_by_convention[spec["event_time_convention"]]
             entry["event_detection"] = detection

@@ -168,7 +168,7 @@ to get more lines out of a board. Each analog channel is a source of its own, cu
     >>> event_extraction_configuration = {
     ...     "lever_press": {
     ...         "event_source": "XA3",
-    ...         "signal_conditioning": {"binarize": 550.0},
+    ...         "signal_conditioning": {"binarize": {"stored_value": 550.0}},
     ...         "event_detection": {"on_change": {"onset": "rising"}},
     ...     },
     ... }

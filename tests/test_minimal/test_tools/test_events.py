@@ -274,7 +274,7 @@ class TestOnChangeColumns:
     def test_a_line_cut_out_of_an_analog_signal_has_only_its_change(self):
         entry = {
             "event_source": "analog",
-            "signal_conditioning": {"binarize": 2.5},
+            "signal_conditioning": {"binarize": {"stored_value": 2.5}},
             "event_detection": {"on_change": {"onset": "rising"}},
         }
 
