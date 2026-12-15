@@ -19,8 +19,7 @@ Choose a recorded event source
 Interfaces that accept ``event_extraction_configuration`` can list a recording's sources before
 conversion with ``get_available_event_sources(...)``. Pass the arguments that locate the recording,
 such as ``file_path`` for a file-based reader. The result is a list of source names in source order.
-You can omit ``event_source`` from an entry when the recording declares exactly one event source.
-When it declares several, name the one to read. Sources with zero occurrences count toward this choice.
+Every entry names the source to read, even when the recording declares only one.
 
 This example uses a synthetic recording. Each configuration key names an event type, and its
 ``event_source`` names a source from discovery.

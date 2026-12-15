@@ -83,7 +83,7 @@ def test_plexon_custom_header_name_and_timestamp_clock():
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes_100": {"event_selection": {"strobed_word": [100]}},
+            "strobes_100": {"event_source": "events", "event_selection": {"strobed_word": [100]}},
         },
     )
     assert interface.get_event_type_ids() == ["strobes_100"]
