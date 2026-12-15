@@ -23,7 +23,7 @@ class _EventSelection(TypedDict):
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    event_source: NotRequired[StrictStr]
+    event_source: StrictStr
     event_selection: NotRequired[_EventSelection]
 
 

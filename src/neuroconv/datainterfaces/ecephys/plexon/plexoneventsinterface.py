@@ -35,7 +35,7 @@ class PlexonEventsInterface(BaseEventsInterface):
             Path to the Plexon PLX file.
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
-            with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
+            with ``event_source``. For a strobed channel,
             add ``event_selection={"strobed_word": [65281]}`` to keep only the events with that word. Several
             words in the list keep events with any of them, and the entry is one event type named by its key; write
             one entry per word for several types. A word with no matches gives an empty table. A supported source

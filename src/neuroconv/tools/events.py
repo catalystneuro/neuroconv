@@ -25,6 +25,7 @@ _EVENT_EXTRACTION_CONFIGURATION_SCHEMA = {
     "propertyNames": {"type": "string", "minLength": 1},
     "additionalProperties": {
         "type": "object",
+        "required": ["event_source"],
         "properties": {
             "event_source": {"type": "string", "minLength": 1},
             "event_source_options": {"type": "object"},

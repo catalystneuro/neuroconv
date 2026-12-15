@@ -147,14 +147,7 @@ class BaseEventsInterface(BaseDataInterface):
 
         resolved_entries = {}
         for entry_name, entry in event_extraction_configuration.items():
-            source_name = entry.get("event_source")
-            if source_name is None:
-                if len(available_sources) > 1:
-                    raise ValueError(
-                        f"Event extraction entry {entry_name!r} must specify 'event_source' because this recording has "
-                        f"multiple event sources. Available sources: {list(available_sources)}."
-                    )
-                (source_name,) = available_sources
+            source_name = entry["event_source"]
             if source_name not in available_sources:
                 raise ValueError(
                     f"Event extraction entry {entry_name!r} requests missing source {source_name!r}. "
