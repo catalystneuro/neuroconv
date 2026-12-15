@@ -111,6 +111,9 @@ entry says where the event type is read and which operations produce it:
         # more event types
     }
 
+:ref:`A configuration replaces the defaults <events_complete_configuration>`, so list every event
+type you want to track, even if you expect zero matches.
+
 The three operations are applied in this order:
 
 - ``signal_conditioning`` turns an analog trace into a line.
@@ -203,8 +206,8 @@ recording does not have raises an error that lists the names it has:
         ...
     ValueError: Event extraction entry 'trials' requests missing source 'other'. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']. Use MockEventsInterface.get_available_event_sources(...) to inspect the recording.
 
-A source that the recording has can still hold no events. An entry that names it writes an empty
-table. That is, the source was there and nothing happened on it:
+A source can be present even when it recorded no events. Here, explicitly requesting ``silent``
+gives ``unused_input`` an empty table.
 
 .. code-block:: python-console
 
@@ -666,13 +669,21 @@ all three rises at 0.1, 0.5 and 0.9 s. ``LeverPresses`` holds the two that count
 Limitations and gotchas
 -----------------------
 
+.. _events_complete_configuration:
+
 A configuration is the complete list of event types
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-An interface that is given a configuration writes the event types it names and no others, and nothing
-warns about the sources it leaves out. A source that is named and has no events gets an empty table,
-where the default would have left it out. So either pass no configuration and take the default, or name
-every event type you want and keep that list current with your rig.
+When you supply ``event_extraction_configuration``, NeuroConv writes only the event types you list.
+It gives no warning about sources you leave out.
+
+In the :ref:`selection example <events_selection>`, the empty ``AbortedTrial`` table tells you that
+NeuroConv looked for outcome ``7`` and found zero matches. If you omit the ``aborted_trial`` entry,
+NeuroConv skips that table even in sessions where outcome ``7`` occurs.
+
+**A missing table leaves the count unknown.** Default extraction can also omit a line that
+NeuroConv checked and found quiet. To preserve zero counts across sessions, use the same explicit
+configuration for each session and give each event type its own table.
 
 A selection leaves out the values it does not list
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
