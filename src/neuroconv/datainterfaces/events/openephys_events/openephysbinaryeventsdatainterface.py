@@ -243,7 +243,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             stream_name = entry["event_source"]
             if stream_name not in records_by_stream:
                 records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
-            timestamps, payload = records_by_stream[stream_name]
+            timestamps, payload, recording_stops = records_by_stream[stream_name]
             records = _EventsData(event_type_id=entry_name, timestamps=timestamps, payload=payload)
             if "event_detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
@@ -267,6 +267,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 if end_indices is not None:
                     durations = np.full(len(onset_indices), np.nan)
                     closed = end_indices >= 0
+                    if len(recording_stops) > 1:
+                        onset_recordings = np.searchsorted(recording_stops, onset_indices, side="right")
+                        closed &= end_indices < recording_stops[onset_recordings]
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
                 records = _EventsData(
                     event_type_id=entry_name,
@@ -280,12 +283,13 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         return self._events_data_dict
 
 
-def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray]:
     """Read the timestamps and payload of one event stream, its recordings concatenated in order.
 
     A digital input stream gives one record per edge, and a Message Center stream one per message.
     """
     sample_numbers = [_read_sample_numbers(path=source["path"]) for source in stream_sources]
+    recording_stops = np.cumsum([len(numbers) for numbers in sample_numbers])
     # An event's time is its sample number over the stream's rate, the clock the stream's signals are read on.
     # The seconds a v0.6 or later recording also stores are on the clock of the main stream and are not used.
     timestamps = np.concatenate(
@@ -294,7 +298,7 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
     sample_numbers = np.concatenate(sample_numbers)
     if stream_sources[0]["kind"] == "text":
         text = np.concatenate([np.char.decode(np.load(source["path"] / "text.npy")) for source in stream_sources])
-        return timestamps, {"sample_number": sample_numbers, "text": text}
+        return timestamps, {"sample_number": sample_numbers, "text": text}, recording_stops
 
     states = np.concatenate([_read_states(path=source["path"]) for source in stream_sources])
     full_words = [_read_full_words(path=source["path"]) for source in stream_sources]
@@ -320,7 +324,7 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
                 payload["lines_pattern"] = np.asarray(
                     [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
                 )
-    return timestamps, payload
+    return timestamps, payload, recording_stops
 
 
 def _find_experiment_folders(folder_path: Path) -> list[Path]:
@@ -389,13 +393,15 @@ def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
                     continue  # text written by a plugin
                 source_name = folder_name
             elif kind == "ttl":
-                # The folder is `<processor>-<id>.<stream>/<event folder>`, and a processor name has no dot.
+                # Early v0.6.0 folders use an underscore in place of the dot in `<processor>-<id>.<stream>`.
                 stream_folder, _, event_folder = folder_name.partition("/")
-                processor, _, stream = stream_folder.partition(".")
-                processor_id = re.search(r"-(\d+)$", processor)
-                if processor_id is None or (int(processor_id.group(1)), stream) not in device_streams:
+                match = re.fullmatch(r"[^.]+-(\d+)[._](.+)", stream_folder)
+                if match is None:
+                    continue
+                processor_id, stream = match.groups()
+                if (int(processor_id), stream) not in device_streams:
                     continue  # line events written by a plugin
-                # Before v0.6 a stream has no name, only its index under the processor, so the path names it.
+                # When the event entry has no stream name, the folder path names the source.
                 source_name = f"{stream}/{event_folder}" if "stream_name" in entry else folder_name
             else:
                 continue  # events with custom data, such as the positions of a tracking plugin
