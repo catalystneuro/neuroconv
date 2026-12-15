@@ -9,8 +9,8 @@ each one is obtained from the recording. This guide explains that argument on a 
 page of each format in the :ref:`conversion gallery <conversion_gallery>` names the sources of that
 format and shows a conversion of real data.
 
-What the event types are called and how they are laid out in the file is set in the events metadata,
-covered in :ref:`annotate_events_metadata`.
+This guide explains how to extract events from the sources in a recording. To learn how to name,
+describe, and organize those events into tables in the NWB file, see :ref:`annotate_events_metadata`.
 
 How acquisition systems store events
 ------------------------------------
