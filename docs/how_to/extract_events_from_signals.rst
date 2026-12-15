@@ -60,9 +60,9 @@ with an analog signal, the file holds samples and the events have to be detected
          as a number. The caption says that the file holds one number at every sample, the lines of the
          port read together, and no events yet.
 
-With :dfn:`change-triggered events`, the hardware does not store the signal of the lines. It writes an
-event each time a line changes. Each event has the time of the change and payload fields that describe
-the lines, such as which line changed and whether it rose or fell.
+With :dfn:`change-triggered events`, the hardware records a timestamp each time a line changes or a
+strobe arrives. The payload can identify which line changed and whether it rose or fell, or hold the
+word captured at the strobe.
 
 .. image:: ../_static/images/events_storage_form_change_triggered_events.png
    :width: 760px
@@ -136,36 +136,32 @@ has a box at each operation that its entry can hold.
          labelled "optional" at event_selection. A note says that a dashed box is optional, and only on the
          event sources that offer it.
 
-Which operations an entry can hold depends on the storage form of its source, and so does the operation
-it starts at:
+Find the example that best matches what your file stores, then follow the link to that section.
 
 .. list-table::
    :header-rows: 1
-   :widths: 20 34 22 24
+   :widths: 25 45 30
 
    * - Storage form
-     - Operations
+     - Example
      - Start reading at
-     - Examples
    * - Analog signals
-     - ``signal_conditioning``, then ``event_detection``
+     - Voltage samples from a photodiode
      - :ref:`Conditioning <events_conditioning>`
-     - The analog inputs of Intan and SpikeGLX NIDQ, Inscopix GPIO
    * - Sampled lines
-     - ``event_detection``
+     - The state of a digital port at every sample
      - :ref:`Detection <events_detection>`
-     - The digital inputs of Intan, SpikeGLX NIDQ, Doric and pyPhotometry
    * - Change-triggered events
-     - ``event_detection`` on the readers that offer it, and ``event_selection``
-     - :ref:`Detection on change-triggered events <events_detection_change_triggered>`
-     - The digital inputs of Open Ephys, Blackrock, Neuralynx and Plexon
+     - Timestamped line changes or words captured at strobes
+     - :ref:`Change-triggered events <events_detection_change_triggered>`
    * - Logged events
-     - ``event_selection``
+     - Trial times and outcomes written by a task program
      - :ref:`Selection <events_selection>`
-     - Open Ephys messages, Blackrock comments, MedPC arrays
 
-An entry holds only the operations its source supports. One that asks for another raises an error
-when the interface is constructed, and the error names the operations the source supports.
+The operations and detection methods available depend on the source and how it was recorded.
+See the :ref:`conversion gallery <conversion_gallery>` for examples with real recordings.
+If an entry requests an unsupported operation, the interface raises an error at construction
+and lists the operations the source supports.
 
 Choose an event source
 ----------------------
@@ -229,9 +225,9 @@ format.
 Options of one format
 ---------------------
 
-``event_source_options`` holds what only one format needs to read a source, and the page of that format
-documents it. A MedPC program, for example, can store the durations of an event type in a second
-array, and the entry names it:
+``event_source_options`` holds settings specific to the format. In this example, a task program stores
+onsets in one array and durations in another. The entry names the onset array in ``event_source``
+and the duration array in ``event_source_options``.
 
 .. code-block:: python
 
@@ -245,8 +241,8 @@ array, and the entry names it:
 Conditioning: how an analog trace becomes a line
 ------------------------------------------------
 
-Only analog signals are conditioned. A digital word already holds lines. So an entry on a digital source
-starts at detection.
+Only analog signals need conditioning. A sampled digital word already holds lines, so an entry on
+that source starts at detection.
 
 ``signal_conditioning`` holds ``binarize``, the level at which the trace is cut into high and low. An
 entry on an analog source has to state it as there is no default cut.
@@ -302,6 +298,9 @@ event then runs from its onset to the next end and has a duration.
          change to the next falling one, and onset falling and end rising from each falling change to the
          next rising one.
 
+The figures show only complete intervals. If the recording ends before an interval closes, NeuroConv
+keeps the onset and writes ``NaN`` for the duration.
+
 In the synthetic recording, line 0 of ``digital_port`` pulses three times and line 1 once. The first
 entry below reads the pulses of line 0 with their durations, and the second reads every change of
 line 1:
@@ -331,8 +330,7 @@ line 1:
     0        0.3           1      rising
     1        0.8           1     falling
 
-Each row keeps the ``line_change`` of its onset and, on a digital source, the ``line_index`` it was read
-from. An event whose end is not in the recording has a ``NaN`` duration.
+Each row keeps the ``line_change`` of its onset and, for a digital source, the ``line_index``.
 
 An entry on an analog source states its conditioning and takes no ``lines``:
 
@@ -405,10 +403,13 @@ edges to the other sample.
 Codes: several lines read together
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Some rigs send a number on several lines at once, such as a trial condition. Three detection methods
-read the lines listed in ``lines`` as one code, where the first line listed is bit 0 of the code. Each
-event carries its code in a ``lines_code`` column. The picture of each method shows it on the
-``digital_port`` source of the synthetic recording with ``"lines": [0, 1]``.
+Some rigs send a number on several lines at once, such as a trial condition. Reading that number
+requires the state of all the selected lines at the same instant. Some sources support only
+``on_change`` on a single line.
+
+The following three methods read the lines listed in ``lines`` as one code. The first line listed
+is bit 0. Each event carries its code in a ``lines_code`` column. The figures show all three methods
+on the ``digital_port`` source of the synthetic recording with ``"lines": [0, 1]``.
 
 ``"on_code_change": {}`` writes an event every time the code changes.
 
@@ -468,19 +469,13 @@ This entry reads the code on lines 0 and 1 each time line 2 rises, as in the pic
     2        0.7           2
     3        1.0           1
 
-Every source that supports ``event_detection`` reads ``on_change``. The three code methods are not available
-on every source yet. Right now :doc:`Blackrock <../conversion_examples_gallery/events/blackrock_events>`
-reads them on its digital input port.
-
 .. _events_detection_change_triggered:
 
 Change-triggered events
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-Some acquisition systems do not store the samples of their digital inputs. They write a timestamped
-event each time a line changes, as Open Ephys does, or each time a strobe arrives. Nothing has to be
-found in samples. There is no conditioning and no ``timestamp_estimate``, and the time of an event is the
-one the hardware recorded.
+When the hardware timestamps a line change or a strobe, NeuroConv uses the recorded time.
+Leave out ``signal_conditioning`` and ``timestamp_estimate`` for these digital events.
 
 With no operations, an entry on such a source writes one row per event. The ``line_changes`` source of
 the synthetic recording holds the changes of two lines:
@@ -501,9 +496,9 @@ the synthetic recording holds the changes of two lines:
     6       0.45           0     falling
     7       0.70           1      rising
 
-``event_detection`` addresses the lines of such a source as it does on a sampled one. So an ``on_change``
-entry written for a sampled port reads the same lines here. ``on_change`` picks the recorded changes of
-the line, and with an ``end`` it pairs each onset with the next end on the same line:
+On sources that support ``on_change``, use ``lines`` to choose a line just as you would on a sampled
+port. With an ``end``, ``on_change`` pairs each onset with the next opposite change on that line
+within the same recording.
 
 .. code-block:: python-console
 
@@ -582,9 +577,9 @@ the events were looked for and not found. In ``event_selection``:
 Detected and change-triggered events
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``event_selection`` also applies to the events that ``event_detection`` produced, on the sources that
-support both. Right now those are the digital inputs of Blackrock and Open Ephys. These entries read
-the strobed codes of the detection section and write one event type per code:
+On sources that support both operations, ``event_selection`` filters the events produced by
+``event_detection``. The following example reads the strobed codes from the detection section
+and writes one event type per code.
 
 .. code-block:: python-console
 
@@ -608,9 +603,8 @@ the strobed codes of the detection section and write one event type per code:
     >>> interface.get_event_times("right_trial").round(2).tolist()
     [0.4, 0.7]
 
-A port that the hardware captured as a whole word holds one word per event, as on Plexon and
-Neuralynx. The word is a payload field of the event, and ``event_selection`` keeps the events with the
-words listed.
+If the hardware already captured one word per strobe, the word is a payload field of the recorded
+event. Use ``event_selection`` on that field to keep the words you want.
 
 From event types to tables
 --------------------------
