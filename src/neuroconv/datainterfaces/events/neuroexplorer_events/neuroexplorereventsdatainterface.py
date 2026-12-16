@@ -13,7 +13,7 @@ from ....utils import DeepDict
 class NeuroExplorerEventsInterface(BaseEventsInterface):
     """Data interface for the Event and Marker variables of a NeuroExplorer ``.nex`` or ``.nex5`` file.
 
-    By default each populated event source gets an ``EventsTable`` named after the variable.
+    By default each populated Event or Marker variable gets an ``EventsTable`` named after the variable.
     A Marker variable adds a column per stored field, preserving text (including leading zeros or spaces)
     or unsigned 32-bit integers.
 
@@ -45,7 +45,7 @@ class NeuroExplorerEventsInterface(BaseEventsInterface):
             :meth:`get_available_event_sources` lists them. A Marker entry can select occurrences by stored
             field values, for example ``"event_selection": {"DIO": ["00001"]}``. Text and integer values use
             their original types. An explicitly requested variable with no occurrences gives an empty table.
-            If None (default), each populated source gets its own table.
+            If None (default), each populated variable gets its own table.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             Defaults to the file stem.
@@ -76,8 +76,7 @@ class NeuroExplorerEventsInterface(BaseEventsInterface):
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
         """List the Event and Marker names, in the order of the file.
 
-        Variables declared with no occurrences are listed too. ``FrameStart`` and ``FrameEnd`` are omitted
-        when all of their timestamps are covered by the corresponding endpoints of the stored ``Frame`` intervals.
+        Variables declared with no occurrences are listed too.
 
         Parameters
         ----------
