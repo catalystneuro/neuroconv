@@ -428,10 +428,9 @@ class TestEDFRecordingInterfaceMultiStream(RecordingExtractorInterfaceTestMixin)
         stream_name="stream ((100.0,) Hz)",
     )
     # This stream is three electrode channels that all state uV and carry a per-channel offset, which a
-    # single ElectricalSeries can hold only in physical units. The 1 Hz stream is not the case to use
-    # here: its offsets differ because a respiration, a temperature and a marker channel each bring
-    # their own physical range, so it asks to have those channels excluded instead.
-    conversion_options = dict(data_representation="physical_units")
+    # single ElectricalSeries can hold only in physical units, the interface's default. The 1 Hz stream
+    # is not the case to use here: its offsets differ because a respiration, a temperature and a marker
+    # channel each bring their own physical range, so it asks to have those channels excluded instead.
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
