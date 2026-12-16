@@ -207,7 +207,17 @@ class EDFRecordingInterface(BaseRecordingExtractorInterface):
             stream_name=stream_name,
         )
 
-        self.edf_header = self.recording_extractor.neo_reader.edf_header
+        neo_reader = self.recording_extractor.neo_reader
+        self.edf_header = dict(neo_reader.edf_header)
+        # EDFlib counts the start's fraction of a second in units of 100 ns, and pyedflib 0.1.42 divides it by 100
+        # instead of 10 to get microseconds (https://github.com/holgern/pyedflib/pull/315), so a start at 0.39 s
+        # past the second reads as 0.039 s. The fraction is taken from the raw count instead. This is done before
+        # channels are excluded, which replaces the extractor that holds the reader.
+        # TODO: remove this correction once the pyedflib floor is a release that includes that pull request (merged
+        # upstream on 2026-07-28, not in any release as of 0.1.42), and use the header's `startdate` as given.
+        self.edf_header["startdate"] = self.edf_header["startdate"].replace(
+            microsecond=neo_reader.edf_reader.starttime_subsecond // 10
+        )
 
         self._exclude_channels(channels_to_exclude)
 

@@ -406,6 +406,17 @@ class TestEDFRecordingInterfaceFullMetadata(RecordingExtractorInterfaceTestMixin
         return super().check_read_nwb(nwbfile_path=nwbfile_path)
 
 
+class TestEDFRecordingInterfaceSubsecondStart(RecordingExtractorInterfaceTestMixin):
+    """This recording starts at a fraction of a second past the whole second its header states."""
+
+    data_interface_cls = EDFRecordingInterface
+    # The header's 04.05.56 plus the +0.3945312 s of the file's first timekeeping annotation.
+    expected_session_start_time = datetime(2020, 1, 24, 4, 5, 56, 394531)
+    expected_temporal_alignment_keys = ("edf_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "edf" / "events" / "test_subsecond.edf"))
+    save_directory = OUTPUT_PATH
+
+
 class TestEDFRecordingInterfaceMultiStream(RecordingExtractorInterfaceTestMixin):
     """This file sampled part of its signals at 100 Hz and the rest at 1 Hz, so it holds two streams."""
 
