@@ -156,7 +156,6 @@ Behavior
 Events
 ------
 
-For annotations stored in EDF+ or BDF+ recordings, see :ref:`edf_annotation_events`.
 For events recorded in a Plexon PLX file, see :ref:`plexon_recorded_events`.
 
 .. toctree::
@@ -165,6 +164,7 @@ For events recorded in a Plexon PLX file, see :ref:`plexon_recorded_events`.
     Blackrock <events/blackrock_events>
     CSV <events/csv_events>
     Doric <events/doric_events>
+    EDF+ and BDF+ <events/edf_events>
     Inscopix GPIO <events/inscopix_gpio>
     MedPC <events/medpc_events>
     Neuralynx <events/neuralynx_events>
