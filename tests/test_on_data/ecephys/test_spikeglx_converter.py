@@ -368,6 +368,32 @@ class TestMultiProbeSpikeGLXConverter:
         assert len(nwbfile.acquisition) == 8
 
 
+def test_sync_line_events_of_each_probe():
+    """The converter writes the changes of the sync line of each probe in a table named after the probe."""
+    folder_path = SPIKEGLX_PATH / "multi_probe_multi_dock_multi_shank_filename_without_info"
+    converter = SpikeGLXConverterPipe(folder_path=folder_path)
+
+    nwbfile = converter.create_nwbfile()
+
+    expected_events_table_names = {"Imec0Sync", "Imec1Sync", "Imec2Sync"}
+    events_table_names = set(nwbfile.events)
+    assert events_table_names == expected_events_table_names
+
+    # Each file starts at sample 22 of the run (firstSample in the .meta) and line 6 of the SY word is first high
+    # at sample 19 of the file of imec0 and at sample 18 of the files of imec1 and imec2, at 30 kHz.
+    expected_imec0_timestamps = [(22 + 19) / 30_000]
+    imec0_timestamps = list(nwbfile.events["Imec0Sync"]["timestamp"][:])
+    assert imec0_timestamps == expected_imec0_timestamps
+
+    expected_imec1_timestamps = [(22 + 18) / 30_000]
+    imec1_timestamps = list(nwbfile.events["Imec1Sync"]["timestamp"][:])
+    assert imec1_timestamps == expected_imec1_timestamps
+
+    expected_imec2_timestamps = [(22 + 18) / 30_000]
+    imec2_timestamps = list(nwbfile.events["Imec2Sync"]["timestamp"][:])
+    assert imec2_timestamps == expected_imec2_timestamps
+
+
 def test_electrode_table_writing(tmp_path):
     from spikeinterface.extractors.nwbextractors import NwbRecordingExtractor
 

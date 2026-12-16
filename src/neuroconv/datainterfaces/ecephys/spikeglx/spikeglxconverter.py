@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 from pydantic import DirectoryPath, validate_call
@@ -5,6 +6,7 @@ from pydantic import DirectoryPath, validate_call
 from .spikeglxdatainterface import SpikeGLXRecordingInterface
 from .spikeglxnidqinterface import SpikeGLXNIDQInterface
 from .spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
+from .spikeglxsynceventsinterface import SpikeGLXSyncEventsInterface
 from ....nwbconverter import ConverterPipe
 from ....utils import get_json_schema_from_method_signature
 
@@ -78,7 +80,7 @@ class SpikeGLXConverterPipe(ConverterPipe):
             (a) single-probe but multi-band such as AP+LF streams
             (b) multi-probe with multi-band
             (c) with or without the associated NIDQ channels
-            (d) synchronization channels from Neuropixel probes (one per probe, preferring AP over LF)
+            (d) the sync line of each Neuropixel probe as events (one stream per probe, preferring AP over LF)
 
         Parameters
         ----------
@@ -87,8 +89,11 @@ class SpikeGLXConverterPipe(ConverterPipe):
         streams : list of strings, optional
             A specific list of streams you wish to load.
             To see which streams are available, run `SpikeGLXConverter.get_streams(folder_path="path/to/spikeglx")`.
-            By default, all available streams are loaded, including sync channels (one per probe).
-            To exclude sync channels, explicitly pass a list of streams without the '-SYNC' streams.
+            By default, all available streams are loaded, including the sync streams (one per probe). A sync
+            stream is written twice: the changes of its sync line as events, under the key of the stream followed
+            by ``_events`` (for example ``"imec0.ap-SYNC_events"``), and its SY word as a ``TimeSeries``, under
+            the key of the stream. The ``TimeSeries`` is deprecated and will no longer be written in v0.13.0.
+            To exclude both, explicitly pass a list of streams without the '-SYNC' streams.
         verbose : bool, default: False
             Whether to output verbose text.
         """
@@ -133,10 +138,27 @@ class SpikeGLXConverterPipe(ConverterPipe):
             # One sync interface per probe, so the key disambiguates by probe rather than by band: the
             # band is an arbitrary pick (AP preferred above) and naming it would suggest a choice the
             # user made. ``probe_device`` is already a snake_case-safe token (e.g. "imec0").
-            data_interfaces[selected_sync_stream] = SpikeGLXSyncChannelInterface(
+            with warnings.catch_warnings():
+                # The deprecation of the class is announced once for the converter, below.
+                warnings.simplefilter("ignore", FutureWarning)
+                data_interfaces[selected_sync_stream] = SpikeGLXSyncChannelInterface(
+                    folder_path=folder_path,
+                    stream_id=selected_sync_stream,
+                    metadata_key=f"spikeglx_sync_{probe_device}",
+                )
+            data_interfaces[f"{selected_sync_stream}_events"] = SpikeGLXSyncEventsInterface(
                 folder_path=folder_path,
                 stream_id=selected_sync_stream,
-                metadata_key=f"spikeglx_sync_{probe_device}",
+            )
+
+        if probe_sync_map:
+            warnings.warn(
+                "SpikeGLXConverterPipe writes the SY word of each probe as a TimeSeries (for example "
+                "'TimeSeriesImec0Sync'), and will no longer write it in v0.13.0. The changes of the sync line are "
+                "now written as events (for example 'Imec0Sync'). To leave the TimeSeries out now, pass 'streams' "
+                "without the '-SYNC' streams and add a SpikeGLXSyncEventsInterface for each probe.",
+                FutureWarning,
+                stacklevel=4,
             )
 
         super().__init__(data_interfaces=data_interfaces, verbose=verbose)

@@ -56,3 +56,7 @@ Plexon Events
 Plexon2 Events
 --------------
 .. automodule:: neuroconv.datainterfaces.ecephys.plexon.plexon2eventsinterface
+
+SpikeGLX Sync Events
+--------------------
+.. automodule:: neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsynceventsinterface

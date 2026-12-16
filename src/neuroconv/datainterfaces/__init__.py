@@ -93,6 +93,7 @@ from .ecephys.spikegadgets.spikegadgetsdatainterface import (
 from .ecephys.spikeglx.spikeglxdatainterface import SpikeGLXRecordingInterface
 from .ecephys.spikeglx.spikeglxnidqinterface import SpikeGLXNIDQInterface
 from .ecephys.spikeglx.spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
+from .ecephys.spikeglx.spikeglxsynceventsinterface import SpikeGLXSyncEventsInterface
 from .ecephys.tdt.tdtdatainterface import TdtRecordingInterface
 from .ecephys.whitematter.whitematterdatainterface import WhiteMatterRecordingInterface
 from .ecephys.xclust.xclustdatainterface import XClustSortingInterface
@@ -188,6 +189,7 @@ interface_list = [
     SpikeGLXRecordingInterface,
     SpikeGLXNIDQInterface,
     SpikeGLXSyncChannelInterface,
+    SpikeGLXSyncEventsInterface,
     SpikeGadgetsRecordingInterface,
     IntanRecordingInterface,
     IntanAnalogInterface,
@@ -391,6 +393,7 @@ interfaces_by_category = dict(
         PlexonEvents=PlexonEventsInterface,
         Plexon2Events=Plexon2EventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
+        SpikeGLXSyncEvents=SpikeGLXSyncEventsInterface,
         TDTEvents=TDTEventsInterface,
         InscopixGpioEvents=InscopixGpioEventsInterface,
     ),
