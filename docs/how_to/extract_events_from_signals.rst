@@ -343,8 +343,8 @@ An entry on an analog source states its conditioning and takes no ``lines``:
 
 .. _events_event_time_convention:
 
-Which sample time an event gets
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Assigning event timestamps
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A sampled line changes level between two consecutive samples, and the true edge falls somewhere in the
 gap between them. The optional ``timestamp_estimate`` inside ``event_detection`` says where in that gap
