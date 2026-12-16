@@ -80,6 +80,15 @@ _RESERVED_INSERTION_REASON_MEANING = (
     "The file specification marks this value as reserved. What produced the packet is not known."
 )
 
+# The sources of an event file, each with the operations it supports. The file specification fixes them, so a
+# configuration can name any of them, and one without packets in the file gives an event type with no occurrences.
+_SOURCES = {
+    "digital_inputs": {"supported_operations": ["event_detection", "event_selection"]},
+    "serial_input": {"supported_operations": ["event_selection"]},
+    "comments": {"supported_operations": ["event_selection"]},
+    "recording_events": {"supported_operations": ["event_selection"]},
+}
+
 # The capture modes of the digital input port, worded as Central's Function list words them.
 _CaptureMode = Literal[
     "16-bit on word strobe",
@@ -154,6 +163,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
             ``on_pattern`` all apply. The first packet has no earlier state to change from, so it is never an event.
             With ``"16-bit on rising edge"`` or ``"16-bit on falling edge"`` a packet holds only the lines that changed,
             and ``on_change`` reads one line in the recorded direction.
+            An entry can name a source without packets in the file, and its event type then has no occurrences.
             If None (default), each source with packets in the file is written as one table.
         digital_inputs_capture_mode : str, optional
             How Central captured the digital input port, as its Function list words it: ``"16-bit on word
@@ -170,16 +180,14 @@ class BlackrockEventsInterface(BaseEventsInterface):
         """
         self.metadata_key = metadata_key or "blackrock_events"
         self._events = read_event_file(file_path)
-        available_sources = {}
-        if len(self._events.digital_events) > 0:
-            available_sources["digital_inputs"] = {"supported_operations": ["event_detection", "event_selection"]}
-        if len(self._events.serial_events) > 0:
-            available_sources["serial_input"] = {"supported_operations": ["event_selection"]}
-        if len(self._events.comments) > 0:
-            available_sources["comments"] = {"supported_operations": ["event_selection"]}
-        if len(self._events.recording_events) > 0:
-            available_sources["recording_events"] = {"supported_operations": ["event_selection"]}
-        if not available_sources:
+        packets_by_source = {
+            "digital_inputs": self._events.digital_events,
+            "serial_input": self._events.serial_events,
+            "comments": self._events.comments,
+            "recording_events": self._events.recording_events,
+        }
+        sources_with_packets = [source for source, packets in packets_by_source.items() if len(packets) > 0]
+        if not sources_with_packets:
             raise ValueError(
                 f"'{self._events.file_path.name}' holds no digital input, serial input, comment or recording event "
                 "packets."
@@ -207,13 +215,13 @@ class BlackrockEventsInterface(BaseEventsInterface):
                 "https://github.com/catalystneuro/neuroconv/issues",
                 stacklevel=2,
             )
-        configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
+        configuration = self._resolve_event_sources(event_extraction_configuration, _SOURCES)
         for entry_name, entry in (configuration or {}).items():
             if "event_detection" in entry:
                 _check_detection(entry_name, entry["event_detection"], digital_inputs_capture_mode)
         self._event_extraction_configuration = configuration
         self._digital_inputs_capture_mode = digital_inputs_capture_mode
-        self._available_sources = list(available_sources)
+        self._available_sources = sources_with_packets
         super().__init__(
             file_path=file_path,
             event_extraction_configuration=event_extraction_configuration,
