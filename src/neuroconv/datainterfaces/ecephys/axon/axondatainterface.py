@@ -84,8 +84,7 @@ class AxonRecordingInterface(BaseRecordingExtractorInterface):
     def get_metadata(self, *, use_new_metadata_format: bool = True) -> DeepDict:
         metadata = super().get_metadata(use_new_metadata_format=use_new_metadata_format)
 
-        session_start_time_str = self._session_start_time.strftime("%Y-%m-%dT%H:%M:%S%z")
-        metadata["NWBFile"].update(session_start_time=session_start_time_str)
+        metadata["NWBFile"].update(session_start_time=self._session_start_time)
 
         axon_device = dict(
             name="Axon Instruments",
