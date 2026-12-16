@@ -341,56 +341,6 @@ An entry on an analog source states its conditioning and takes no ``lines``:
     0        0.2      rising       0.2
     1        0.6      rising       0.2
 
-.. _events_event_time_convention:
-
-Assigning event timestamps
-^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-A sampled line changes level between two consecutive samples, and the true edge falls somewhere in the
-gap between them. The optional ``timestamp_estimate`` inside ``event_detection`` says where in that gap
-the event is timed:
-
-- ``"first_sample_after_change"``, the default, is the time of the first sample at the new level.
-- ``"last_sample_before_change"`` is the time of the last sample at the old level.
-- ``"halfway_between_samples"`` is the middle of the gap. It is off from the true edge by at most half a
-  sample, where the other two can be off by up to a whole one. It does not equal any of the signal's
-  timestamps.
-
-.. image:: ../_static/images/events_event_time_convention.png
-   :width: 700px
-   :align: center
-   :alt: Two panels sharing one time axis. The top panel shows one edge of a two-valued line drawn with its
-         samples as dots: the line steps up between two samples, at a dashed line marking the true edge as
-         not recorded. Below it, one event row holds three markers: last_sample_before_change on the last
-         sample before the edge, halfway_between_samples in the middle of the gap, and
-         first_sample_after_change on the first sample after it. A legend beside the panel names the three
-         in their colours and says what each means. The bottom panel reads a line with three edges with the
-         five forms of on_change. For the three forms with only an onset, each edge gets the same three
-         markers. For the two forms with an end, each event is drawn three times as spans of the same
-         length, shifted by half a sample from one estimate to the next.
-
-The setting applies to the onset and the end alike. On a regular clock the duration of an event does
-not change. Leave the default unless the events have to line up with times another pipeline already
-produced. A constant offset of exactly one sample against that pipeline is the sign that it assigned its
-edges to the other sample.
-
-.. code-block:: python-console
-
-    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
-    >>> configuration = {
-    ...     "camera_exposure": {
-    ...         "event_source": "digital_port",
-    ...         "event_detection": {
-    ...             "lines": [0],
-    ...             "on_change": {"onset": "rising"},
-    ...             "timestamp_estimate": "halfway_between_samples",
-    ...         },
-    ...     },
-    ... }
-    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
-    >>> interface.get_event_times("camera_exposure").round(2).tolist()
-    [0.05, 0.45, 0.85]
-
 Codes: several lines read together
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -459,6 +409,56 @@ This entry reads the code on lines 0 and 1 each time line 2 rises, as in the pic
     1        0.4           2
     2        0.7           2
     3        1.0           1
+
+.. _events_event_time_convention:
+
+Assigning event timestamps
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A sampled line changes level between two consecutive samples, and the true edge falls somewhere in the
+gap between them. The optional ``timestamp_estimate`` inside ``event_detection`` says where in that gap
+the event is timed:
+
+- ``"first_sample_after_change"``, the default, is the time of the first sample at the new level.
+- ``"last_sample_before_change"`` is the time of the last sample at the old level.
+- ``"halfway_between_samples"`` is the middle of the gap. It is off from the true edge by at most half a
+  sample, where the other two can be off by up to a whole one. It does not equal any of the signal's
+  timestamps.
+
+.. image:: ../_static/images/events_event_time_convention.png
+   :width: 700px
+   :align: center
+   :alt: Two panels sharing one time axis. The top panel shows one edge of a two-valued line drawn with its
+         samples as dots: the line steps up between two samples, at a dashed line marking the true edge as
+         not recorded. Below it, one event row holds three markers: last_sample_before_change on the last
+         sample before the edge, halfway_between_samples in the middle of the gap, and
+         first_sample_after_change on the first sample after it. A legend beside the panel names the three
+         in their colours and says what each means. The bottom panel reads a line with three edges with the
+         five forms of on_change. For the three forms with only an onset, each edge gets the same three
+         markers. For the two forms with an end, each event is drawn three times as spans of the same
+         length, shifted by half a sample from one estimate to the next.
+
+The setting applies to the onset and the end alike. On a regular clock the duration of an event does
+not change. Leave the default unless the events have to line up with times another pipeline already
+produced. A constant offset of exactly one sample against that pipeline is the sign that it assigned its
+edges to the other sample.
+
+.. code-block:: python-console
+
+    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
+    >>> configuration = {
+    ...     "camera_exposure": {
+    ...         "event_source": "digital_port",
+    ...         "event_detection": {
+    ...             "lines": [0],
+    ...             "on_change": {"onset": "rising"},
+    ...             "timestamp_estimate": "halfway_between_samples",
+    ...         },
+    ...     },
+    ... }
+    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
+    >>> interface.get_event_times("camera_exposure").round(2).tolist()
+    [0.05, 0.45, 0.85]
 
 .. _events_detection_change_triggered:
 
