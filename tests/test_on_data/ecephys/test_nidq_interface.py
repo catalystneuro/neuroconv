@@ -481,6 +481,33 @@ def test_nidq_analog_metadata_customization(tmp_path):
     assert "Temperature sensor readings" in temp_ts.description
 
 
+def test_nidq_analog_group_description_follows_declared_channel_order(tmp_path):
+    """The description of an analog group names its channels in the order of the written columns.
+
+    A group writes its channels in the order they were declared, so ``["XA3", "XA0"]`` puts ``XA3`` in
+    column 0. The description has to list them in that same order.
+    """
+    folder_path = ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"
+    interface = SpikeGLXNIDQInterface(
+        folder_path=folder_path,
+        analog_channel_groups={"audio": {"channels": ["XA3", "XA0"]}},
+    )
+
+    metadata = interface.get_metadata()
+    description = metadata["TimeSeries"]["spikeglx_nidq"]["audio"]["description"]
+    assert "Channels are ['XA3', 'XA0'] in that order." in description
+
+    nwbfile_path = tmp_path / "nidq_test_declared_channel_order.nwb"
+    interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
+
+    time_series = read_nwb(nwbfile_path).acquisition["Audio"]
+    recording = interface.recording_extractor
+    expected_traces = recording.get_traces(channel_ids=["nidq#XA3", "nidq#XA0"])
+    assert not np.array_equal(expected_traces[:, 0], expected_traces[:, 1])
+    np.testing.assert_array_equal(time_series.data[:], expected_traces)
+    assert time_series.description == description
+
+
 def test_nidq_analog_invalid_channels_at_init(tmp_path):
     """Test that invalid channel IDs raise ValueError at interface initialization."""
     folder_path = ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"
