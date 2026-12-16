@@ -18,10 +18,7 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = PlexonEventsInterface
     interface_kwargs = {"file_path": TETRODE_PATH}
     expected_temporal_alignment_keys = ("EVT01", "EVT02", "EVT03", "Strobed")
-    expected_event_sources = (
-        *(f"EVT{channel:02d}" for channel in range(1, 33)),
-        "Strobed",
-    )
+    expected_event_sources = ("EVT01", "EVT02", "EVT03", "Strobed")
     # The three digital inputs and the four unsigned strobed words use the 40 kHz clock of the PLX file.
     expected_tables = {
         "EVT01": {"row_count": 2, "columns": ("timestamp",), "rows": {0: (27242 / 40_000,), 1: (35560 / 40_000,)}},
@@ -104,7 +101,7 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     file_path.write_bytes(header + channel_headers + blocks)
 
     sources = PlexonEventsInterface.get_available_event_sources(file_path)
-    assert sources == ["0_0", "0", "input_4_4", "input_5", "input_4", "card_two"]
+    assert sources == ["0_0", "card_two"]
     interface = PlexonEventsInterface(file_path)
     assert interface.get_event_type_ids() == ["0_0", "card_two"]
     nwbfile = mock_NWBFile()

@@ -1,7 +1,7 @@
 from pydantic import FilePath, StrictStr, validate_call
 
 from ._plexon_event_selection import _STROBED_WORD, _ExtractionEntry, _select_plexon_events
-from ._plx_events_reader import _DEFERRED_CHANNELS, _STROBED_CHANNELS, _read_plx_event_sources, _read_plx_events
+from ._plx_events_reader import _DEFERRED_CHANNELS, _STROBED_CHANNELS, _read_plx_events
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....utils import DeepDict, to_snake_case
 
@@ -57,7 +57,10 @@ class PlexonEventsInterface(BaseEventsInterface):
     @classmethod
     @validate_call
     def get_available_event_sources(cls, file_path: FilePath) -> list[str]:
-        """List the event channel names in header order.
+        """List the event channels the interface can read that hold events, in header order.
+
+        OmniPlex declares every input of its digital input card in each file, whatever was connected, so a
+        declared channel with no events does not say the session used it. A configuration can still name it.
 
         Parameters
         ----------
@@ -67,12 +70,11 @@ class PlexonEventsInterface(BaseEventsInterface):
         Returns
         -------
         list of str
-            Recorded channel names or their numerical fallbacks. Includes
-            channels without occurrences and leaves out the keyboard and recording-control channels,
-            which are not supported.
+            Recorded channel names or their numerical fallbacks. Leaves out the channels without occurrences
+            and the keyboard and recording-control channels, which are not supported.
         """
-        sources = _read_plx_event_sources(file_path)
-        return [source for source, channel in sources.items() if channel not in _DEFERRED_CHANNELS]
+        _, native_events, _ = _read_plx_events(file_path)
+        return [source for source, (timestamps, _) in native_events.items() if timestamps.size]
 
     def _get_events_data_dict(self) -> dict[str, _EventsData]:
         if self._events_data_dict is not None:
