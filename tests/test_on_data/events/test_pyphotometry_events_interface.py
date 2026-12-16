@@ -70,7 +70,6 @@ class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
 
     def check_extracted_metadata(self, metadata: dict):
         # Unlike most events formats, a .ppd records when the session started and who it recorded.
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
         assert metadata["Subject"]["subject_id"] == self.expected_subject_id
 
 
@@ -183,6 +182,7 @@ class TestPyPhotometryConfiguredIdleLine(EventsInterfaceTestMixin):
     # 37 high pulses.
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     data_interface_cls = PyPhotometryEventsInterface
+    expected_session_start_time = datetime(2021, 6, 8, 16, 52, 48)
     expected_event_sources = ("digital",)
     # Pulse durations come from the rising and falling frames.
     expected_tables = {

@@ -24,6 +24,7 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = DoricCSVEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("DigitalIO",)
     # The three pulses in the DI/O-1 column use Time(s) in the export.
     expected_tables = {

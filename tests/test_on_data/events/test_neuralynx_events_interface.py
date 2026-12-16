@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 
 import numpy as np
 import pytest
@@ -17,6 +18,8 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
     """Cheetah 5.4 on Cheetah64 hardware, where every TTL word has the highest line of the port set."""
 
     data_interface_cls = NeuralynxEventsInterface
+    # The header line "## Time Opened: (m/d/y): 5/29/2012  At Time: 14:23:19.38".
+    expected_session_start_time = datetime(2012, 5, 29, 14, 23, 19, 380000)
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -52,11 +55,6 @@ class TestCheetah64HardwareEvents(EventsInterfaceTestMixin):
         column_names = list(event_types["events"]["columns"])
         assert column_names == expected_column_names
 
-        # The header line "## Time Opened: (m/d/y): 5/29/2012  At Time: 14:23:19.38".
-        expected_session_start_time = "2012-05-29T14:23:19.380000"
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
@@ -72,6 +70,7 @@ class TestNamedTTLValues(EventsInterfaceTestMixin):
     """Cheetah 6.4, where the user named two TTL values, so their records carry the name in place of the TTL text."""
 
     data_interface_cls = NeuralynxEventsInterface
+    expected_session_start_time = datetime(2023, 3, 14, 11, 39, 15)
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -151,6 +150,7 @@ class TestStimulationMessages(EventsInterfaceTestMixin):
     """Pegasus 2.2.1, with the messages a stimulation writes between the start and the stop of the recording."""
 
     data_interface_cls = NeuralynxEventsInterface
+    expected_session_start_time = datetime(2026, 7, 18, 13, 28, 48)
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -192,6 +192,7 @@ class TestNamedInputAsSource(EventsInterfaceTestMixin):
     """Cheetah 6.4, reading the input the user named "stimulation" as an event type of its own."""
 
     data_interface_cls = NeuralynxEventsInterface
+    expected_session_start_time = datetime(2023, 3, 14, 11, 39, 15)
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -236,6 +237,9 @@ class TestPortSource(EventsInterfaceTestMixin):
     """Cheetah 5.5.1, with records from two ports, reading the source of port 0 as an event type of its own."""
 
     data_interface_cls = NeuralynxEventsInterface
+    # Cheetah did not close this file properly, but the opening time is still in the header, in the line
+    # "## Time Opened (m/d/y): 12/13/2019  (h:m:s.ms) 15:13:26.211".
+    expected_session_start_time = datetime(2019, 12, 13, 15, 13, 26, 211000)
 
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
@@ -268,12 +272,6 @@ class TestPortSource(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        # Cheetah did not close this file properly, but the opening time is still in the header, in the line
-        # "## Time Opened (m/d/y): 12/13/2019  (h:m:s.ms) 15:13:26.211".
-        expected_session_start_time = "2019-12-13T15:13:26.211000"
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         column_names = list(event_types["port_0"]["columns"])
@@ -284,6 +282,7 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     """Pegasus 2.1.1 with the first header line and the date lines stripped by hand, so there is no session start."""
 
     data_interface_cls = NeuralynxEventsInterface
+    expected_session_start_time = None
 
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "neuralynx" / "NoDateHeader" / "NoDateHeader.nev")
     expected_temporal_alignment_keys = ("events",)
@@ -337,8 +336,6 @@ class TestHeaderWithoutDateLines(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        assert "session_start_time" not in metadata["NWBFile"]
-
         expected_column_names = ["event_id", "ttl_value", "event_string", "board", "port", "port_direction"]
         event_types = metadata["Events"]["neuralynx_events"]["event_types"]
         column_names = list(event_types["events"]["columns"])

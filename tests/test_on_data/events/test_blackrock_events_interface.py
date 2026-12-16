@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ class TestDigitalInputPacketsByDefault(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2000, 1, 1, 0, 0, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -97,6 +99,7 @@ class TestCommentsByDefault(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2018, 3, 30, 20, 11, 56, 770000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -172,6 +175,7 @@ class TestCommentWithStartToEntryDurationAndNoColor(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2014, 1, 6, 13, 23, 5, 555000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "version_2_3" / "events" / "user_comments" / "user_comments.nev"
     )
@@ -197,6 +201,7 @@ class TestCommentInPTPTimes(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 10, 28, 3, 58, 30, 917000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -227,6 +232,7 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 12, 3, 21, 54, 40, 212000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -287,6 +293,7 @@ class TestEmptyCommentsFromFileWithoutComments(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2010, 12, 10, 10, 50, 10, 156000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
         event_extraction_configuration={
@@ -326,6 +333,7 @@ class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 17, 18, 43, 5, 96000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -380,6 +388,7 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2010, 12, 10, 10, 50, 10, 156000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
         digital_inputs_capture_mode="16-bit on bit changes",
@@ -455,6 +464,7 @@ class TestCodeFromLinesOutOfOrder(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2010, 12, 10, 10, 50, 10, 156000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
         digital_inputs_capture_mode="16-bit on bit changes",
@@ -502,6 +512,9 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
+    # UTC from spec 2.3 on.
+    expected_session_start_time = datetime(2026, 11, 17, 18, 39, 17, 957000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -533,12 +546,6 @@ class TestLineRisesFromRisingEdgeCapture(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        # The time origin in the basic header of the file, 2026-11-17 18:39:17 and 957 milliseconds, which is in
-        # UTC from spec 2.3 on.
-        expected_session_start_time = "2026-11-17T18:39:17.957000+00:00"
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
         # The rises of one line carry no code, only the line and the direction of its change.
         expected_line_8_metadata = {
             "event_name": "line_8",
@@ -566,6 +573,7 @@ class TestLinesPatternFromBitChangesCapture(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 17, 18, 37, 47, 727000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -630,6 +638,7 @@ class TestNoLinesPatternFromRisingEdgeCapture(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 17, 18, 39, 17, 957000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -682,6 +691,7 @@ class TestSerialInputBytesWithDigitalInputPackets(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 18, 2, 58, 9, 631000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -765,6 +775,7 @@ class TestSerialInputBytesOfZeroHighBitAndRepeats(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 18, 2, 58, 53, 882000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -824,6 +835,7 @@ class TestSerialInputByteSelectedByValue(EventsInterfaceTestMixin):
     """Selecting the byte 65 of the serial input with ``event_selection`` writes one event type with its two events."""
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 11, 18, 2, 58, 53, 882000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -861,6 +873,7 @@ class TestRecordingEventsByDefault(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2026, 10, 28, 3, 58, 30, 927000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH
         / "blackrock"
@@ -927,6 +940,7 @@ class TestRecordingEventsInTicks(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = BlackrockEventsInterface
+    expected_session_start_time = datetime(2022, 10, 1, 4, 3, 59, 441000, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_3_0" / "file_spec_3_0.nev",
     )

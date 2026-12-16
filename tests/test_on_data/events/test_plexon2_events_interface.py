@@ -25,6 +25,8 @@ class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = Plexon2EventsInterface
+    # The date and time in the header of the file.
+    expected_session_start_time = datetime(2013, 11, 20, 16, 4, 21)
     interface_kwargs = {"file_path": TETRODE_PATH}
     expected_temporal_alignment_keys = ("EVT01", "EVT02", "EVT03", "Strobed")
     # The readable digital channels that hold events, in header order. The file declares 29 more inputs with no events,
@@ -48,11 +50,6 @@ class TestSingleBitInputsAndStrobedWords(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        # The date and time in the header of the file.
-        expected_session_start_time = datetime(2013, 11, 20, 16, 4, 21)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
         event_types = metadata["Events"]["spikes_wideband_field_potentials_auxiliary_and_events"]["event_types"]
 
         # The description comes from one place in the interface, so it is checked once, here.
@@ -87,6 +84,8 @@ class TestLegacyChannelNamesAndRepeatedWords(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = Plexon2EventsInterface
+    # The date and time in the header of the file.
+    expected_session_start_time = datetime(2017, 9, 8, 10, 56, 4)
     interface_kwargs = {"file_path": PLEXUTIL_PATH}
     expected_temporal_alignment_keys = ("Event001", "Event002", "Event003", "Strobed")
     # The readable digital channels that hold events, in header order. RSTART and RSTOP are left out.
@@ -141,13 +140,6 @@ class TestLegacyChannelNamesAndRepeatedWords(EventsInterfaceTestMixin):
             },
         },
     }
-
-    def check_extracted_metadata(self, metadata: dict):
-        # The date and time in the header of the file.
-        expected_session_start_time = datetime(2017, 9, 8, 10, 56, 4)
-
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
 
 
 class TestPlexon2EventsInterfaceEdgeCases:

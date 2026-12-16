@@ -22,6 +22,7 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     # count from zero, which is why the position is the address and the name is not).
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500" / "info.rhd"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs",)
     # A single high pulse on the first recorded line, sampled at 30 kHz.
     expected_tables = {
@@ -57,6 +58,7 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     # cannot exercise.
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs", "digital_outputs")
     # The two 25 kHz words have matching transitions on lines 12, 13 and 14.
     expected_tables = {
@@ -225,6 +227,7 @@ class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
     # DIGITAL-IN-14 is line 13 and carries 10 high pulses.
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs", "digital_outputs")
     expected_tables = {
         # Empty tables are read back with their columns in alphabetical order.

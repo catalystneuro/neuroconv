@@ -24,6 +24,9 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
     pairing the port-entry onsets in G with the durations in E."""
 
     data_interface_cls = MedPCArrayEventsInterface
+    # The header states no timezone, so this is the session's own wall clock, left naive for pynwb to
+    # localize at write.
+    expected_session_start_time = datetime(2019, 4, 10, 12, 36, 13)
     expected_event_sources = ("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "N", "T", "U", "X", "Y")
     # Array D is empty. G holds the port entry times, and E lacks a duration for the final entry.
     expected_tables = {
@@ -97,9 +100,6 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
     def test_get_metadata_reads_the_session_header(self, setup_interface):
         metadata = self.interface.get_metadata()
 
-        # The header states no timezone, so this is the session's own wall clock, left naive for pynwb to
-        # localize at write.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2019, 4, 10, 12, 36, 13)
         assert metadata["Subject"]["subject_id"] == "95.259"
         # The MSN is the program that ran the session, so it is what gives every array its meaning.
         assert metadata["NWBFile"]["protocol"] == "FOOD_FR1 TTL Left"
@@ -161,6 +161,8 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
     and whose `.MPC` source names what each array holds."""
 
     data_interface_cls = MedPCArrayEventsInterface
+    # 10/06/22 is October 6, as the recording's own filename states.
+    expected_session_start_time = datetime(2022, 10, 6, 14, 12, 35)
     expected_event_sources = ("A", "C", "G", "H", "I", "K", "M", "N", "P", "Q", "R", "S", "V", "W")
     # Each presentation in S has a code in K. The laser never switched off during this session.
     expected_tables = {
@@ -233,8 +235,6 @@ class TestPerArrayTyeLab(EventsInterfaceTestMixin):
         metadata = self.interface.get_metadata()
         event_types = metadata["Events"]["medpc"]["event_types"]
 
-        # 10/06/22 is October 6, as the recording's own filename states.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 10, 6, 14, 12, 35)
         assert metadata["Subject"]["subject_id"] == "cohort10-M3.3"
         assert metadata["NWBFile"]["protocol"] == "HL_CS_lickometer_retract_recording_box 6"
         assert metadata["NWBFile"]["experiment_description"] == "cued2bc-sucrose"
@@ -289,6 +289,7 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
     and the legend of `ExampleFile2` names each code."""
 
     data_interface_cls = MedPCPackedEventsInterface
+    expected_session_start_time = datetime(2015, 9, 25, 10, 38, 46)
     expected_event_sources = ("A", "B", "T")
     # The integer part counts 2 ms ticks. The fractional digits give the code in the legend.
     expected_tables = {
@@ -415,7 +416,6 @@ class TestPackedWithLegend(EventsInterfaceTestMixin):
         event_types = metadata["Events"]["medpc"]["event_types"]
 
         # One event type per entry, in the order of the configuration.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2015, 9, 25, 10, 38, 46)
         assert metadata["Subject"]["subject_id"] == "ML03"
         assert metadata["NWBFile"]["protocol"] == "Lick_CShift_FI30_Box123"
         assert metadata["NWBFile"]["experiment_description"] == "value switching"
@@ -464,6 +464,7 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
     beside it is a later version whose numbering disagrees with the file, so the codes cannot be named."""
 
     data_interface_cls = MedPCPackedEventsInterface
+    expected_session_start_time = datetime(2015, 9, 17, 14, 23, 8)
     expected_event_sources = ("A", "B")
     # The integer part counts 2 ms ticks. With no legend the three fractional digits name each table.
     expected_tables = {
@@ -596,7 +597,6 @@ class TestPackedWithoutLegend(EventsInterfaceTestMixin):
 
         # A code the legend does not name is still read; it takes its digits as both its identifier and its
         # name, so the file is read completely and the user renames what they recognize.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2015, 9, 17, 14, 23, 8)
         assert metadata["Subject"]["subject_id"] == "EX01"
         assert metadata["NWBFile"]["protocol"] == "Switch30-l(8-2)"
         assert metadata["NWBFile"]["experiment_description"] == "MedParse Ex"
@@ -682,6 +682,7 @@ class TestPackedEventsInOneTable(EventsInterfaceTestMixin):
     """Every event of a packed array written as one table, with each event's code in an `event_code` column."""
 
     data_interface_cls = MedPCPackedEventsInterface
+    expected_session_start_time = datetime(2015, 9, 25, 10, 38, 46)
     expected_event_sources = ("A", "B", "T")
     # Array A starts with 10602.001, 10602.011 and 10602.051, three codes at the same 2 ms tick.
     expected_tables = {
@@ -713,6 +714,7 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
     against it rather than inferred."""
 
     data_interface_cls = MedPCPackedEventsInterface
+    expected_session_start_time = datetime(2021, 5, 8, 10, 33, 49)
     expected_event_sources = ("A", "C", "J", "L", "M", "N", "O", "P", "V", "Y", "Z")
     # The program counts centiseconds and mixes codes of different widths in one array.
     expected_tables = {
@@ -834,7 +836,6 @@ class TestPackedVariableWidthCodes(EventsInterfaceTestMixin):
         metadata = self.interface.get_metadata()
         event_types = metadata["Events"]["medpc"]["event_types"]
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 5, 8, 10, 33, 49)
         assert metadata["NWBFile"]["protocol"] == "A inhibicion"
         # This deposit leaves `Subject` empty and puts the animal's identity in `Experiment`, so there is no
         # subject_id to report and the experiment description carries the box and subject numbers instead.
@@ -885,6 +886,7 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
     values are times only once accumulated."""
 
     data_interface_cls = MedPCPackedEventsInterface
+    expected_session_start_time = datetime(2025, 9, 6, 9, 25, 32)
     expected_event_sources = ("C", "W", "Y")
     # The program stores intervals in deciseconds. The rows give elapsed time from the first interval onward.
     expected_tables = {
@@ -913,7 +915,6 @@ class TestPackedRelativeMode(EventsInterfaceTestMixin):
     def test_get_metadata(self, setup_interface):
         metadata = self.interface.get_metadata()
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 9, 6, 9, 25, 32)
         assert metadata["Subject"]["subject_id"] == "H4"
         assert metadata["NWBFile"]["protocol"] == "SubFLI"
         # One code, `.1`, so the array holds a single event type.

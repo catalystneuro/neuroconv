@@ -107,7 +107,7 @@ class TDTEventsInterface(TDTLoadMixin, BaseEventsInterface):
         tdt_photometry = self.load(evtype=["scalars"])  # This evtype quickly loads info without loading all the data.
         start_timestamp = tdt_photometry.info.start_date.timestamp()
         session_start_datetime = datetime.fromtimestamp(start_timestamp, tz=timezone.utc)
-        metadata["NWBFile"]["session_start_time"] = session_start_datetime.isoformat()
+        metadata["NWBFile"]["session_start_time"] = session_start_datetime
 
         epocs = self.load(evtype=["epocs"]).epocs
         for epoc_name in self.get_event_type_ids():

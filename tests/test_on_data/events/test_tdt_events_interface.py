@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from pynwb.testing.mock.file import mock_NWBFile
 
@@ -34,6 +36,7 @@ class TestTimestampOnlyEventType(TDTEventsInterfaceMixin):
     """A timestamp-only event type: ``Tick`` in the durations dataset, with the event types that have
     durations excluded so only the timestamp-only one remains."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
     # The Tick store records timestamps without offsets.
     expected_tables = {
@@ -65,6 +68,7 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
     """An event type carrying a categorical value column: ``PAB_`` in the payload dataset, 30 events
     whose codes cycle [16, 2064, 0]."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("PAB_",)
     # The thirty raw strobe values cycle through 16, 2064 and 0.
     expected_tables = {
@@ -110,6 +114,7 @@ class TestEventTypeWithDurations(TDTEventsInterfaceMixin):
     """Event types whose events have durations: ``s1s_``/``s4s_``/``sms_`` in the durations dataset,
     written as a per-event duration in the table's ``duration`` column."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
     # Each duration is the difference between the recorded offset and onset in seconds.
     expected_tables = {

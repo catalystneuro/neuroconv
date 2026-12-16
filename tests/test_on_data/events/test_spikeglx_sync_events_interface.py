@@ -20,6 +20,8 @@ class TestSyncLineChangesOfProbe(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = SpikeGLXSyncEventsInterface
+    # fileCreateTime in the .meta of the stream.
+    expected_session_start_time = datetime(2021, 7, 2, 14, 43, 2)
     interface_kwargs = dict(folder_path=THREE_PROBES_PATH, stream_id="imec0.ap-SYNC")
     expected_temporal_alignment_keys = ("sync",)
     expected_event_sources = ("SY0",)
@@ -34,11 +36,6 @@ class TestSyncLineChangesOfProbe(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        # fileCreateTime in the .meta of the stream.
-        expected_session_start_time = datetime(2021, 7, 2, 14, 43, 2)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
         # The key is named after the stream and the word. The description comes from one place in the interface,
         # so it is checked once, here.
         expected_event_types = {
@@ -73,6 +70,7 @@ class TestSyncLineChangesOfSecondProbe(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = SpikeGLXSyncEventsInterface
+    expected_session_start_time = datetime(2021, 7, 2, 14, 43, 2)
     interface_kwargs = dict(folder_path=THREE_PROBES_PATH, stream_id="imec1.ap-SYNC")
     expected_temporal_alignment_keys = ("sync",)
     expected_event_sources = ("SY0",)
@@ -99,6 +97,7 @@ class TestSyncLineChangesOfOneBox(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = SpikeGLXSyncEventsInterface
+    expected_session_start_time = datetime(2026, 12, 9, 17, 4, 35)
     interface_kwargs = dict(folder_path=ONEBOX_PATH, stream_id="obx0-SYNC")
     expected_temporal_alignment_keys = ("sync",)
     expected_event_sources = ("SY0",)
