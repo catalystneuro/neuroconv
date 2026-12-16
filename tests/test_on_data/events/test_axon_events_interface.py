@@ -133,8 +133,8 @@ class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
         assert event_types == expected_event_types
 
 
-class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
-    """Episodic stimulation with a comment tag inside a sweep."""
+class TestCommentTagFromVersionOneFile(EventsInterfaceTestMixin):
+    """A comment tag and the session start time read from the version 1 header layout."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
