@@ -37,6 +37,10 @@ Neuralynx Events
 ----------------
 .. automodule:: neuroconv.datainterfaces.events.neuralynx_events.neuralynxeventsdatainterface
 
+NeuroExplorer Events
+--------------------
+.. automodule:: neuroconv.datainterfaces.events.neuroexplorer_events.neuroexplorereventsdatainterface
+
 NPM Events
 ----------
 .. automodule:: neuroconv.datainterfaces.events.npm_events.npmeventsdatainterface
