@@ -104,7 +104,7 @@ class _ABFTags:
     channel_count: int
     sampling_frequency: float
     """Samples per second of each channel."""
-    seconds_per_tag_count: float
+    tag_counts_per_second: float
     session_start_time: datetime | None
     tags: np.ndarray
     """Structured, one row per tag in file order: `time` (the raw `lTagTime`), `time_in_seconds`, `type`,
@@ -129,9 +129,9 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
     sampling_frequency = header["sampling_frequency"]
     synch_time_unit = header["synch_time_unit"]
     if synch_time_unit == 0:
-        seconds_per_tag_count = 1.0 / (sampling_frequency * channel_count)
+        tag_counts_per_second = sampling_frequency * channel_count
     else:
-        seconds_per_tag_count = synch_time_unit * 1e-6
+        tag_counts_per_second = 1e6 / synch_time_unit
 
     raw_tags = _read_entries(file_path, _TAG_ENTRY, header["tag_offset"], header["tag_count"])
     synch_entries = _read_entries(file_path, _SYNCH_ENTRY, header["synch_offset"], header["synch_count"])
@@ -144,7 +144,7 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         sweep_starts = synch_entries["start"].astype("int64")
         # `lLength` counts samples of the interleaved data ("in multiplexed samples", ABFHEADR.H struct ABFSynch).
         sweep_durations = synch_entries["length"] // channel_count / sampling_frequency
-    sweep_starts_in_seconds = sweep_starts * seconds_per_tag_count
+    sweep_starts_in_seconds = sweep_starts / tag_counts_per_second
 
     tags = np.zeros(
         len(raw_tags),
@@ -160,7 +160,7 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         ],
     )
     tags["time"] = raw_tags["time"]
-    tags["time_in_seconds"] = raw_tags["time"] * seconds_per_tag_count
+    tags["time_in_seconds"] = raw_tags["time"] / tag_counts_per_second
     tags["type"] = raw_tags["type"]
     tags["voice_tag_or_annotation_index"] = raw_tags["voice_tag_or_annotation_index"]
     annotations = []
@@ -187,7 +187,7 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         operation_mode=header["operation_mode"],
         channel_count=channel_count,
         sampling_frequency=sampling_frequency,
-        seconds_per_tag_count=seconds_per_tag_count,
+        tag_counts_per_second=tag_counts_per_second,
         session_start_time=_session_start_time(header["start_date"], header["start_milliseconds"]),
         tags=tags,
         sweep_starts_in_seconds=sweep_starts_in_seconds,

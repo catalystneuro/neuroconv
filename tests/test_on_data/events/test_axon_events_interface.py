@@ -83,13 +83,12 @@ class TestExternalTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # lTagTime 768694 and 15769166 at an fSynchTimeUnit of 10 µs.
     expected_tables = {
         "Tags": {
             "row_count": 16,
             "columns": _TAG_COLUMNS,
             "rows": {
-                0: (7.686940000000001, "external", "<External>", 0, "", -1),
+                0: (7.68694, "external", "<External>", 0, "", -1),
                 15: (157.69166, "external", "<External>", 0, "", -1),
             },
         },
@@ -146,13 +145,12 @@ class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # lTagTime 144000 at an fSynchTimeUnit of 12.5 µs.
     expected_tables = {
         "Tags": {
             "row_count": 1,
             "columns": _TAG_COLUMNS,
             "rows": {
-                0: (1.7999999999999998, "comment", "C9, L3,  RMP -66.8 mv", 0, "", 0),
+                0: (1.8, "comment", "C9, L3,  RMP -66.8 mv", 0, "", 0),
             },
         },
     }
@@ -166,13 +164,12 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "time_in_samples_two_channels.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # lTagTime 18432 counts samples of both channels at 10 kHz.
     expected_tables = {
         "Tags": {
             "row_count": 1,
             "columns": _TAG_COLUMNS,
             "rows": {
-                0: (0.9216000000000001, "comment", "Digital Outputs => 00000001", 0, "", 0),
+                0: (0.9216, "comment", "Digital Outputs => 00000001", 0, "", 0),
             },
         },
     }
