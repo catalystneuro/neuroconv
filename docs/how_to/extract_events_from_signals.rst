@@ -179,24 +179,21 @@ The operations and detection methods available depend on the source and how it w
 If an entry requests an unsupported operation, the interface raises an error at construction
 and lists the operations the source supports.
 
-What happens without a configuration?
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Default extraction
+^^^^^^^^^^^^^^^^^^
 
-For some formats, you can omit ``event_extraction_configuration``. In that case, NeuroConv tries
-to follow the vendor's reader in deciding what counts as an event and how to group events. If there
-is no official reader, NeuroConv follows the way the file stores the events. The output may differ
-to accommodate the NWB format or to avoid costly reads. See the
+For most formats, you can omit ``event_extraction_configuration``. NeuroConv tries to follow the
+vendor's reader in deciding what counts as an event and how to group events. See the
 :ref:`conversion gallery <conversion_gallery>` for the defaults of each format.
 
-For example, suppose you connected the lever to a sampled digital line. By default, NeuroConv
-reports both rising and falling edges because it cannot tell which one means the rat pressed the
-lever. If the line never changes during the session, you get no table for that line. NeuroConv
-omits empty event tables by default.
+Be careful when comparing sessions. NeuroConv omits empty event tables by default. See
+:ref:`events_complete_configuration`.
 
-For reproducible extraction across sessions, use the same configuration to specify the sources,
-event type keys and rules for detecting and selecting events. Your configuration replaces the
-defaults, so list every event type you want to track, even if you expect zero matches. See
-:ref:`why an empty table and a missing table mean different things <events_complete_configuration>`.
+We recommend an explicit configuration for
+:ref:`reproducible extraction across sessions <events_reproducibility>`. You choose the sources,
+the keys for your event types and the rules for detecting and selecting events. An explicit
+configuration can also reduce the
+:ref:`cost of reading large recordings <events_reading_performance>`.
 
 Choose an event source
 ----------------------
@@ -247,11 +244,6 @@ gives ``unused_input`` an empty table.
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_times("unused_input").size
     0
-
-Without a configuration, an interface may need to read the recording to determine which sources have
-events. This can be slow on long recordings. With an explicit configuration, NeuroConv attempts to
-defer reading the samples until the events are needed. How much work can be deferred depends on the
-format.
 
 Options of one format
 ---------------------
@@ -700,17 +692,40 @@ Limitations and gotchas
 .. _events_complete_configuration:
 
 Empty and missing event tables
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-When you supply ``event_extraction_configuration``, NeuroConv writes only the event types you list.
-It gives no warning about sources you leave out.
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 In the :ref:`selection example <events_selection>`, the empty ``AbortedTrial`` table tells you that
 NeuroConv looked for outcome ``7`` and found zero matches. If you omit the ``aborted_trial`` entry,
 NeuroConv skips that table even in sessions where outcome ``7`` occurs.
 
-**A missing table leaves the count unknown.** Default extraction can also omit a line that
-NeuroConv checked and found quiet. To preserve zero counts across sessions, use the same explicit
-configuration for each session and give each event type its own table.
+A missing table leaves the count unknown. For example, the default can omit a digital line that
+NeuroConv checked and found quiet. You would see the same result if the line was never recorded.
+To preserve zero counts, explicitly request each event type you want to track and give it its own
+table.
+
+.. _events_reproducibility:
+
+Reproducible extraction across sessions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Suppose you connect a lever to a sampled digital line. By default, NeuroConv reports both changes
+on that line, one when the rat presses the lever and another when it releases it. To count presses,
+check how the lever is wired. If the line goes high when the rat presses the lever, use
+``"on_change": {"onset": "rising"}``.
+
+Reuse the same configuration across sessions with the same wiring. A configuration replaces the
+defaults, so include every event type you want to track, even if you expect zero matches.
+NeuroConv gives no warning about sources you leave out.
+
+.. _events_reading_performance:
+
+Reading large recordings
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Without a configuration, NeuroConv may need to read an entire recording when you construct the
+interface. For example, to find out which digital lines changed, it may have to check every sample.
+If you specify the lines to read, NeuroConv tries to defer reading the samples until you ask for
+the events. Some formats still require a scan to identify the available sources.
 
 A selection leaves out the values it does not list
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
