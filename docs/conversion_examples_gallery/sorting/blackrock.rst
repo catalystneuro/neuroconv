@@ -12,7 +12,6 @@ Convert Blackrock sorting data to NWB using
 
 .. code-block:: python
 
-    >>> from datetime import datetime
     >>> from zoneinfo import ZoneInfo
     >>> from pathlib import Path
     >>> from neuroconv.datainterfaces import BlackrockSortingInterface
@@ -25,8 +24,7 @@ Convert Blackrock sorting data to NWB using
     >>> metadata = interface.get_metadata()
     >>> # File spec 2.3 .nev files can hold local time, so we add the time zone of the recording.
     >>> # Skip this for file spec 3.0 files, whose session_start_time is already in UTC.
-    >>> session_start_time = datetime.fromisoformat(metadata["NWBFile"]["session_start_time"])
-    >>> session_start_time = session_start_time.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+    >>> session_start_time = metadata["NWBFile"]["session_start_time"].replace(tzinfo=ZoneInfo("Asia/Tokyo"))
     >>> metadata["NWBFile"].update(session_start_time=session_start_time)
     >>> # Add subject information (required for DANDI upload)
     >>> metadata["Subject"] = dict(subject_id="subject1", species="Mus musculus", sex="M", age="P30D")
