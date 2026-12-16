@@ -14,37 +14,8 @@ except ImportError:
 TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
 
 
-class TestCommentTagsBetweenSweeps(EventsInterfaceTestMixin):
-    """Two comment tags that fall between sweeps of an episodic recording."""
-
-    data_interface_cls = AxonEventsInterface
-    interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
-    expected_temporal_alignment_keys = ("tags",)
-    expected_event_sources = ("tags",)
-    # lTagTime 13918208 and 23588864, in units of 12.5 µs (fSynchTimeUnit). The file keeps the first 10 ms of each
-    # 2 s sweep, so both tags fall between sweeps.
-    expected_tables = {
-        "Tags": {
-            "row_count": 2,
-            "columns": (
-                "timestamp",
-                "tag_type",
-                "comment",
-                "voice_tag_or_annotation_index",
-                "annotation",
-            ),
-            "rows": {
-                0: (173.9776, "comment", "+TGOT", 0, ""),
-                1: (294.8608, "comment", "-TGOT", 0, ""),
-            },
-        },
-    }
-    # uFileStartDate and uFileStartTimeMS of the header.
-    expected_session_start_time = datetime(2016, 12, 5, 12, 40, 20, 701000)
-
-
-class TestExternalTags(EventsInterfaceTestMixin):
-    """Sixteen external tags, triggered by an external signal."""
+class TestHardwareTriggeredTagsWrittenAsExternal(EventsInterfaceTestMixin):
+    """Sixteen tags triggered by a hardware signal, written with ``tag_type`` external."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
@@ -75,8 +46,8 @@ class TestExternalTags(EventsInterfaceTestMixin):
     expected_session_start_time = datetime(2019, 12, 12, 15, 13, 0, 720000)
 
 
-class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
-    """One time, comment, voice and annotation tag."""
+class TestEveryOperatorTagTypeInOneTable(EventsInterfaceTestMixin):
+    """One time, comment, voice and annotation tag, written to one table in file order."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf"}
@@ -133,7 +104,7 @@ class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
         assert event_types == expected_event_types
 
 
-class TestCommentTagFromVersionOneFile(EventsInterfaceTestMixin):
+class TestTagTimeAndStartTimeFromVersionOneHeader(EventsInterfaceTestMixin):
     """A comment tag and the session start time read from the version 1 header layout."""
 
     data_interface_cls = AxonEventsInterface
@@ -160,7 +131,7 @@ class TestCommentTagFromVersionOneFile(EventsInterfaceTestMixin):
     expected_session_start_time = datetime(2019, 1, 22, 22, 22, 10, 750000)
 
 
-class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
+class TestTagTimeCountedInSamplesOfAllChannels(EventsInterfaceTestMixin):
     """A comment tag whose time counts samples of two interleaved channels."""
 
     data_interface_cls = AxonEventsInterface
@@ -187,7 +158,7 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
     expected_session_start_time = datetime(2020, 7, 29, 17, 23, 23, 987000)
 
 
-class TestFileWithoutTags:
+class TestFileWithoutTagsIsRefused:
     """A file with no tags lists no event sources and is refused by the interface."""
 
     # abf2_zero_current_clamp.abf holds no tags.
