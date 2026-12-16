@@ -1196,6 +1196,51 @@ class TestDeepLabCutInterfaceFromCSV(PoseEstimationInterfaceTestMixin):
     )
 
 
+@pytest.mark.skipif(
+    platform == "darwin" and python_version < version.parse("3.10") or ndx_pose_version < version.parse("0.2.0"),
+    reason="Interface requires ndx-pose version >= 0.2.0",
+)
+class TestDeepLabCutInterfaceFromMultiAnimalCSV(PoseEstimationInterfaceTestMixin):
+    """A multi-animal project writes a fourth header row, ``individuals``, between ``scorer`` and ``bodyparts``."""
+
+    data_interface_cls = DeepLabCutInterface
+    expected_temporal_alignment_keys = ("deep_lab_cut_metadata_key",)
+    interface_kwargs = dict(
+        file_path=str(
+            BEHAVIOR_DATA_PATH / "DLC" / "csv" / "subjects" / "two_subjects" / "DLC_two-mice.predictions.csv"
+        ),
+        subject_name="individual1",
+        sampling_frequency=30.0,  # no config.yaml is published with this data, so the rate is given here
+    )
+    save_directory = OUTPUT_PATH
+
+    expected_keypoint_names = [
+        "snout",
+        "leftear",
+        "rightear",
+        "shoulder",
+        "spine1",
+        "spine2",
+        "spine3",
+        "spine4",
+        "tailbase",
+        "tail1",
+        "tail2",
+        "tailend",
+    ]
+    # Rows of the CSV
+    expected_number_of_frames = 200
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesSnout"
+    # Frame 0 of the snout of individual1: its x, y and likelihood columns
+    expected_first_position = [1076.505, 713.462]
+    expected_first_confidence = 1.0
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
+
+
 @pytest.fixture
 def clean_pose_extension_import():
     """Hide ndx_pose from the test, then put the process back the way it was found.
