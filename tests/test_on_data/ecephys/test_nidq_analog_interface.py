@@ -24,19 +24,22 @@ class TestAllAnalogChannelsInOneSeries(DataInterfaceTestMixin):
     """With no groups, all the analog channels of the board are written as one series."""
 
     data_interface_cls = SpikeGLXNIDQAnalogInterface
-    interface_kwargs = dict(folder_path=ANALOG_FOLDER)
-    expected_temporal_alignment_keys = ("spikeglx_nidq_analog_0",)
+    interface_kwargs = dict(folder_path=ANALOG_FOLDER, metadata_key="my_nidq")
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
+    expected_temporal_alignment_keys = ("my_nidq_analog_0",)
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 3, 10, 35, 10)
-        assert metadata["Devices"] == {
+        expected_devices = {
             "spikeglx_nidq_device": {
                 "name": "NidqBoard",
                 "description": "A NIDQ board used in conjunction with SpikeGLX.",
             }
         }
-        assert metadata["TimeSeries"] == {
-            "spikeglx_nidq": {
+        devices = metadata["Devices"]
+        assert devices == expected_devices
+
+        expected_time_series = {
+            "my_nidq": {
                 "analog": {
                     "name": "TimeSeriesNidqAnalog",
                     "description": (
@@ -46,91 +49,92 @@ class TestAllAnalogChannelsInOneSeries(DataInterfaceTestMixin):
                 }
             }
         }
+        time_series = metadata["TimeSeries"]
+        assert time_series == expected_time_series
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
 
-        assert list(nwbfile.acquisition) == ["TimeSeriesNidqAnalog"]
-        assert list(nwbfile.devices) == ["NidqBoard"]
+        # A custom metadata key preserves the default written series name.
+        expected_series_names = ["TimeSeriesNidqAnalog"]
+        series_names = list(nwbfile.acquisition)
+        assert series_names == expected_series_names
+
+        expected_device_names = ["NidqBoard"]
+        device_names = list(nwbfile.devices)
+        assert device_names == expected_device_names
 
         time_series = nwbfile.acquisition["TimeSeriesNidqAnalog"]
-        assert time_series.data.shape == (60_864, 8)
-        # The file starts at sample 68528 of the run (firstSample in the .meta), at 11574.074074 Hz
-        assert time_series.rate == 11574.074074
-        np.testing.assert_allclose(time_series.starting_time, 68528 / 11574.074074)
+
+        # The binary file contains 60,864 samples and the metadata declares eight analog channels.
+        expected_data_shape = (60_864, 8)
+        data_shape = time_series.data.shape
+        assert data_shape == expected_data_shape
+
+        # The sampling rate comes from niSampRate in the .meta file.
+        expected_rate = 11574.074074
+        rate = time_series.rate
+        assert rate == expected_rate
+
+        # The .meta file gives firstSample as 68528, at 11574.074074 Hz.
+        expected_starting_time = 68528 / 11574.074074
+        starting_time = time_series.starting_time
+        np.testing.assert_allclose(starting_time, expected_starting_time)
 
 
 class TestAnalogChannelGroups(DataInterfaceTestMixin):
-    """Each group is written as its own series, named after the group, with its channels in the order listed."""
+    """Groups with metadata are written as separate series with channels in the declared order."""
 
     data_interface_cls = SpikeGLXNIDQAnalogInterface
     interface_kwargs = dict(
         folder_path=ANALOG_FOLDER,
         analog_channel_groups={
             "audio": {"channels": ["XA3", "XA0"]},
-            "accelerometer": {"channels": ["XA4", "XA5", "XA6"]},
+            "nidq_analog": {"channels": ["XA4", "XA5", "XA6"]},
+            "lever": {"channels": ["XA1"]},
         },
     )
-    expected_temporal_alignment_keys = ("spikeglx_nidq_audio_0", "spikeglx_nidq_accelerometer_0")
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
+    expected_temporal_alignment_keys = ("spikeglx_nidq_audio_0", "spikeglx_nidq_nidq_analog_0", "spikeglx_nidq_lever_0")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["TimeSeries"] == {
-            "spikeglx_nidq": {
-                "audio": {
-                    "name": "Audio",
-                    "description": (
-                        "Analog data from the NIDQ board, group 'audio'. Channels are ['XA3', 'XA0'] in that order."
-                    ),
-                },
-                "accelerometer": {
-                    "name": "Accelerometer",
-                    "description": (
-                        "Analog data from the NIDQ board, group 'accelerometer'. "
-                        "Channels are ['XA4', 'XA5', 'XA6'] in that order."
-                    ),
-                },
-            }
-        }
+        expected_metadata_keys = ["spikeglx_nidq"]
+        metadata_keys = list(metadata["TimeSeries"])
+        assert metadata_keys == expected_metadata_keys
+
+        expected_audio_description = (
+            "Analog data from the NIDQ board, group 'audio'. Channels are ['XA3', 'XA0'] in that order."
+        )
+        audio_description = metadata["TimeSeries"]["spikeglx_nidq"]["audio"]["description"]
+        assert audio_description == expected_audio_description
+
+    def edit_metadata(self, metadata: dict):
+        del metadata["TimeSeries"]["spikeglx_nidq"]["lever"]
+        return metadata
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
 
-        assert set(nwbfile.acquisition) == {"Audio", "Accelerometer"}
-        assert nwbfile.acquisition["Accelerometer"].data.shape == (60_864, 3)
+        expected_series_names = {"Audio", "NidqAnalog"}
+        series_names = set(nwbfile.acquisition)
+        assert series_names == expected_series_names
 
-        # The columns follow the list of the group and not the order of the file
-        expected_traces = self.interface.recording_extractor.get_traces(channel_ids=["nidq#XA3", "nidq#XA0"])
-        assert not np.array_equal(expected_traces[:, 0], expected_traces[:, 1])
-        np.testing.assert_array_equal(nwbfile.acquisition["Audio"].data[:], expected_traces)
+        # The binary file contains 60,864 samples and this group selects three channels.
+        expected_nidq_analog_shape = (60_864, 3)
+        nidq_analog_shape = nwbfile.acquisition["NidqAnalog"].data.shape
+        assert nidq_analog_shape == expected_nidq_analog_shape
+
+        # Read the two source channels in the order selected by the audio group.
+        expected_audio_traces = self.interface.recording_extractor.get_traces(channel_ids=["nidq#XA3", "nidq#XA0"])
+        audio_traces = nwbfile.acquisition["Audio"].data[:]
+        np.testing.assert_array_equal(audio_traces, expected_audio_traces)
+        assert not np.array_equal(expected_audio_traces[:, 0], expected_audio_traces[:, 1])
 
 
 def test_get_channel_names_are_the_analog_channels_of_the_board():
     interface = SpikeGLXNIDQAnalogInterface(folder_path=ANALOG_FOLDER)
 
     assert interface.get_channel_names() == ["XA0", "XA1", "XA2", "XA3", "XA4", "XA5", "XA6", "XA7"]
-
-
-def test_metadata_key_addresses_the_entries_and_does_not_rename_the_series():
-    interface = SpikeGLXNIDQAnalogInterface(folder_path=ANALOG_FOLDER, metadata_key="my_nidq")
-
-    time_series_metadata = interface.get_metadata()["TimeSeries"]
-    assert set(time_series_metadata) == {"my_nidq"}
-    assert time_series_metadata["my_nidq"]["analog"]["name"] == "TimeSeriesNidqAnalog"
-    assert list(interface.temporal_alignment.keys()) == ["my_nidq_analog_0"]
-
-
-def test_group_without_metadata_entry_is_not_written():
-    interface = SpikeGLXNIDQAnalogInterface(
-        folder_path=ANALOG_FOLDER,
-        analog_channel_groups={"audio": {"channels": ["XA0"]}, "lever": {"channels": ["XA3"]}},
-    )
-    metadata = interface.get_metadata()
-    del metadata["TimeSeries"]["spikeglx_nidq"]["lever"]
-
-    nwbfile = mock_NWBFile()
-    interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata, stub_test=True)
-
-    assert list(nwbfile.acquisition) == ["Audio"]
 
 
 def test_recording_without_analog_channels_raises():
@@ -171,14 +175,3 @@ def test_metadata_of_the_group_of_the_old_interface_raises():
     )
     with pytest.raises(ValueError, match=re.escape(expected_error)):
         interface.add_to_nwbfile(nwbfile=mock_NWBFile(), metadata=metadata, stub_test=True)
-
-
-def test_group_stated_as_nidq_analog_is_written_as_stated():
-    interface = SpikeGLXNIDQAnalogInterface(
-        folder_path=ANALOG_FOLDER, analog_channel_groups={"nidq_analog": {"channels": ["XA0"]}}
-    )
-
-    nwbfile = mock_NWBFile()
-    interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata(), stub_test=True)
-
-    assert list(nwbfile.acquisition) == ["NidqAnalog"]

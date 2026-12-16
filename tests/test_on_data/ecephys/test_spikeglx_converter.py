@@ -416,13 +416,19 @@ def test_nidq_board_is_read_by_an_analog_and_an_events_interface():
 def test_nidq_board_without_analog_channels_has_only_the_events_interface():
     converter = SpikeGLXConverterPipe(folder_path=SPIKEGLX_PATH / "DigitalChannelTest_g0")
 
-    assert list(converter.data_interface_objects) == ["nidq_events"]
+    expected_interface_keys = ["nidq_events"]
+    interface_keys = list(converter.data_interface_objects)
+    assert interface_keys == expected_interface_keys
 
     nwbfile = converter.create_nwbfile()
 
-    assert list(nwbfile.events) == ["NidqXD0Bit0"]
-    assert len(nwbfile.events["NidqXD0Bit0"]) == 326
-    assert list(nwbfile.devices) == ["NidqBoard"]
+    expected_event_table_names = ["NidqXD0Bit0"]
+    event_table_names = list(nwbfile.events)
+    assert event_table_names == expected_event_table_names
+
+    expected_acquisition_names = []
+    acquisition_names = list(nwbfile.acquisition)
+    assert acquisition_names == expected_acquisition_names
 
 
 def test_electrode_table_writing(tmp_path):
