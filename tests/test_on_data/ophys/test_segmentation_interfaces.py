@@ -42,25 +42,24 @@ class TestCaimanSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
             },
         }
 
-    @pytest.fixture(
-        params=[
-            {},
-            {"include_roi_acceptance": False},
-        ],
-        ids=[
-            "default",
-            "exclude_roi_acceptance",
-        ],
+
+class TestCaimanSegmentationInterfaceExcludeRoiAcceptance(SegmentationExtractorInterfaceTestMixin):
+    data_interface_cls = CaimanSegmentationInterface
+    expected_temporal_alignment_keys = ("caiman_segmentation",)
+    interface_kwargs = dict(
+        file_path=str(OPHYS_DATA_PATH / "segmentation_datasets" / "caiman" / "caiman_analysis.hdf5")
     )
-    def setup_interface(self, request):
+    save_directory = OUTPUT_PATH
+    conversion_options = dict(include_roi_acceptance=False)
 
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = self.interface_kwargs
-        self.conversion_options = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
-
-        return self.interface, self.test_name
+    def check_extracted_metadata(self, metadata: dict):
+        assert "Devices" not in metadata
+        metadata_key = self.interface.metadata_key
+        assert metadata["Ophys"] == {
+            "PlaneSegmentations": {
+                metadata_key: {"description": "Segmentation data acquired with CaImAn."},
+            },
+        }
 
 
 class TestCaimanSegmentationInterface450(SegmentationExtractorInterfaceTestMixin):
@@ -317,9 +316,15 @@ class TestCnmfeSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
         }
 
 
-class TestExtractSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
+class TestExtractSegmentationInterfaceExtractAnalysis(SegmentationExtractorInterfaceTestMixin):
     data_interface_cls = ExtractSegmentationInterface
     expected_temporal_alignment_keys = ("extract_segmentation",)
+    interface_kwargs = dict(
+        file_path=str(
+            OPHYS_DATA_PATH / "segmentation_datasets" / "extract" / "2014_04_01_p203_m19_check01_extractAnalysis.mat"
+        ),
+        sampling_frequency=15.0,  # typically provided by user
+    )
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
@@ -331,31 +336,24 @@ class TestExtractSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
             },
         }
 
-    @pytest.fixture(
-        params=[
-            dict(
-                file_path=str(
-                    OPHYS_DATA_PATH
-                    / "segmentation_datasets"
-                    / "extract"
-                    / "2014_04_01_p203_m19_check01_extractAnalysis.mat"
-                ),
-                sampling_frequency=15.0,  # typically provided by user
-            ),
-            dict(
-                file_path=str(OPHYS_DATA_PATH / "segmentation_datasets" / "extract" / "extract_public_output.mat"),
-                sampling_frequency=15.0,  # typically provided by user
-            ),
-        ],
-        ids=["dataset_1", "dataset_2"],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
 
-        return self.interface, self.test_name
+class TestExtractSegmentationInterfacePublicOutput(SegmentationExtractorInterfaceTestMixin):
+    data_interface_cls = ExtractSegmentationInterface
+    expected_temporal_alignment_keys = ("extract_segmentation",)
+    interface_kwargs = dict(
+        file_path=str(OPHYS_DATA_PATH / "segmentation_datasets" / "extract" / "extract_public_output.mat"),
+        sampling_frequency=15.0,  # typically provided by user
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        assert "Devices" not in metadata
+        metadata_key = self.interface.metadata_key
+        assert metadata["Ophys"] == {
+            "PlaneSegmentations": {
+                metadata_key: {"description": "Segmentation data acquired with EXTRACT."},
+            },
+        }
 
 
 def test_extract_segmentation_interface_non_default_output_struct_name():
@@ -860,25 +858,25 @@ class TestMinianSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
         }
         assert metadata["NWBFile"]["session_id"] == "Ca_EEG3-4"
 
-    @pytest.fixture(
-        params=[
-            {},
-            {"include_roi_acceptance": False},
-        ],
-        ids=[
-            "default",
-            "exclude_roi_acceptance",
-        ],
+
+class TestMinianSegmentationInterfaceExcludeRoiAcceptance(SegmentationExtractorInterfaceTestMixin):
+    data_interface_cls = MinianSegmentationInterface
+    expected_temporal_alignment_keys = ("minian_segmentation",)
+    interface_kwargs = dict(
+        folder_path=OPHYS_DATA_PATH / "segmentation_datasets" / "minian" / "segmented_data_3units_100frames"
     )
-    def setup_interface(self, request):
+    save_directory = OUTPUT_PATH
+    conversion_options = dict(include_roi_acceptance=False)
 
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = self.interface_kwargs
-        self.conversion_options = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
-
-        return self.interface, self.test_name
+    def check_extracted_metadata(self, metadata: dict):
+        metadata_key = self.interface.metadata_key
+        assert "Devices" not in metadata
+        assert metadata["Ophys"] == {
+            "PlaneSegmentations": {
+                metadata_key: {"description": "Segmentation data acquired with Minian."},
+            },
+        }
+        assert metadata["NWBFile"]["session_id"] == "Ca_EEG3-4"
 
 
 class TestMinianSegmentationInterfaceWithStubTest(SegmentationExtractorInterfaceTestMixin):

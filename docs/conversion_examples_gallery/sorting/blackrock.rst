@@ -33,3 +33,9 @@ Convert Blackrock sorting data to NWB using
     >>>
     >>> nwbfile_path = f"{path_to_save_nwbfile}" # This should be something like: "./saved_file.nwb"
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+
+Events
+~~~~~~
+
+See how to :doc:`convert digital and serial inputs, comments and recording events <../events/blackrock_events>`
+from a Blackrock ``.nev`` file.

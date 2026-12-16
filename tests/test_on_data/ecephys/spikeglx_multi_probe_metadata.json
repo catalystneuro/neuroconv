@@ -29,9 +29,9 @@
         "device": "NeuropixelsImec1"
       }
     ],
-    "ElectricalSeriesAPImec0": {
-      "name": "ElectricalSeriesAPImec0",
-      "description": "Acquisition traces for the ElectricalSeriesAPImec0."
+    "ElectricalSeriesImec0AP": {
+      "name": "ElectricalSeriesImec0AP",
+      "description": "Acquisition traces for the ElectricalSeriesImec0AP."
     },
     "Electrodes": [
       {
@@ -55,17 +55,17 @@
         "description": "The sampling order index (0-based) of this electrode within its ADC group. Combined with adc_group, this determines the precise temporal offset of each channel's samples."
       }
     ],
-    "ElectricalSeriesAPImec1": {
-      "name": "ElectricalSeriesAPImec1",
-      "description": "Acquisition traces for the ElectricalSeriesAPImec1."
+    "ElectricalSeriesImec1AP": {
+      "name": "ElectricalSeriesImec1AP",
+      "description": "Acquisition traces for the ElectricalSeriesImec1AP."
     },
-    "ElectricalSeriesLFImec0": {
-      "name": "ElectricalSeriesLFImec0",
-      "description": "Acquisition traces for the ElectricalSeriesLFImec0."
+    "ElectricalSeriesImec0LF": {
+      "name": "ElectricalSeriesImec0LF",
+      "description": "Acquisition traces for the ElectricalSeriesImec0LF."
     },
-    "ElectricalSeriesLFImec1": {
-      "name": "ElectricalSeriesLFImec1",
-      "description": "Acquisition traces for the ElectricalSeriesLFImec1."
+    "ElectricalSeriesImec1LF": {
+      "name": "ElectricalSeriesImec1LF",
+      "description": "Acquisition traces for the ElectricalSeriesImec1LF."
     }
   }
 }

@@ -12,6 +12,11 @@ from ...events.baseeventsinterface import _EventsData
 from ....tools.events import _separate_events
 
 _STROBED_WORD = "strobed_word"
+_SECOND_CARD_UNSUPPORTED_REASON = (
+    "The strobed words of a second digital input card are unsupported because no recording with them was "
+    "available when this was written. If you have such a file, please open an issue at "
+    "https://github.com/catalystneuro/neuroconv/issues and support can be added."
+)
 
 
 class _EventSelection(TypedDict):
@@ -23,7 +28,7 @@ class _EventSelection(TypedDict):
 class _ExtractionEntry(TypedDict):
     __pydantic_config__ = ConfigDict(extra="forbid")
 
-    event_source: NotRequired[StrictStr]
+    event_source: StrictStr
     event_selection: NotRequired[_EventSelection]
 
 

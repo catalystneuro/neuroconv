@@ -19,9 +19,9 @@
       }
 
     ],
-    "ElectricalSeriesAP": {
-      "name": "ElectricalSeriesAP",
-      "description": "Acquisition traces for the ElectricalSeriesAP."
+    "ElectricalSeriesImec0AP": {
+      "name": "ElectricalSeriesImec0AP",
+      "description": "Acquisition traces for the ElectricalSeriesImec0AP."
     },
     "Electrodes": [
       {
@@ -45,9 +45,9 @@
         "description": "The sampling order index (0-based) of this electrode within its ADC group. Combined with adc_group, this determines the precise temporal offset of each channel's samples."
       }
     ],
-    "ElectricalSeriesLF": {
-      "name": "ElectricalSeriesLF",
-      "description": "Acquisition traces for the ElectricalSeriesLF."
+    "ElectricalSeriesImec0LF": {
+      "name": "ElectricalSeriesImec0LF",
+      "description": "Acquisition traces for the ElectricalSeriesImec0LF."
     }
   }
 }

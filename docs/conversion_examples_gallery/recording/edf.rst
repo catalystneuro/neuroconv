@@ -12,8 +12,8 @@ Converting EDF Electrode Channels
 
 The :py:class:`~neuroconv.datainterfaces.ecephys.edf.edfdatainterface.EDFRecordingInterface` is designed specifically for electrode recording channels that will be stored as an ElectricalSeries in the NWB file.
 Other auxiliary signal channels should be excluded using the ``channels_to_skip`` parameter.
-EDF files that give each channel its own offset need one more decision, described in
-:doc:`../../how_to/handle_heterogeneous_offsets`.
+EDF gives each channel its own offset, so the interface writes the traces in physical units by default,
+as described in :doc:`../../how_to/handle_heterogeneous_offsets`.
 A file that samples some of its signals at a different rate than the rest holds them in separate
 streams and is read one stream at a time: list them with
 ``EDFRecordingInterface.get_stream_names(file_path=file_path)`` and pass the one you want as
@@ -197,3 +197,10 @@ Remember to group auxiliary channels by their unit types:
     # Convert all channel types to a single NWB file
     nwbfile_path = f"{path_to_save_nwbfile}"
     converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
+
+.. _edf_annotation_events:
+
+Annotation events
+^^^^^^^^^^^^^^^^^
+
+See how to :doc:`convert timestamped annotations <../events/edf_events>` from an EDF+ or BDF+ file.

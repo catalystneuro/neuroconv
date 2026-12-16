@@ -8,9 +8,8 @@ Install NeuroConv with the additional dependencies necessary for reading `Tucker
     pip install "neuroconv[tdt_events]"
 
 Convert discrete TDT events (epocs such as port entries or nose pokes) to NWB using :py:class:`~neuroconv.datainterfaces.events.tdt_events.tdteventsdatainterface.TDTEventsInterface`.
-Each selected epoc is written as a ``pynwb.event.EventsTable`` into ``nwbfile.events``.
-
-How the event types are named, described and grouped into tables is driven entirely by the editable events metadata. See :ref:`annotate_events_metadata`.
+By default, each epoc store with events gets its own table. To skip specific stores,
+pass their names in ``exclude_events``.
 
 .. code-block:: python
 
@@ -18,8 +17,7 @@ How the event types are named, described and grouped into tables is driven entir
 
     >>> folder_path = ECEPHY_DATA_PATH / "tdt" / "epocs_with_offsets_1"
 
-    >>> # exclude_events drops specific TDT epocs; omit it to store every epoc in the tank
-    >>> interface = TDTEventsInterface(folder_path=folder_path, exclude_events=["Tick"], verbose=False)
+    >>> interface = TDTEventsInterface(folder_path=folder_path, verbose=False)
 
     >>> # Extract what metadata we can from the source files (session_start_time is read from the tank)
     >>> metadata = interface.get_metadata()
@@ -28,6 +26,9 @@ How the event types are named, described and grouped into tables is driven entir
 
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> interface.run_conversion(nwbfile_path=path_to_save_nwbfile, metadata=metadata)
+
+For an overview of logged events, see :ref:`extract_events_from_signals`.
+To describe what each epoc represents, see :ref:`annotate_events_metadata`.
 
 .. seealso::
 

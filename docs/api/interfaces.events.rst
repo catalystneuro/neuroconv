@@ -1,6 +1,10 @@
 Events
 ======
 
+Axon Events
+-----------
+.. automodule:: neuroconv.datainterfaces.icephys.axon.axoneventsinterface
+
 Blackrock Events
 ----------------
 .. automodule:: neuroconv.datainterfaces.events.blackrock_events.blackrockeventsdatainterface
@@ -16,6 +20,10 @@ Doric Events
 Doric CSV Events
 ----------------
 .. automodule:: neuroconv.datainterfaces.events.doric_events.doriccsveventsdatainterface
+
+EDF Events
+----------
+.. automodule:: neuroconv.datainterfaces.ecephys.edf.edfeventsinterface
 
 Intan Analog Events
 -------------------
@@ -37,6 +45,10 @@ OpenEphys Binary Events
 -----------------------
 .. automodule:: neuroconv.datainterfaces.events.openephys_events.openephysbinaryeventsdatainterface
 
+SpikeGLX NIDQ Events
+--------------------
+.. automodule:: neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqeventsinterface
+
 pyPhotometry Events
 -------------------
 .. autoclass:: neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface
@@ -56,3 +68,7 @@ Plexon Events
 Plexon2 Events
 --------------
 .. automodule:: neuroconv.datainterfaces.ecephys.plexon.plexon2eventsinterface
+
+SpikeGLX Sync Events
+--------------------
+.. automodule:: neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsynceventsinterface

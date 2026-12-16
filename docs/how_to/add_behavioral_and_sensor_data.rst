@@ -23,7 +23,7 @@ Check the :ref:`Conversion Gallery <conversion_gallery>` to see if your format i
 
 Some interfaces already support non-neural data streams:
 
-* **SpikeGLX**: ``SpikeGLXNIDQInterface`` for analog/digital input channels
+* **SpikeGLX**: ``SpikeGLXNIDQAnalogInterface`` for analog input channels and ``SpikeGLXNIDQEventsInterface`` for digital input channels
 * **Open Ephys**: Interfaces for analog streams
 * **Intan**: ``IntanRecordingInterface`` for analog channels
 

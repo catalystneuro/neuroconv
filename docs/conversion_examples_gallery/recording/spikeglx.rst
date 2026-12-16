@@ -36,8 +36,13 @@ We can easily convert all data stored in the native SpikeGLX folder structure to
     >>> nwbfile_path = output_folder / "my_spikeglx_converter_session.nwb"
     >>> converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
 
-Note that by default, the converter includes synchronization channels from Neuropixel probes (one per probe, preferring AP over LF).
-To exclude sync channels, explicitly pass a ``streams`` argument with a list of streams without the '-SYNC' streams.
+Note that by default, the converter includes the sync streams of the Neuropixel probes (one per probe, preferring AP over LF).
+It writes the changes of the sync line of each probe as events, and the ``SY`` word of the stream as a ``TimeSeries``.
+The ``TimeSeries`` is deprecated and will no longer be written in v0.13.0.
+To exclude both, explicitly pass a ``streams`` argument with a list of streams without the '-SYNC' streams.
+
+The converter reads the NIDQ board with two interfaces: its analog channels under the key ``"nidq"`` and the events of
+its digital lines under the key ``"nidq_events"``. Each one is left out when the board did not record its kind of signal.
 
 Single-stream
 ~~~~~~~~~~~~~
@@ -75,19 +80,19 @@ NIDQ Board
 ~~~~~~~~~~
 
 In SpikeGLX, the NIDQ stream is used to record both analog and digital (usually non-neural) signals.
-The :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqinterface.SpikeGLXNIDQInterface` interface
-can be used to convert these streams to NWB.
+The :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqanaloginterface.SpikeGLXNIDQAnalogInterface`
+interface converts the analog channels (XA and MA channels) to NWB as a ``TimeSeries``.
 
 .. code-block:: python
 
     >>> from datetime import datetime
     >>> from zoneinfo import ZoneInfo
     >>> from pathlib import Path
-    >>> from neuroconv.datainterfaces import SpikeGLXNIDQInterface
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface
     >>>
     >>> # For this interface we need to pass the folder containing the .nidq files
     >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
-    >>> interface = SpikeGLXNIDQInterface(folder_path=folder_path, verbose=False)
+    >>> interface = SpikeGLXNIDQAnalogInterface(folder_path=folder_path, verbose=False)
     >>>
     >>> # Extract what metadata we can from the source files
     >>> metadata = interface.get_metadata()
@@ -105,90 +110,8 @@ can be used to convert these streams to NWB.
 Converting digital lines to events
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The NIDQ board's digital lines (the ``XD`` channels) are written as ``pynwb`` ``EventsTable`` objects
-into ``nwbfile.events``, one table per event type.
-
-SpikeGLX does not save each digital line as its own channel. It packs up to sixteen of them into one
-integer *word* per sample, so ``~snsChanMap`` lists a single ``XD0`` entry and a line is addressed as
-word plus bit, which is the same addressing SpikeGLX's own CatGT tool uses. In
-``event_extraction_configuration`` the word ``XD0`` is the ``event_source`` and a line is its bit position in
-``lines``, counted from 0. Each entry is one event type, keyed by its name.
-
-.. code-block:: python
-
-    >>> from neuroconv.datainterfaces import SpikeGLXNIDQInterface
-    >>>
-    >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/DigitalChannelTest_g0"
-    >>>
-    >>> # Two lines carved out of the same word, each read the way its signal calls for.
-    >>> event_extraction_configuration = {
-    ...     "camera_exposure": {
-    ...         "event_source": "XD0",
-    ...         "event_detection": {"lines": [0], "on_change": {"onset": "rising", "end": "falling"}},
-    ...     },
-    ...     "trial_start": {
-    ...         "event_source": "XD0",
-    ...         "event_detection": {"lines": [1], "on_change": {"onset": "rising"}},
-    ...     },
-    ... }
-    >>> interface = SpikeGLXNIDQInterface(
-    ...     folder_path=folder_path,
-    ...     event_extraction_configuration=event_extraction_configuration,
-    ... )
-    >>>
-    >>> metadata = interface.get_metadata()
-    >>> metadata["Subject"] = dict(subject_id="subject1", species="Mus musculus", sex="M", age="P30D")
-    >>>
-    >>> nwbfile_path = output_folder / "my_spikeglx_nidq_events.nwb"
-    >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
-
-This writes two tables, ``CameraExposure`` and ``TrialStart``. Both lines are carved out of the one
-``XD0`` word, and the word is read from disk once however many lines you take from it.
-
-The two readings are chosen to suit their lines: a camera exposure is meaningfully durative, a
-trial-start pulse only marks an instant. (In this particular fixture only line 0 ever toggles, so
-``TrialStart`` comes out with zero rows.)
-
-To customize how these events are named, described and grouped into tables once they are derived, see
-:ref:`annotate_events_metadata`. ``event_extraction_configuration`` decides *which* events exist; the events
-metadata decides how they are presented.
-
-If ``event_extraction_configuration`` is ``None`` (the default), every line the file's ``niXDChans1``
-header field declares becomes an event type with one row per change of the line. That reading is lossless,
-since every transition is preserved. A declared line that never toggles gets no table, so the default reads the lines when the
-interface is constructed. Pass an explicit configuration naming only the lines you care about, or ``{}``
-to write no events at all while still writing the analog channels.
-
-The analog channels can be read as events too, since a TTL wired into an analog input is a common way
-to get more lines out of a board. Each analog channel is a source of its own, cut into a line with
-``signal_conditioning``:
-
-.. code-block:: python
-
-    >>> event_extraction_configuration = {
-    ...     "lever_press": {
-    ...         "event_source": "XA3",
-    ...         "signal_conditioning": {"binarize": 550.0},
-    ...         "event_detection": {"on_change": {"onset": "rising"}},
-    ...     },
-    ... }
-
-Cut points are expressed in the signal's **stored values**, not in volts. The companion ``TimeSeries``
-written for the same channel declares its physical unit and a conversion factor, so the two numbers
-differ; ``interface.recording_extractor.get_traces(channel_ids=["nidq#XA3"])`` shows the values a
-threshold is compared against (the reader keeps neo's stream-qualified ids; this interface's own
-arguments take the board's names).
-
-.. note::
-
-    The older ``digital_channel_groups`` argument is deprecated and will be removed in
-    v0.13.0. It still works, translated onto the grammar above: a group becomes a rising and a
-    falling reading of its line routed into one table, so it still yields one object holding every
-    edge, and its ``labels_map`` still names the two edges. What changes is that the object is an
-    ``EventsTable`` in ``nwbfile.events`` rather than an ``ndx-events`` ``LabeledEvents`` in
-    ``acquisition``, the state is carried by an ``event_type`` column rather than by an index into a
-    ``labels`` list, and the timestamps sit on the recording's own clock. Use
-    ``event_extraction_configuration`` instead.
+See how to :doc:`extract events from digital lines and analog channels <../events/spikeglx_events>`
+on the NIDQ board.
 
 Customizing analog channel metadata
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -199,7 +122,7 @@ different signal types (e.g., audio, sensors, accelerometers).
 
 .. code-block:: python
 
-    >>> from neuroconv.datainterfaces import SpikeGLXNIDQInterface
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface
     >>>
     >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
     >>> metadata_key = "my_custom_metadata_key"
@@ -213,7 +136,7 @@ different signal types (e.g., audio, sensors, accelerometers).
     ...         "channels": ["XA3", "XA4", "XA5"],  # Group 3 channels for accelerometer
     ...     },
     ... }
-    >>> interface = SpikeGLXNIDQInterface(
+    >>> interface = SpikeGLXNIDQAnalogInterface(
     ...     folder_path=folder_path,
     ...     metadata_key=metadata_key,
     ...     analog_channel_groups=analog_channel_groups,
@@ -240,35 +163,55 @@ different signal types (e.g., audio, sensors, accelerometers).
 
 Note: If ``analog_channel_groups`` is ``None`` (default), all analog channels are written
 to a single TimeSeries. If ``analog_channel_groups`` is specified, only channels included
-in a group will be written and the rest will be ignored. Use an empty dict ``{}`` to exclude
-all analog channels from the conversion.
+in a group will be written and the rest will be ignored.
+
+Aligning the analog channels and the events
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The analog channels and the events of the board are read by two interfaces from the same clock, so
+both take the same correction. Join them in a ``ConverterPipe`` and move them together.
+
+.. code-block:: python
+
+    >>> from neuroconv import ConverterPipe
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface, SpikeGLXNIDQEventsInterface
+    >>>
+    >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
+    >>> analog_interface = SpikeGLXNIDQAnalogInterface(folder_path=folder_path)
+    >>> event_extraction_configuration = {
+    ...     "lever_press": {
+    ...         "event_source": "XA3",
+    ...         "signal_conditioning": {"binarize": {"stored_value": 550.0}},
+    ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
+    ...     },
+    ... }
+    >>> events_interface = SpikeGLXNIDQEventsInterface(
+    ...     folder_path=folder_path,
+    ...     event_extraction_configuration=event_extraction_configuration,
+    ... )
+    >>>
+    >>> converter = ConverterPipe(data_interfaces=dict(nidq=analog_interface, nidq_events=events_interface))
+    >>> # The first sample of the board goes to 0 and the events move by the same amount
+    >>> converter.temporal_alignment.move_earliest_observation_to(0.0)
+
+Calling ``move_earliest_observation_to`` on each interface separately would put the first sample and the
+first event at the same time, and the time between them would be lost.
+
+.. note::
+
+    ``SpikeGLXNIDQInterface``, which converts the analog channels and the events of the board together, is
+    deprecated and will be removed in v0.13.0.
 
 
 Synchronization Channel
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-By default, the :py:class:`~neuroconv.converters.SpikeGLXConverterPipe` includes sync channels (one per probe,
-preferring AP over LF when both are available). For more control over the addition of the sync channels, you can use
-:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsyncchannelinterface.SpikeGLXSyncChannelInterface` directly.
+By default, the :py:class:`~neuroconv.converters.SpikeGLXConverterPipe` includes the sync streams (one per probe,
+preferring AP over LF when both are available). To convert the sync line of a stream on its own, use
+:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsynceventsinterface.SpikeGLXSyncEventsInterface`,
+which writes its changes as events. See :doc:`the SpikeGLX events page <../events/spikeglx_events>` for an example.
 
-.. code-block:: python
+.. note::
 
-    >>> from datetime import datetime
-    >>> from zoneinfo import ZoneInfo
-    >>> from pathlib import Path
-    >>> from neuroconv.datainterfaces import SpikeGLXSyncChannelInterface
-    >>>
-    >>> # For this interface we need to specify the sync stream ID
-    >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
-    >>> # Options for sync streams: "imec0.ap-SYNC", "imec0.lf-SYNC", "imec1.ap-SYNC", etc.
-    >>> interface = SpikeGLXSyncChannelInterface(folder_path=folder_path, stream_id="imec0.ap-SYNC", verbose=False)
-    >>>
-    >>> # Extract what metadata we can from the source files
-    >>> metadata = interface.get_metadata()
-    >>> # For data provenance we add the time zone information to the conversion
-    >>> session_start_time = metadata["NWBFile"]["session_start_time"].replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-    >>> metadata["NWBFile"].update(session_start_time=session_start_time)
-    >>>
-    >>> # Choose a path for saving the nwb file and run the conversion
-    >>> nwbfile_path = output_folder / "my_spikeglx_sync.nwb"
-    >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+    :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsyncchannelinterface.SpikeGLXSyncChannelInterface`,
+    which writes the ``SY`` word of a stream as a ``TimeSeries``, is deprecated and will be removed in v0.13.0.

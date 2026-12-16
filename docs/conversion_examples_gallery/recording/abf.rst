@@ -131,6 +131,12 @@ The example below combines two channels recorded in one file.
     >>> nwbfile_path = f"{path_to_save_nwbfile}"  # This should be something like: "./saved_file.nwb"
     >>> converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
 
+Events
+~~~~~~
+
+To :doc:`convert tags <../events/axon_events>`, use one ``AxonEventsInterface`` per ABF file,
+even when several electrodes share the file.
+
 Legacy AbfInterface
 ~~~~~~~~~~~~~~~~~~~~
 

@@ -39,4 +39,8 @@ Convert TDT data to NWB using :py:class:`~neuroconv.datainterfaces.ecephys.tdt.t
     Other TDT data interfaces:
 
     - :doc:`../fiberphotometry/tdt_fp` to convert TDT fiber photometry signals.
-    - :doc:`../events/tdt_events` to convert discrete TDT events (epocs such as port entries or nose pokes).
+
+Events
+~~~~~~
+
+See how to :doc:`convert TDT epocs <../events/tdt_events>` such as port entries or nose pokes.

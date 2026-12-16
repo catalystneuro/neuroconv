@@ -27,7 +27,6 @@ from datetime import datetime
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
-from pynwb import read_nwb
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import PyPhotometryEventsInterface
@@ -54,17 +53,10 @@ def onsets_of(signal_source_id: str, rising_frames) -> np.ndarray:
     return STARTING_TIME_IN_SECONDS[signal_source_id] + np.asarray(rising_frames) / RATE_IN_HZ
 
 
-def changes_of(rising_frames, falling_frames) -> tuple[np.ndarray, list[str]]:
-    """The frames of the given pulses' changes in time order, with the direction of each."""
-    frames = np.ravel(np.column_stack([rising_frames, falling_frames]))
-    return frames, ["rising", "falling"] * len(rising_frames)
-
-
 class PyPhotometryEventsRoundTrip(EventsInterfaceTestMixin):
     """What every window shares: how it is built, and what its metadata says.
 
-    Which events each window carries is its own claim and lives in its ``check_read_nwb``, since the whole
-    point of having three of them is that their lines are shaped differently.
+    Each window declares its own ``expected_tables`` for its pulse pattern.
     """
 
     data_interface_cls = PyPhotometryEventsInterface
@@ -90,9 +82,19 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 74}
-    expected_columns_per_table = {
-        "Digital1": ("timestamp", "line_index", "line_change"),
+    # The first two pulses last two frames and one frame, respectively.
+    expected_tables = {
+        "Digital1": {
+            "row_count": 74,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (488 / RATE_IN_HZ, 0, "rising"),
+                1: (490 / RATE_IN_HZ, 0, "falling"),
+                2: (493 / RATE_IN_HZ, 0, "rising"),
+                3: (494 / RATE_IN_HZ, 0, "falling"),
+                4: (497 / RATE_IN_HZ, 0, "rising"),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("digital_1",)
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
@@ -100,29 +102,6 @@ class TestPyPhotometryNarrowPulsesAndIdleLine(PyPhotometryEventsRoundTrip):
 
     expected_session_start_time = datetime(2021, 6, 8, 16, 52, 48)
     expected_subject_id = "FFC_AF50-202"
-    #: Every rising edge of digital_1 in the window; the first five are the ones checked in full below.
-    expected_pulse_count = 37
-    expected_first_rising_frames = [488, 493, 497, 501, 506]
-    #: Each of those pulses stays high for one or two samples, aliasing a source at about 30 Hz.
-    expected_first_pulse_widths = [2, 1, 1, 2, 1]
-
-    def check_read_nwb(self, nwbfile_path: str):
-        """The default reading is one row per change: each pulse gives its rise and its fall."""
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        # Each event_name CamelCases into its table's NWB object name.
-        changes = nwbfile.get_events_table("Digital1")
-        assert len(changes) == 2 * self.expected_pulse_count
-        rising_frames = np.asarray(self.expected_first_rising_frames)
-        frames, directions = changes_of(rising_frames, rising_frames + self.expected_first_pulse_widths)
-        assert_allclose(changes["timestamp"][:10], onsets_of("digital_1", frames))
-        assert list(changes["line_change"][:10]) == directions
-
-        # The window ends on a low sample, so its last change is a fall.
-        assert changes["line_change"][-1] == "falling"
-
-        nwbfile.read_io.close()
 
 
 class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
@@ -134,9 +113,20 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 66}
-    expected_columns_per_table = {
-        "Digital1": ("timestamp", "line_index", "line_change"),
+    # Frame 1 ends the pulse already high at the start. The rise at frame 142 has no fall in this window.
+    expected_tables = {
+        "Digital1": {
+            "row_count": 66,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (1 / RATE_IN_HZ, 0, "falling"),
+                1: (4 / RATE_IN_HZ, 0, "rising"),
+                2: (5 / RATE_IN_HZ, 0, "falling"),
+                3: (8 / RATE_IN_HZ, 0, "rising"),
+                4: (9 / RATE_IN_HZ, 0, "falling"),
+                65: (142 / RATE_IN_HZ, 0, "rising"),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("digital_1",)
     file_path = PYPHOTOMETRY_EVENTS_PATH / "starts_and_ends_high" / "one_colour_time_division_window.ppd"
@@ -144,39 +134,6 @@ class TestPyPhotometryStartsAndEndsHigh(PyPhotometryEventsRoundTrip):
 
     expected_session_start_time = datetime(2021, 6, 8, 16, 52, 48)
     expected_subject_id = "FFC_AF50-202"
-    #: 33 rising edges and 33 falling ones: the fall of the pulse the window opens inside, and a fall for
-    #: every rise but the last.
-    expected_change_count = 66
-    #: The window's first falling edge is at frame 1 and its first rising edge at frame 4.
-    expected_first_falling_frame = 1
-    expected_first_rising_frames = [4, 8, 12, 17]
-    expected_first_pulse_widths = [1, 1, 2, 1]
-    #: The last sample is frame 142 and it is high, so that rising edge is an onset with no falling edge.
-    expected_last_rising_frames = [138, 142]
-
-    def check_read_nwb(self, nwbfile_path: str):
-        """Assert the two boundary changes, which is what this window exists for."""
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        changes = nwbfile.get_events_table("Digital1")
-
-        assert len(changes) == self.expected_change_count
-        timestamps = np.asarray(changes["timestamp"][:])
-        line_changes = list(changes["line_change"][:])
-
-        # The pulse the window opens inside gives its fall alone.
-        assert timestamps[0] == pytest.approx(onsets_of("digital_1", self.expected_first_falling_frame))
-        assert line_changes[0] == "falling"
-        rising_frames = np.asarray(self.expected_first_rising_frames)
-        frames, directions = changes_of(rising_frames, rising_frames + self.expected_first_pulse_widths)
-        assert_allclose(timestamps[1:9], onsets_of("digital_1", frames))
-        assert line_changes[1:9] == directions
-
-        # The pulse the window closes inside gives its rise alone.
-        assert timestamps[-1] == pytest.approx(onsets_of("digital_1", self.expected_last_rising_frames[-1]))
-        assert line_changes[-1] == "rising"
-
-        nwbfile.read_io.close()
 
 
 class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
@@ -188,10 +145,28 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
     """
 
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 4, "Digital2": 4}
-    expected_columns_per_table = {
-        "Digital1": ("timestamp", "line_index", "line_change"),
-        "Digital2": ("timestamp", "line_index", "line_change"),
+    # The second line is sampled half a frame after the first on the two-input board.
+    expected_tables = {
+        "Digital1": {
+            "row_count": 4,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (20 / RATE_IN_HZ, 0, "rising"),
+                1: (28 / RATE_IN_HZ, 0, "falling"),
+                2: (885 / RATE_IN_HZ, 0, "rising"),
+                3: (893 / RATE_IN_HZ, 0, "falling"),
+            },
+        },
+        "Digital2": {
+            "row_count": 4,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (403 / RATE_IN_HZ + 1 / 260, 1, "rising"),
+                1: (409 / RATE_IN_HZ + 1 / 260, 1, "falling"),
+                2: (568 / RATE_IN_HZ + 1 / 260, 1, "rising"),
+                3: (574 / RATE_IN_HZ + 1 / 260, 1, "falling"),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     file_path = PYPHOTOMETRY_EVENTS_PATH / "wide_pulses_on_both_lines" / "two_colour_time_division_window.ppd"
@@ -199,22 +174,6 @@ class TestPyPhotometryWidePulsesOnBothLines(PyPhotometryEventsRoundTrip):
 
     expected_session_start_time = datetime(2019, 5, 6, 12, 17)
     expected_subject_id = "m28_DMS_L"
-    expected_rising_frames = {"digital_1": [20, 885], "digital_2": [403, 568]}
-    expected_pulse_widths = {"digital_1": [8, 8], "digital_2": [6, 6]}
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        for signal_source_id, table_name in (("digital_1", "Digital1"), ("digital_2", "Digital2")):
-            changes = nwbfile.get_events_table(table_name)
-            rising_frames = np.asarray(self.expected_rising_frames[signal_source_id])
-            falling_frames = rising_frames + self.expected_pulse_widths[signal_source_id]
-            frames, directions = changes_of(rising_frames, falling_frames)
-            assert_allclose(changes["timestamp"][:], onsets_of(signal_source_id, frames))
-            assert list(changes["line_change"][:]) == directions
-
-        nwbfile.read_io.close()
 
 
 class TestPyPhotometryConfiguredIdleLine(EventsInterfaceTestMixin):
@@ -225,11 +184,21 @@ class TestPyPhotometryConfiguredIdleLine(EventsInterfaceTestMixin):
     file_path = PYPHOTOMETRY_EVENTS_PATH / "narrow_pulses_and_idle_line" / "one_colour_time_division_window.ppd"
     data_interface_cls = PyPhotometryEventsInterface
     expected_event_sources = ("digital",)
-    expected_rows_per_table = {"Digital1": 37, "Digital2": 0}
-    expected_columns_per_table = {
-        "Digital1": ("timestamp", "line_index", "line_change", "duration"),
-        # A table with no rows is read back with its columns in alphabetical order.
-        "Digital2": ("line_change", "line_index", "timestamp"),
+    # Pulse durations come from the rising and falling frames.
+    expected_tables = {
+        "Digital1": {
+            "row_count": 37,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (488 / RATE_IN_HZ, 0, "rising", 490 / RATE_IN_HZ - 488 / RATE_IN_HZ),
+                1: (493 / RATE_IN_HZ, 0, "rising", 494 / RATE_IN_HZ - 493 / RATE_IN_HZ),
+                2: (497 / RATE_IN_HZ, 0, "rising", 498 / RATE_IN_HZ - 497 / RATE_IN_HZ),
+                3: (501 / RATE_IN_HZ, 0, "rising", 503 / RATE_IN_HZ - 501 / RATE_IN_HZ),
+                4: (506 / RATE_IN_HZ, 0, "rising", 507 / RATE_IN_HZ - 506 / RATE_IN_HZ),
+            },
+        },
+        # Empty tables are read back with their columns in alphabetical order.
+        "Digital2": {"row_count": 0, "columns": ("line_change", "line_index", "timestamp"), "rows": {}},
     }
     expected_temporal_alignment_keys = ("digital_1", "digital_2")
     interface_kwargs = dict(
