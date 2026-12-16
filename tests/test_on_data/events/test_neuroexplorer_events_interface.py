@@ -126,6 +126,7 @@ class TestMarkerColumnsPreserveTextAndIntegerTypes(EventsInterfaceTestMixin):
     """Write separate marker variables with their original text and integer fields."""
 
     data_interface_cls = NeuroExplorerEventsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=DATA_PATH / "TestDataFileForHowTo.nex5")
     expected_event_sources = (
         "Event04",
@@ -208,6 +209,7 @@ class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
     """Write tables for populated variables by default while still listing empty variables in discovery."""
 
     data_interface_cls = NeuroExplorerEventsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=DATA_PATH / "nex_version_106" / "nonzero_prethreshold.nex")
     expected_event_sources = (
         "Event04",
@@ -323,6 +325,7 @@ class TestEventTablePreservesTimestampFrom64BitTicks(EventsInterfaceTestMixin):
     """Write the full timestamp of an event beyond the signed 32-bit tick range."""
 
     data_interface_cls = NeuroExplorerEventsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=DATA_PATH / "nex5_version_502" / "int64_timestamps.nex5")
     expected_event_sources = ("stimulus",)
     expected_temporal_alignment_keys = expected_event_sources

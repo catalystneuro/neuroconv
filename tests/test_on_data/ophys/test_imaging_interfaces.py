@@ -1150,6 +1150,7 @@ class TestBrukerTiffImagingInterface(ImagingExtractorInterfaceTestMixin):
 
 class TestBrukerTiffImagingInterfaceDualPlaneCase(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = BrukerTiffMultiPlaneImagingInterface
+    expected_session_start_time = datetime(2022, 11, 3, 11, 20, 34)
     expected_temporal_alignment_keys = ("default_metadata_key",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1639,6 +1640,7 @@ class TestThorImagingInterface(ImagingExtractorInterfaceTestMixin):
 )
 class Test_MiniscopeMultiRecordingInterface(MiniscopeImagingInterfaceMixin):
     data_interface_cls = _MiniscopeMultiRecordingInterface
+    expected_session_start_time = datetime(2021, 10, 7, 15, 3, 28, 635)
     expected_temporal_alignment_keys = ("default_metadata_key",)
     interface_kwargs = dict(folder_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Miniscope" / "C6-J588_Disc5"))
     save_directory = OUTPUT_PATH
