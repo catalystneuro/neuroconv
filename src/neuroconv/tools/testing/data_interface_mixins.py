@@ -53,6 +53,10 @@ def _get_metadata_for_writing(interface) -> dict:
     return interface.get_metadata()
 
 
+# Default of `expected_session_start_time`, so a test class that states nothing differs from one that states None
+_UNSTATED = object()
+
+
 class DataInterfaceTestMixin:
     """
     Generic class for testing DataInterfaces.
@@ -111,6 +115,10 @@ class DataInterfaceTestMixin:
         schema = self.interface.get_metadata_schema()
         Draft7Validator.check_schema(schema=schema)
 
+    # Stated by each test class as a literal: the start time its fixture gives, or None when the format stores
+    # none and the interface must not invent one.
+    expected_session_start_time: datetime | None = _UNSTATED
+
     def test_metadata(self, setup_interface):
         """Test the dict-based metadata, which is the format every interface will emit.
 
@@ -134,11 +142,20 @@ class DataInterfaceTestMixin:
             metadata_for_validation["NWBFile"].update(session_start_time=datetime.now().astimezone())
         self.interface.validate_metadata(metadata=metadata_for_validation)
 
+        if self.expected_session_start_time is not _UNSTATED:
+            assert metadata["NWBFile"].get("session_start_time") == self.expected_session_start_time
         self.check_extracted_metadata(metadata)
 
     def check_extracted_metadata(self, metadata: dict):
         """Override this method to make assertions about specific extracted metadata values."""
         pass
+
+    def check_session_start_time_in_nwbfile(self, nwbfile_path: str):
+        written_session_start_time = read_nwb(nwbfile_path).session_start_time
+        # NWB stores a timezone, so a start time that has none is written in the local one
+        if self.expected_session_start_time.tzinfo is None:
+            written_session_start_time = written_session_start_time.replace(tzinfo=None)
+        assert written_session_start_time == self.expected_session_start_time
 
     def test_no_metadata_mutation(self, setup_interface):
         """Ensure the metadata object is not altered by `add_to_nwbfile` method."""
@@ -177,6 +194,9 @@ class DataInterfaceTestMixin:
             backend=backend,
             **self.conversion_options,
         )
+
+        if self.expected_session_start_time is not _UNSTATED and self.expected_session_start_time is not None:
+            self.check_session_start_time_in_nwbfile(nwbfile_path=nwbfile_path)
 
         if backend in self.check_read_nwb_backends:
             self.check_read_nwb(nwbfile_path=nwbfile_path)
@@ -588,6 +608,8 @@ class RecordingExtractorInterfaceTestMixin(DataInterfaceTestMixin, TemporalAlign
         # Excluding replaces the recording with a channel slice, which does not carry the `neo_reader` some
         # interfaces read from, so the interface has to keep working on what is left
         metadata = _get_metadata_for_writing(interface)
+        if self.expected_session_start_time is not _UNSTATED:
+            assert metadata["NWBFile"].get("session_start_time") == self.expected_session_start_time
         if "session_start_time" not in metadata["NWBFile"]:
             metadata["NWBFile"].update(session_start_time=datetime.now().astimezone())
         interface.create_nwbfile(metadata=metadata, stub_test=True, **self.conversion_options)
