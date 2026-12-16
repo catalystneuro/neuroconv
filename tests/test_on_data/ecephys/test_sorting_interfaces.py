@@ -50,38 +50,39 @@ class TestBlackrockSortingInterface(SortingExtractorInterfaceTestMixin):
 import pytest
 
 
-class TestCellExplorerSortingInterfaceBuzCode(SortingExtractorInterfaceTestMixin):
+class TestCellExplorerSortingInterfaceBuzCodeDataset1(SortingExtractorInterfaceTestMixin):
     """This corresponds to the Buzsaki old CellExplorerFormat or Buzcode format."""
 
     data_interface_cls = CellExplorerSortingInterface
     expected_temporal_alignment_keys = ("cell_explorer_sorting_0",)
+    interface_kwargs = dict(
+        file_path=str(
+            DATA_PATH / "cellexplorer" / "dataset_1" / "20170311_684um_2088um_170311_134350.spikes.cellinfo.mat"
+        )
+    )
     save_directory = OUTPUT_PATH
 
-    @pytest.fixture(
-        params=[
-            dict(
-                file_path=str(
-                    DATA_PATH / "cellexplorer" / "dataset_1" / "20170311_684um_2088um_170311_134350.spikes.cellinfo.mat"
-                )
-            ),
-            dict(
-                file_path=str(DATA_PATH / "cellexplorer" / "dataset_2" / "20170504_396um_0um_merge.spikes.cellinfo.mat")
-            ),
-            dict(
-                file_path=str(
-                    DATA_PATH / "cellexplorer" / "dataset_3" / "20170519_864um_900um_merge.spikes.cellinfo.mat"
-                )
-            ),
-        ],
-        ids=["dataset_1", "dataset_2", "dataset_3"],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
 
-        return self.interface, self.test_name
+class TestCellExplorerSortingInterfaceBuzCodeDataset2(SortingExtractorInterfaceTestMixin):
+    """This corresponds to the Buzsaki old CellExplorerFormat or Buzcode format."""
+
+    data_interface_cls = CellExplorerSortingInterface
+    expected_temporal_alignment_keys = ("cell_explorer_sorting_0",)
+    interface_kwargs = dict(
+        file_path=str(DATA_PATH / "cellexplorer" / "dataset_2" / "20170504_396um_0um_merge.spikes.cellinfo.mat")
+    )
+    save_directory = OUTPUT_PATH
+
+
+class TestCellExplorerSortingInterfaceBuzCodeDataset3(SortingExtractorInterfaceTestMixin):
+    """This corresponds to the Buzsaki old CellExplorerFormat or Buzcode format."""
+
+    data_interface_cls = CellExplorerSortingInterface
+    expected_temporal_alignment_keys = ("cell_explorer_sorting_0",)
+    interface_kwargs = dict(
+        file_path=str(DATA_PATH / "cellexplorer" / "dataset_3" / "20170519_864um_900um_merge.spikes.cellinfo.mat")
+    )
+    save_directory = OUTPUT_PATH
 
 
 class TestCellExplorerSortingInterface(SortingExtractorInterfaceTestMixin):

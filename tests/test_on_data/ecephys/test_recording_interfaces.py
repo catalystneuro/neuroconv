@@ -208,9 +208,10 @@ class TestBiocamRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
 
-class TestBlackrockRecordingInterface(RecordingExtractorInterfaceTestMixin):
+class TestBlackrockRecordingInterfaceNs5(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = BlackrockRecordingInterface
     expected_temporal_alignment_keys = ("blackrock_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns5"))
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
@@ -220,27 +221,39 @@ class TestBlackrockRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    @pytest.fixture(
-        params=[
-            dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns5")),
-            dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "FileSpec2.3001.ns5")),
-            dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns2")),
-        ],
-        ids=["multi_stream_case_ns5", "blackrock_ns5_v2", "multi_stream_case_ns2"],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
 
-        return self.interface, self.test_name
+class TestBlackrockRecordingInterfaceFileSpec2_3(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = BlackrockRecordingInterface
+    expected_temporal_alignment_keys = ("blackrock_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "FileSpec2.3001.ns5"))
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "blackrock_recording"
+        expected_electrical_series = {"blackrock_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
     def test_session_start_time_is_utc(self):
         interface = BlackrockRecordingInterface(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "FileSpec2.3001.ns5"))
         metadata = interface.get_metadata()
 
         assert metadata["NWBFile"]["session_start_time"] == "2014-01-06T20:23:05.559000+00:00"
+
+
+class TestBlackrockRecordingInterfaceNs2(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = BlackrockRecordingInterface
+    expected_temporal_alignment_keys = ("blackrock_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns2"))
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "blackrock_recording"
+        expected_electrical_series = {"blackrock_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
 
 @pytest.mark.skipif(
@@ -518,6 +531,7 @@ class TestIntanRecordingInterfaceRHD(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = IntanRecordingInterface
     expected_session_start_time = None
     expected_temporal_alignment_keys = ("intan_recording_0",)
+    interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_rhd_test_1.rhd")
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
@@ -530,19 +544,13 @@ class TestIntanRecordingInterfaceRHD(RecordingExtractorInterfaceTestMixin):
             )
         }
         expected_electrical_series = {"intan_recording": dict(name="ElectricalSeries")}
-        # The three fixtures use different sets of headstage ports, so the expected groups are pinned per fixture.
-        expected_ports = {
-            "rhd": ("A", "B", "C"),
-            "one-file-per-channel": ("A", "B"),
-            "one-file-per-signal": ("A", "B"),
-        }
         expected_electrode_groups = {
             port: dict(
                 name=port,
                 device_metadata_key="intan_device",
                 description=f"Amplifier channels recorded on Intan headstage port {port}.",
             )
-            for port in expected_ports[self.test_name]
+            for port in ("A", "B", "C")
         }
 
         assert self.interface.metadata_key == expected_metadata_key
@@ -558,32 +566,193 @@ class TestIntanRecordingInterfaceRHD(RecordingExtractorInterfaceTestMixin):
         for electrode_group in metadata["Ecephys"]["ElectrodeGroup"]:
             assert electrode_group["device"] == "Intan"
 
-    @pytest.fixture(
-        params=[
-            dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_rhd_test_1.rhd"),
-            dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_fpc_test_231117_052630/info.rhd"),
-            dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500/info.rhd"),
-        ],
-        ids=["rhd", "one-file-per-channel", "one-file-per-signal"],
-    )
-    def setup_interface(self, request):
+    def test_headstage_port_is_written_as_group_name_and_column(self, setup_interface):
+        # The port names the electrode group and is also written per channel, because the two survive
+        # different things: attaching a probe regroups the channels and overwrites the group name, while
+        # the port stays true of every channel afterwards.
+        expected_ports = ["A", "B", "C"]
 
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
+        nwbfile = mock_NWBFile()
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
 
-        return self.interface, self.test_name
+        assert sorted(nwbfile.electrode_groups) == expected_ports
+        assert sorted(set(nwbfile.electrodes["port"].data[:])) == expected_ports
+        # SpikeInterface's ``group_names`` is restated as ``port``, so it must not also reach the table
+        # under a name one character from the ``group_name`` column beside it.
+        assert "group_names" not in nwbfile.electrodes.colnames
+
+    def test_devices_written_correctly(self, setup_interface):
+
+        nwbfile = mock_NWBFile()
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+
+        nwbfile.devices["Intan"].name == "Intan"
+        len(nwbfile.devices) == 1
+
+        nwbfile.devices["Intan"].description == "RHD Recording System"
+
+    def test_not_adding_extra_devices_when_recording_has_groups(self, setup_interface):
+        # Test that no extra-devices are added when the recording has groups
+
+        nwbfile = mock_NWBFile()
+        recording = self.interface.recording_extractor
+        num_channels = recording.get_num_channels()
+        channel_groups = np.full(shape=num_channels, fill_value=0, dtype=int)
+        channel_groups[::2] = 1  # Every other channel is in group 1, the rest are in group 0
+        recording.set_channel_groups(groups=channel_groups)
+        # The interface named the groups after the headstage port, so that name is stale once the channels
+        # are re-grouped and has to be restated alongside the new groups.
+        recording.set_property(key="group_name", values=[str(group) for group in channel_groups])
+
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+        assert len(nwbfile.devices) == 1
+
+        nwbfile = mock_NWBFile()
+        recording = self.interface.recording_extractor
+        num_channels = recording.get_num_channels()
+        group_names = np.full(shape=num_channels, fill_value="A", dtype="str")
+        group_names[::2] = "B"  # Every other channel group is named B, the rest are named A
+        recording.set_property("group_name", group_names)
+
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+        assert len(nwbfile.devices) == 1
+
+
+class TestIntanRecordingInterfaceRHDOneFilePerChannel(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = IntanRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("intan_recording_0",)
+    interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_fpc_test_231117_052630/info.rhd")
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "intan_recording"
+        expected_devices = {
+            "intan_device": dict(
+                name="Intan",
+                description="RHD Recording System",
+                device_model_metadata_key="intan_rhd2000_model",
+            )
+        }
+        expected_electrical_series = {"intan_recording": dict(name="ElectricalSeries")}
+        expected_electrode_groups = {
+            port: dict(
+                name=port,
+                device_metadata_key="intan_device",
+                description=f"Amplifier channels recorded on Intan headstage port {port}.",
+            )
+            for port in ("A", "B")
+        }
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Devices"] == expected_devices
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+        assert metadata["Ecephys"]["ElectrodeGroups"] == expected_electrode_groups
+
+    def check_extracted_metadata_old_list_format(self, metadata: dict):
+        # Old list-based format: the Intan device lives in the Ecephys.Device list and every
+        # electrode group points at it by name.
+        devices = metadata["Ecephys"]["Device"]
+        assert dict(name="Intan", description="RHD Recording System") in devices
+        for electrode_group in metadata["Ecephys"]["ElectrodeGroup"]:
+            assert electrode_group["device"] == "Intan"
 
     def test_headstage_port_is_written_as_group_name_and_column(self, setup_interface):
         # The port names the electrode group and is also written per channel, because the two survive
         # different things: attaching a probe regroups the channels and overwrites the group name, while
         # the port stays true of every channel afterwards.
-        expected_ports = {
-            "rhd": ["A", "B", "C"],
-            "one-file-per-channel": ["A", "B"],
-            "one-file-per-signal": ["A", "B"],
-        }[self.test_name]
+        expected_ports = ["A", "B"]
+
+        nwbfile = mock_NWBFile()
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+
+        assert sorted(nwbfile.electrode_groups) == expected_ports
+        assert sorted(set(nwbfile.electrodes["port"].data[:])) == expected_ports
+        # SpikeInterface's ``group_names`` is restated as ``port``, so it must not also reach the table
+        # under a name one character from the ``group_name`` column beside it.
+        assert "group_names" not in nwbfile.electrodes.colnames
+
+    def test_devices_written_correctly(self, setup_interface):
+
+        nwbfile = mock_NWBFile()
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+
+        nwbfile.devices["Intan"].name == "Intan"
+        len(nwbfile.devices) == 1
+
+        nwbfile.devices["Intan"].description == "RHD Recording System"
+
+    def test_not_adding_extra_devices_when_recording_has_groups(self, setup_interface):
+        # Test that no extra-devices are added when the recording has groups
+
+        nwbfile = mock_NWBFile()
+        recording = self.interface.recording_extractor
+        num_channels = recording.get_num_channels()
+        channel_groups = np.full(shape=num_channels, fill_value=0, dtype=int)
+        channel_groups[::2] = 1  # Every other channel is in group 1, the rest are in group 0
+        recording.set_channel_groups(groups=channel_groups)
+        # The interface named the groups after the headstage port, so that name is stale once the channels
+        # are re-grouped and has to be restated alongside the new groups.
+        recording.set_property(key="group_name", values=[str(group) for group in channel_groups])
+
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+        assert len(nwbfile.devices) == 1
+
+        nwbfile = mock_NWBFile()
+        recording = self.interface.recording_extractor
+        num_channels = recording.get_num_channels()
+        group_names = np.full(shape=num_channels, fill_value="A", dtype="str")
+        group_names[::2] = "B"  # Every other channel group is named B, the rest are named A
+        recording.set_property("group_name", group_names)
+
+        self.interface.add_to_nwbfile(nwbfile=nwbfile)
+        assert len(nwbfile.devices) == 1
+
+
+class TestIntanRecordingInterfaceRHDOneFilePerSignal(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = IntanRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("intan_recording_0",)
+    interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500/info.rhd")
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "intan_recording"
+        expected_devices = {
+            "intan_device": dict(
+                name="Intan",
+                description="RHD Recording System",
+                device_model_metadata_key="intan_rhd2000_model",
+            )
+        }
+        expected_electrical_series = {"intan_recording": dict(name="ElectricalSeries")}
+        expected_electrode_groups = {
+            port: dict(
+                name=port,
+                device_metadata_key="intan_device",
+                description=f"Amplifier channels recorded on Intan headstage port {port}.",
+            )
+            for port in ("A", "B")
+        }
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Devices"] == expected_devices
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+        assert metadata["Ecephys"]["ElectrodeGroups"] == expected_electrode_groups
+
+    def check_extracted_metadata_old_list_format(self, metadata: dict):
+        # Old list-based format: the Intan device lives in the Ecephys.Device list and every
+        # electrode group points at it by name.
+        devices = metadata["Ecephys"]["Device"]
+        assert dict(name="Intan", description="RHD Recording System") in devices
+        for electrode_group in metadata["Ecephys"]["ElectrodeGroup"]:
+            assert electrode_group["device"] == "Intan"
+
+    def test_headstage_port_is_written_as_group_name_and_column(self, setup_interface):
+        # The port names the electrode group and is also written per channel, because the two survive
+        # different things: attaching a probe regroups the channels and overwrites the group name, while
+        # the port stays true of every channel afterwards.
+        expected_ports = ["A", "B"]
 
         nwbfile = mock_NWBFile()
         self.interface.add_to_nwbfile(nwbfile=nwbfile)
@@ -1242,45 +1411,59 @@ class TestOpenEphysLegacyRecordingInterface(RecordingExtractorInterfaceTestMixin
         assert electrical_series["custom_key"]["name"] == "ElectricalSeries"
 
 
-class TestOpenEphysRecordingInterfaceRouter(RecordingExtractorInterfaceTestMixin):
+class TestOpenEphysRecordingInterfaceRouterLegacy(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysRecordingInterface
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
+    interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephys" / "OpenEphys_SampleData_1"))
     save_directory = OUTPUT_PATH
 
-    @pytest.fixture(
-        params=[
-            dict(folder_path=str(ECEPHY_DATA_PATH / "openephys" / "OpenEphys_SampleData_1")),
-            dict(folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking")),
-            dict(
-                folder_path=str(
-                    ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"
-                ),
-                stream_name="Record_Node_107#Neuropix-PXI-116.0",
-            ),
-            dict(
-                folder_path=str(
-                    ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"
-                ),
-                stream_name="Record_Node_107#Neuropix-PXI-116.1",
-            ),
-        ],
-        ids=[
-            "OpenEphys_SampleData_1",
-            "v0.4.4.1_with_video_tracking",
-            "Record_Node_107_Neuropix-PXI-116.0",
-            "Record_Node_107_Neuropix-PXI-116.1",
-        ],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
+    def test_interface_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        assert "NWBFile" in metadata  # Example assertion
+        # Additional assertions specific to the metadata can be added here
 
-        return self.interface, self.test_name
+
+class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_4_4(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = OpenEphysRecordingInterface
+    expected_temporal_alignment_keys = ("open_ephys_recording_0",)
+    interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking"))
+    save_directory = OUTPUT_PATH
 
     def test_interface_extracted_metadata(self, setup_interface):
-        interface, test_name = setup_interface
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        assert "NWBFile" in metadata  # Example assertion
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_5_3_Stream1(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = OpenEphysRecordingInterface
+    expected_temporal_alignment_keys = ("open_ephys_recording_0",)
+    interface_kwargs = dict(
+        folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
+        stream_name="Record_Node_107#Neuropix-PXI-116.0",
+    )
+    save_directory = OUTPUT_PATH
+
+    def test_interface_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        assert "NWBFile" in metadata  # Example assertion
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_5_3_Stream2(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = OpenEphysRecordingInterface
+    expected_temporal_alignment_keys = ("open_ephys_recording_0",)
+    interface_kwargs = dict(
+        folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
+        stream_name="Record_Node_107#Neuropix-PXI-116.1",
+    )
+    save_directory = OUTPUT_PATH
+
+    def test_interface_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
         metadata = interface.get_metadata()
         assert "NWBFile" in metadata  # Example assertion
         # Additional assertions specific to the metadata can be added here
@@ -1322,10 +1505,11 @@ class TestOpenEphysRecordingInterfaceRedirects(TestCase):
             OpenEphysRecordingInterface(folder_path=folder_path)
 
 
-class TestSpikeGadgetsRecordingInterface(RecordingExtractorInterfaceTestMixin):
+class TestSpikeGadgetsRecordingInterfaceMinirec2(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = SpikeGadgetsRecordingInterface
     expected_session_start_time = None
     expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec"))
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
@@ -1335,38 +1519,126 @@ class TestSpikeGadgetsRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    @pytest.fixture(
-        params=[
-            dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec")),
-            dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec"), gains=[0.195]),
-            dict(
-                file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec"), gains=[0.385] * 512
-            ),
-            dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec")),
-            dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec"), gains=[0.195]),
-            dict(
-                file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec"), gains=[0.385] * 128
-            ),
-        ],
-        ids=[
-            "20210225_em8_minirec2_ac_default_gains",
-            "20210225_em8_minirec2_ac_gains_0.195",
-            "20210225_em8_minirec2_ac_gains_0.385x512",
-            "W122_06_09_2019_1_fromSD_default_gains",
-            "W122_06_09_2019_1_fromSD_gains_0.195",
-            "W122_06_09_2019_1_fromSD_gains_0.385x128",
-        ],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
+    def test_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        # Example assertion
+        assert "NWBFile" in metadata
+        # Additional assertions specific to the metadata can be added here
 
-        return self.interface, self.test_name
+
+class TestSpikeGadgetsRecordingInterfaceMinirec2SingleGain(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(
+        file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec"), gains=[0.195]
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "spikegadgets_recording"
+        expected_electrical_series = {"spikegadgets_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
     def test_extracted_metadata(self, setup_interface):
-        interface, test_name = setup_interface
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        # Example assertion
+        assert "NWBFile" in metadata
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestSpikeGadgetsRecordingInterfaceMinirec2GainPerChannel(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(
+        file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "20210225_em8_minirec2_ac.rec"), gains=[0.385] * 512
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "spikegadgets_recording"
+        expected_electrical_series = {"spikegadgets_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+
+    def test_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        # Example assertion
+        assert "NWBFile" in metadata
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestSpikeGadgetsRecordingInterfaceFromSD(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec"))
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "spikegadgets_recording"
+        expected_electrical_series = {"spikegadgets_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+
+    def test_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        # Example assertion
+        assert "NWBFile" in metadata
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestSpikeGadgetsRecordingInterfaceFromSDSingleGain(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(
+        file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec"), gains=[0.195]
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "spikegadgets_recording"
+        expected_electrical_series = {"spikegadgets_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+
+    def test_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
+        metadata = interface.get_metadata()
+        # Example assertion
+        assert "NWBFile" in metadata
+        # Additional assertions specific to the metadata can be added here
+
+
+class TestSpikeGadgetsRecordingInterfaceFromSDGainPerChannel(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
+    interface_kwargs = dict(
+        file_path=str(ECEPHY_DATA_PATH / "spikegadgets" / "W122_06_09_2019_1_fromSD.rec"), gains=[0.385] * 128
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "spikegadgets_recording"
+        expected_electrical_series = {"spikegadgets_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
+
+    def test_extracted_metadata(self, setup_interface):
+        interface, _ = setup_interface
         metadata = interface.get_metadata()
         # Example assertion
         assert "NWBFile" in metadata
@@ -1515,6 +1787,7 @@ class TestTdtRecordingInterface(RecordingExtractorInterfaceTestMixin):
     expected_session_start_time = None
     expected_temporal_alignment_keys = ("tdt_recording_0", "tdt_recording_1")
     test_gain_value = 0.195  # arbitrary value to test gain
+    interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "tdt" / "aep_05"), gain=test_gain_value)
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
@@ -1524,20 +1797,40 @@ class TestTdtRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    @pytest.fixture(
-        params=[
-            dict(folder_path=str(ECEPHY_DATA_PATH / "tdt" / "aep_05"), gain=test_gain_value),
-            dict(folder_path=str(ECEPHY_DATA_PATH / "tdt" / "aep_05"), gain=test_gain_value, stream_name="LFPs"),
-        ],
-        ids=["default", "stream_name"],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
+    def run_custom_checks(self):
+        # Check that the gain is applied
+        recording_extractor = self.interface.recording_extractor
+        gains = recording_extractor.get_channel_gains()
+        expected_channel_gains = [self.test_gain_value] * recording_extractor.get_num_channels()
+        assert_array_equal(gains, expected_channel_gains)
 
-        return self.interface, self.test_name
+    def check_read_nwb(self, nwbfile_path: str):
+
+        expected_conversion_factor = self.test_gain_value * 1e-6
+        nwbfile = read_nwb(nwbfile_path)
+        for _, electrical_series in nwbfile.acquisition.items():
+            assert np.isclose(electrical_series.conversion, expected_conversion_factor)
+
+        nwbfile.read_io.close()
+        return super().check_read_nwb(nwbfile_path=nwbfile_path)
+
+
+class TestTdtRecordingInterfaceStreamName(RecordingExtractorInterfaceTestMixin):
+    data_interface_cls = TdtRecordingInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("tdt_recording_0", "tdt_recording_1")
+    test_gain_value = 0.195  # arbitrary value to test gain
+    interface_kwargs = dict(
+        folder_path=str(ECEPHY_DATA_PATH / "tdt" / "aep_05"), gain=test_gain_value, stream_name="LFPs"
+    )
+    save_directory = OUTPUT_PATH
+
+    def check_extracted_metadata(self, metadata: dict):
+        expected_metadata_key = "tdt_recording"
+        expected_electrical_series = {"tdt_recording": dict(name="ElectricalSeries")}
+
+        assert self.interface.metadata_key == expected_metadata_key
+        assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
     def run_custom_checks(self):
         # Check that the gain is applied

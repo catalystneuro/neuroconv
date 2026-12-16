@@ -254,112 +254,257 @@ class TestScanImageImagingInterfaceMultiPlaneChannel4(ImagingExtractorInterfaceT
         nwbfile.read_io.close()
 
 
-class TestScanImageImagingInterfaceSinglePlaneCase(ImagingExtractorInterfaceTestMixin):
+class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane0(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
     save_directory = OUTPUT_PATH
+    interface_kwargs = dict(
+        file_path=str(
+            OPHYS_DATA_PATH
+            / "imaging_datasets"
+            / "ScanImage"
+            / "tiff_format_version_4"
+            / "acquisition_setup"
+            / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
+            / "stack.tif"
+        ),
+        channel_name="Channel 1",
+        plane_index=0,
+        interleave_slice_samples=True,
+    )
+    photon_series_name = "TwoPhotonSeriesChannel1Plane0"
+    optical_series_name = "TwoPhotonSeriesChannel1Plane0"
+    imaging_plane_name = "ImagingPlaneChannel1Plane0"
+    expected_metadata_key = "scan_image_imaging_channel_1_plane_0"
+    expected_temporal_alignment_keys = ("scan_image_imaging_channel_1_plane_0",)
     expected_two_photon_series_data_shape = (6, 64, 132)
     expected_imaging_rate = 7.28119
     expected_scan_line_rate = 15843.868185354244
     expected_device_description = "Microscope and acquisition data with ScanImage (version 2023.0.0)"
 
-    @pytest.fixture(
-        params=[
-            dict(
-                interface_kwargs=dict(
-                    file_path=str(
-                        OPHYS_DATA_PATH
-                        / "imaging_datasets"
-                        / "ScanImage"
-                        / "tiff_format_version_4"
-                        / "acquisition_setup"
-                        / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
-                        / "stack.tif"
-                    ),
-                    channel_name="Channel 1",
-                    plane_index=0,
-                    interleave_slice_samples=True,
-                ),
-                expected_photon_series_name="TwoPhotonSeriesChannel1Plane0",
-                expected_imaging_plane_name="ImagingPlaneChannel1Plane0",
-                expected_metadata_key="scan_image_imaging_channel_1_plane_0",
-            ),
-            dict(
-                interface_kwargs=dict(
-                    file_path=str(
-                        OPHYS_DATA_PATH
-                        / "imaging_datasets"
-                        / "ScanImage"
-                        / "tiff_format_version_4"
-                        / "acquisition_setup"
-                        / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
-                        / "stack.tif"
-                    ),
-                    channel_name="Channel 1",
-                    plane_index=1,
-                    interleave_slice_samples=True,
-                ),
-                expected_photon_series_name="TwoPhotonSeriesChannel1Plane1",
-                expected_imaging_plane_name="ImagingPlaneChannel1Plane1",
-                expected_metadata_key="scan_image_imaging_channel_1_plane_1",
-            ),
-            dict(
-                interface_kwargs=dict(
-                    file_path=str(
-                        OPHYS_DATA_PATH
-                        / "imaging_datasets"
-                        / "ScanImage"
-                        / "tiff_format_version_4"
-                        / "acquisition_setup"
-                        / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
-                        / "stack.tif"
-                    ),
-                    channel_name="Channel 4",
-                    plane_index=0,
-                    interleave_slice_samples=True,
-                ),
-                expected_photon_series_name="TwoPhotonSeriesChannel4Plane0",
-                expected_imaging_plane_name="ImagingPlaneChannel4Plane0",
-                expected_metadata_key="scan_image_imaging_channel_4_plane_0",
-            ),
-            dict(
-                interface_kwargs=dict(
-                    file_path=str(
-                        OPHYS_DATA_PATH
-                        / "imaging_datasets"
-                        / "ScanImage"
-                        / "tiff_format_version_4"
-                        / "acquisition_setup"
-                        / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
-                        / "stack.tif"
-                    ),
-                    channel_name="Channel 4",
-                    plane_index=1,
-                    interleave_slice_samples=True,
-                ),
-                expected_photon_series_name="TwoPhotonSeriesChannel4Plane1",
-                expected_imaging_plane_name="ImagingPlaneChannel4Plane1",
-                expected_metadata_key="scan_image_imaging_channel_4_plane_1",
-            ),
-        ],
-        ids=[
-            "Channel1Plane0",
-            "Channel1Plane1",
-            "Channel4Plane0",
-            "Channel4Plane1",
-        ],
-    )
-    def setup_interface(self, request):
-        test_id = request.node.callspec.id
-        self.test_name = test_id
-        self.interface_kwargs = request.param["interface_kwargs"]
-        self.photon_series_name = request.param["expected_photon_series_name"]
-        self.optical_series_name = self.photon_series_name
-        self.imaging_plane_name = request.param["expected_imaging_plane_name"]
-        self.expected_metadata_key = request.param["expected_metadata_key"]
-        self.expected_temporal_alignment_keys = (request.param["expected_metadata_key"],)
-        self.interface = self.data_interface_cls(**self.interface_kwargs)
+    # TODO: remove when old list-based metadata format is removed
+    def check_extracted_metadata_old_list_format(self, metadata: dict):
+        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 9, 22, 12, 51, 34, 124000)
 
-        return self.interface, self.test_name
+    def check_extracted_metadata(self, metadata: dict):
+        metadata_key = self.interface.metadata_key
+        assert metadata_key == self.expected_metadata_key
+        assert metadata["Devices"] == {
+            "scan_image_microscope": {"name": "Microscope", "description": self.expected_device_description}
+        }
+        assert metadata["Ophys"]["ImagingPlanes"][metadata_key] == {
+            "name": self.imaging_plane_name,
+            "device_metadata_key": "scan_image_microscope",
+            "imaging_rate": self.expected_imaging_rate,
+        }
+        assert metadata["Ophys"]["MicroscopySeries"][metadata_key] == {
+            "name": self.photon_series_name,
+            "imaging_plane_metadata_key": metadata_key,
+            "description": f"Imaging data acquired using ScanImage for {self.interface_kwargs['channel_name']}",
+            "scan_line_rate": self.expected_scan_line_rate,
+        }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        """Test reading the NWB file for single-plane ScanImage data."""
+        nwbfile = read_nwb(nwbfile_path)
+
+        assert self.imaging_plane_name in nwbfile.imaging_planes
+        assert self.photon_series_name in nwbfile.acquisition
+
+        two_photon_series = nwbfile.acquisition[self.photon_series_name]
+        assert two_photon_series.data.shape == self.expected_two_photon_series_data_shape
+        assert two_photon_series.unit == "n.a."
+        assert two_photon_series.data.dtype == np.int16
+        assert two_photon_series.rate is None
+        assert two_photon_series.starting_time is None
+
+        imaging_extractor = self.interface.imaging_extractor
+        times_from_extractor = imaging_extractor._times
+        assert_array_equal(two_photon_series.timestamps[:], times_from_extractor)
+
+        data_from_extractor = imaging_extractor.get_series()
+        assert_array_equal(two_photon_series.data[:], data_from_extractor.transpose(0, 2, 1))
+
+        optical_channels = nwbfile.imaging_planes[self.imaging_plane_name].optical_channel
+        assert len(optical_channels) == 1
+        nwbfile.read_io.close()
+
+
+class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane1(ImagingExtractorInterfaceTestMixin):
+    data_interface_cls = ScanImageImagingInterface
+    save_directory = OUTPUT_PATH
+    interface_kwargs = dict(
+        file_path=str(
+            OPHYS_DATA_PATH
+            / "imaging_datasets"
+            / "ScanImage"
+            / "tiff_format_version_4"
+            / "acquisition_setup"
+            / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
+            / "stack.tif"
+        ),
+        channel_name="Channel 1",
+        plane_index=1,
+        interleave_slice_samples=True,
+    )
+    photon_series_name = "TwoPhotonSeriesChannel1Plane1"
+    optical_series_name = "TwoPhotonSeriesChannel1Plane1"
+    imaging_plane_name = "ImagingPlaneChannel1Plane1"
+    expected_metadata_key = "scan_image_imaging_channel_1_plane_1"
+    expected_temporal_alignment_keys = ("scan_image_imaging_channel_1_plane_1",)
+    expected_two_photon_series_data_shape = (6, 64, 132)
+    expected_imaging_rate = 7.28119
+    expected_scan_line_rate = 15843.868185354244
+    expected_device_description = "Microscope and acquisition data with ScanImage (version 2023.0.0)"
+
+    # TODO: remove when old list-based metadata format is removed
+    def check_extracted_metadata_old_list_format(self, metadata: dict):
+        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 9, 22, 12, 51, 34, 124000)
+
+    def check_extracted_metadata(self, metadata: dict):
+        metadata_key = self.interface.metadata_key
+        assert metadata_key == self.expected_metadata_key
+        assert metadata["Devices"] == {
+            "scan_image_microscope": {"name": "Microscope", "description": self.expected_device_description}
+        }
+        assert metadata["Ophys"]["ImagingPlanes"][metadata_key] == {
+            "name": self.imaging_plane_name,
+            "device_metadata_key": "scan_image_microscope",
+            "imaging_rate": self.expected_imaging_rate,
+        }
+        assert metadata["Ophys"]["MicroscopySeries"][metadata_key] == {
+            "name": self.photon_series_name,
+            "imaging_plane_metadata_key": metadata_key,
+            "description": f"Imaging data acquired using ScanImage for {self.interface_kwargs['channel_name']}",
+            "scan_line_rate": self.expected_scan_line_rate,
+        }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        """Test reading the NWB file for single-plane ScanImage data."""
+        nwbfile = read_nwb(nwbfile_path)
+
+        assert self.imaging_plane_name in nwbfile.imaging_planes
+        assert self.photon_series_name in nwbfile.acquisition
+
+        two_photon_series = nwbfile.acquisition[self.photon_series_name]
+        assert two_photon_series.data.shape == self.expected_two_photon_series_data_shape
+        assert two_photon_series.unit == "n.a."
+        assert two_photon_series.data.dtype == np.int16
+        assert two_photon_series.rate is None
+        assert two_photon_series.starting_time is None
+
+        imaging_extractor = self.interface.imaging_extractor
+        times_from_extractor = imaging_extractor._times
+        assert_array_equal(two_photon_series.timestamps[:], times_from_extractor)
+
+        data_from_extractor = imaging_extractor.get_series()
+        assert_array_equal(two_photon_series.data[:], data_from_extractor.transpose(0, 2, 1))
+
+        optical_channels = nwbfile.imaging_planes[self.imaging_plane_name].optical_channel
+        assert len(optical_channels) == 1
+        nwbfile.read_io.close()
+
+
+class TestScanImageImagingInterfaceSinglePlaneCaseChannel4Plane0(ImagingExtractorInterfaceTestMixin):
+    data_interface_cls = ScanImageImagingInterface
+    save_directory = OUTPUT_PATH
+    interface_kwargs = dict(
+        file_path=str(
+            OPHYS_DATA_PATH
+            / "imaging_datasets"
+            / "ScanImage"
+            / "tiff_format_version_4"
+            / "acquisition_setup"
+            / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
+            / "stack.tif"
+        ),
+        channel_name="Channel 4",
+        plane_index=0,
+        interleave_slice_samples=True,
+    )
+    photon_series_name = "TwoPhotonSeriesChannel4Plane0"
+    optical_series_name = "TwoPhotonSeriesChannel4Plane0"
+    imaging_plane_name = "ImagingPlaneChannel4Plane0"
+    expected_metadata_key = "scan_image_imaging_channel_4_plane_0"
+    expected_temporal_alignment_keys = ("scan_image_imaging_channel_4_plane_0",)
+    expected_two_photon_series_data_shape = (6, 64, 132)
+    expected_imaging_rate = 7.28119
+    expected_scan_line_rate = 15843.868185354244
+    expected_device_description = "Microscope and acquisition data with ScanImage (version 2023.0.0)"
+
+    # TODO: remove when old list-based metadata format is removed
+    def check_extracted_metadata_old_list_format(self, metadata: dict):
+        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 9, 22, 12, 51, 34, 124000)
+
+    def check_extracted_metadata(self, metadata: dict):
+        metadata_key = self.interface.metadata_key
+        assert metadata_key == self.expected_metadata_key
+        assert metadata["Devices"] == {
+            "scan_image_microscope": {"name": "Microscope", "description": self.expected_device_description}
+        }
+        assert metadata["Ophys"]["ImagingPlanes"][metadata_key] == {
+            "name": self.imaging_plane_name,
+            "device_metadata_key": "scan_image_microscope",
+            "imaging_rate": self.expected_imaging_rate,
+        }
+        assert metadata["Ophys"]["MicroscopySeries"][metadata_key] == {
+            "name": self.photon_series_name,
+            "imaging_plane_metadata_key": metadata_key,
+            "description": f"Imaging data acquired using ScanImage for {self.interface_kwargs['channel_name']}",
+            "scan_line_rate": self.expected_scan_line_rate,
+        }
+
+    def check_read_nwb(self, nwbfile_path: str):
+        """Test reading the NWB file for single-plane ScanImage data."""
+        nwbfile = read_nwb(nwbfile_path)
+
+        assert self.imaging_plane_name in nwbfile.imaging_planes
+        assert self.photon_series_name in nwbfile.acquisition
+
+        two_photon_series = nwbfile.acquisition[self.photon_series_name]
+        assert two_photon_series.data.shape == self.expected_two_photon_series_data_shape
+        assert two_photon_series.unit == "n.a."
+        assert two_photon_series.data.dtype == np.int16
+        assert two_photon_series.rate is None
+        assert two_photon_series.starting_time is None
+
+        imaging_extractor = self.interface.imaging_extractor
+        times_from_extractor = imaging_extractor._times
+        assert_array_equal(two_photon_series.timestamps[:], times_from_extractor)
+
+        data_from_extractor = imaging_extractor.get_series()
+        assert_array_equal(two_photon_series.data[:], data_from_extractor.transpose(0, 2, 1))
+
+        optical_channels = nwbfile.imaging_planes[self.imaging_plane_name].optical_channel
+        assert len(optical_channels) == 1
+        nwbfile.read_io.close()
+
+
+class TestScanImageImagingInterfaceSinglePlaneCaseChannel4Plane1(ImagingExtractorInterfaceTestMixin):
+    data_interface_cls = ScanImageImagingInterface
+    save_directory = OUTPUT_PATH
+    interface_kwargs = dict(
+        file_path=str(
+            OPHYS_DATA_PATH
+            / "imaging_datasets"
+            / "ScanImage"
+            / "tiff_format_version_4"
+            / "acquisition_setup"
+            / "multi_roi_slow_stack_two_rois_channels_one_and_four_version_2023_0"
+            / "stack.tif"
+        ),
+        channel_name="Channel 4",
+        plane_index=1,
+        interleave_slice_samples=True,
+    )
+    photon_series_name = "TwoPhotonSeriesChannel4Plane1"
+    optical_series_name = "TwoPhotonSeriesChannel4Plane1"
+    imaging_plane_name = "ImagingPlaneChannel4Plane1"
+    expected_metadata_key = "scan_image_imaging_channel_4_plane_1"
+    expected_temporal_alignment_keys = ("scan_image_imaging_channel_4_plane_1",)
+    expected_two_photon_series_data_shape = (6, 64, 132)
+    expected_imaging_rate = 7.28119
+    expected_scan_line_rate = 15843.868185354244
+    expected_device_description = "Microscope and acquisition data with ScanImage (version 2023.0.0)"
 
     # TODO: remove when old list-based metadata format is removed
     def check_extracted_metadata_old_list_format(self, metadata: dict):
