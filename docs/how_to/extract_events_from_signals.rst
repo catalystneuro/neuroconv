@@ -227,20 +227,6 @@ This entry reads the ``events`` source as the event type ``task_events``.
 A source can be available even if it recorded no events during the session. See
 :ref:`events_complete_configuration`.
 
-Options of one format
----------------------
-
-``event_source_options`` holds settings specific to the format. In this example, a task program stores
-onsets in one array and durations in another. The entry names the onset array in ``event_source``
-and the duration array in ``event_source_options``.
-
-.. code-block:: python
-
-    event_extraction_configuration = {
-        # G holds the onsets of the port entries and E their durations
-        "port_entry": {"event_source": "G", "event_source_options": {"duration": "E"}},
-    }
-
 .. _events_conditioning:
 
 Conditioning: how an analog trace becomes a line
