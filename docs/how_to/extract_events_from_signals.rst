@@ -224,26 +224,8 @@ This entry reads the ``events`` source as the event type ``task_events``.
     >>> interface.get_event_times("task_events").round(2).tolist()
     [0.1, 0.2, 0.3, 0.4]
 
-If you name a source the recording does not have, the error lists the available sources.
-
-.. code-block:: python-console
-
-    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
-    >>> MockEventsInterface(event_extraction_configuration={"trials": {"event_source": "other"}})
-    Traceback (most recent call last):
-        ...
-    ValueError: Event extraction entry 'trials' requests missing source 'other'. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']. Use MockEventsInterface.get_available_event_sources(...) to inspect the recording.
-
-A source can be present even when it recorded no events. Here, explicitly requesting ``silent``
-gives ``unused_input`` an empty table.
-
-.. code-block:: python-console
-
-    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
-    >>> configuration = {"unused_input": {"event_source": "silent"}}
-    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
-    >>> interface.get_event_times("unused_input").size
-    0
+A source can be available even if it recorded no events during the session. See
+:ref:`events_complete_configuration`.
 
 Options of one format
 ---------------------
