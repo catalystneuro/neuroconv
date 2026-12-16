@@ -32,3 +32,9 @@ Convert Neuralynx data to NWB using
     >>>
     >>> nwbfile_path = f"{path_to_save_nwbfile}"  # This should be something like: "./neuralynx_conversion.nwb"
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+
+Events
+~~~~~~
+
+See how to :doc:`convert TTL changes, recording starts and stops, and comments <../events/neuralynx_events>`
+from a Neuralynx ``.nev`` file.

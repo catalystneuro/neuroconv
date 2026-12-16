@@ -200,18 +200,19 @@ Choose an event source
 
 ``get_available_event_sources`` lists the sources of a recording that the interface can read, in the
 order of the file. It is a class method and runs before an interface is built. Pass the arguments
-that locate the recording, such as ``file_path``. The synthetic recording of this guide has five
+that locate the recording, such as ``file_path``. The synthetic recording of this guide has nine
 sources:
 
 .. code-block:: python-console
 
     >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> MockEventsInterface.get_available_event_sources()
-    ['events', 'silent', 'digital_port', 'analog', 'line_changes']
+    ['events', 'events_with_duration', 'labeled_events', 'variable_length_events', 'multi_field_events', 'silent', 'digital_port', 'analog', 'line_changes']
 
-``events`` holds logged events and ``silent`` is a source with no events. ``digital_port`` holds
-sampled lines, a word of three lines, and ``analog`` is an analog signal. ``line_changes`` holds the
-change-triggered events of two lines.
+The first five hold logged events and differ in the values recorded with each event. ``events`` holds
+a time alone and ``labeled_events`` a time and an ``outcome``. ``silent`` is a source with no events.
+``digital_port`` holds sampled lines, a word of three lines, and ``analog`` is an analog signal.
+``line_changes`` holds the change-triggered events of two lines.
 
 Every entry must include ``event_source``, even when the recording has only one source.
 This entry reads the ``events`` source as the event type ``task_events``.
@@ -508,18 +509,18 @@ Logged events
 A source of logged events holds finished events: a time and the values recorded with it. With no
 operations, an entry writes them as one event type whose table has a column per payload field.
 
-In the synthetic recording the events of the ``events`` source carry an ``outcome`` of 0 or 1, and each
-entry below is the event type of one outcome:
+In the synthetic recording the events of the ``labeled_events`` source carry an ``outcome`` of 0 or 1,
+and each entry below is the event type of one outcome:
 
 .. code-block:: python-console
 
     >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
     >>> configuration = {
-    ...     "go_trial": {"event_source": "events", "event_selection": {"outcome": [0]}},
-    ...     "no_go_trial": {"event_source": "events", "event_selection": {"outcome": [1]}},
-    ...     "aborted_trial": {"event_source": "events", "event_selection": {"outcome": [7]}},
+    ...     "go_trial": {"event_source": "labeled_events", "event_selection": {"outcome": [0]}},
+    ...     "no_go_trial": {"event_source": "labeled_events", "event_selection": {"outcome": [1]}},
+    ...     "aborted_trial": {"event_source": "labeled_events", "event_selection": {"outcome": [7]}},
     ... }
-    >>> interface = MockEventsInterface(event_payload="single value", event_extraction_configuration=configuration)
+    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_type_ids()
     ['go_trial', 'no_go_trial', 'aborted_trial']
     >>> interface.get_event_times("go_trial").round(2).tolist()
@@ -530,7 +531,7 @@ entry below is the event type of one outcome:
 .. image:: ../_static/images/events_selection.png
    :width: 760px
    :align: center
-   :alt: The table of the events source on the left, with the columns timestamp and outcome and four
+   :alt: The table of the labeled_events source on the left, with the columns timestamp and outcome and four
          events: 0.1 with outcome 0, 0.2 with outcome 1, 0.3 with outcome 0 and 0.4 with outcome 1. Three
          arrows go from it to three tables, each arrow with the selection of one entry. go_trial, with
          "outcome": [0], holds the events at 0.1 and 0.3. no_go_trial, with "outcome": [1], holds the
@@ -693,8 +694,8 @@ written beside the entries that select, with the same ``event_detection`` when t
 .. code-block:: python
 
     event_extraction_configuration = {
-        "go_trial": {"event_source": "events", "event_selection": {"outcome": [0]}},
-        "all_trials": {"event_source": "events"},
+        "go_trial": {"event_source": "labeled_events", "event_selection": {"outcome": [0]}},
+        "all_trials": {"event_source": "labeled_events"},
     }
 
 The events of ``go_trial`` are then in the file twice, once in each table.

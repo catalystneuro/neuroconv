@@ -2,15 +2,13 @@ Neurophotometrics (NPM) Events data conversion
 ----------------------------------------------
 
 :py:class:`~neuroconv.datainterfaces.events.npm_events.npmeventsdatainterface.NPMEventsInterface`
-converts discrete events from Neurophotometrics (NPM) recordings. NPM stores its events in a raw,
-headerless two-column stimuli CSV: the first column holds the event onset time (in the recording's
-raw time base) and the second column holds the event type label (e.g. ``whitenoise``, ``pinknoise``,
-a boolean ``True``/``False`` annotation, or a numeric code). Each distinct label is split out and
-written as its own ``pynwb.event.EventsTable`` (onset timestamps) into ``nwbfile.events``. The raw
-onset times are scaled to seconds by ``time_unit``.
+reads the standalone Bonsai stimuli CSV from a Neurophotometrics recording. The file has
+no header. The first column holds onset times and the second holds labels such as
+``whitenoise`` or ``pinknoise``. By default, NeuroConv reads the times in seconds and writes
+one table per label. If the times use a different unit, specify it with ``time_unit``.
 
-How the event types map onto tables is driven entirely by the editable events metadata. See :ref:`annotate_events_metadata`
-for the full metadata format.
+For an overview of logged events, see :ref:`extract_events_from_signals`.
+To describe the stimuli, see :ref:`annotate_events_metadata`.
 
 NPM events need only NeuroConv's core dependencies, but the ``npm_events`` extra is available for a
 consistent install command.
@@ -19,12 +17,8 @@ consistent install command.
 
     pip install "neuroconv[npm_events]"
 
-This interface targets the standalone Bonsai stimuli CSV only. NPM can also embed discrete events
-directly in the photometry/signal CSV, alongside the fluorescence columns: older firmware writes each
-digital I/O line (e.g. ``Stimulation``, ``Output0``/``Output1``, ``Input0``/``Input1``) as its own
-0/1-per-frame column, while newer firmware bit-packs those same lines into the ``Flags``/``LedState``
-column. That layout does not fit this interface's fixed headerless two columns; use the general-purpose
-:doc:`csv_events` interface directly to select the relevant columns from the photometry CSV.
+This interface expects one row per stimulus. It cannot extract events from digital lines
+sampled alongside the fluorescence or from the ``Flags`` or ``LedState`` columns.
 
 NPM recordings carry no embedded recording-start timestamp, so ``session_start_time`` must be
 supplied explicitly in the metadata.
@@ -56,6 +50,4 @@ supplied explicitly in the metadata.
 
 .. seealso::
 
-    - :doc:`csv_events` for the general-purpose CSV events reader this interface is built on, and the
-      route to take when the events live in the photometry/signal CSV rather than the standalone
-      stimuli CSV.
+    - :doc:`csv_events` for other CSV layouts with one row per event.

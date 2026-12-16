@@ -1,7 +1,5 @@
 import pytest
 from pydantic import ValidationError
-from pynwb import NWBHDF5IO
-from pynwb.event import EventsTable
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import CSVEventsInterface
@@ -19,8 +17,9 @@ TWO_TYPE_ROWS = [(1.0, "a"), (2.0, "b"), (3.0, "a"), (4.0, "b"), (5.0, "a")]
 class TestCSVEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = CSVEventsInterface
     expected_event_sources = ("table",)
-    expected_rows_per_table = {"Ttl": 4}
-    expected_columns_per_table = {"Ttl": ("timestamp",)}
+    expected_tables = {
+        "Ttl": {"row_count": 4, "columns": ("timestamp",), "rows": {0: (1.5,), 1: (2.5,), 2: (3.5,), 3: (4.5,)}},
+    }
     expected_temporal_alignment_keys = ("ttl",)
 
     @pytest.fixture(scope="class", autouse=True)
@@ -117,15 +116,6 @@ class TestCSVEventsInterface(EventsInterfaceTestMixin):
         assert list(event_types) == ["a", "b"]
         assert event_types["a"]["event_name"] == "a"
         assert event_types["b"]["event_name"] == "b"
-
-    def test_single_type_writes_one_events_table(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        ttl_events = nwbfile.get_events_table("Ttl")  # "ttl" CamelCased
-        assert isinstance(ttl_events, EventsTable)
-        assert ttl_events.colnames == ("timestamp",)
-        assert list(ttl_events["timestamp"][:]) == SINGLE_TYPE_TIMESTAMPS
 
     def test_labeled_writes_separate_tables_by_default(self, two_type_file):
         interface = CSVEventsInterface(file_path=two_type_file, timestamps_column="onset", event_type_column="kind")
@@ -448,17 +438,3 @@ class TestCSVEventsInterface(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
         assert len(nwbfile.events) == 0
-
-    def test_round_trip(self, interface, tmp_path):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        nwbfile_path = tmp_path / "test_csv_events.nwb"
-        with NWBHDF5IO(nwbfile_path, mode="w") as io:
-            io.write(nwbfile)
-
-        with NWBHDF5IO(nwbfile_path, mode="r") as io:
-            read_nwbfile = io.read()
-            read_events = read_nwbfile.get_events_table("Ttl")
-            assert isinstance(read_events, EventsTable)
-            assert list(read_events["timestamp"][:]) == SINGLE_TYPE_TIMESTAMPS

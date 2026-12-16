@@ -115,6 +115,7 @@ this extra metadata, which makes the data more useful for future users and for t
 Its :ref:`section on templates <how_to_annotate_from_a_template>` starts from scratch, and the
 :ref:`reference template <fiber_photometry_metadata_template>` lists every element the metadata accepts.
 
-.. seealso::
+Events
+~~~~~~
 
-    - :doc:`../events/pyphotometry_events` to convert the digital lines carried in the same words.
+See how to :doc:`extract events from the digital lines <../events/pyphotometry_events>` in the same ``.ppd`` file.

@@ -555,8 +555,8 @@ def _draw_selection_table(ax, left, right, header_y, columns, rows, empty_note=N
 def build_event_selection():
     """``event_selection``: the table of a source of logged events, and the table of each entry that reads it.
 
-    The events are the ones ``MockEventsInterface(event_payload="single value")`` holds on its ``events``
-    source, and the entries are the ones of the first example of the selection section.
+    The events are the ones ``MockEventsInterface`` holds on its ``labeled_events`` source, and the entries
+    are the ones of the first example of the selection section.
     """
     event_times, outcomes = [0.1, 0.2, 0.3, 0.4], [0, 1, 0, 1]
     entries = [("go_trial", 0), ("no_go_trial", 1), ("aborted_trial", 7)]  # (event type id, outcome kept)
@@ -570,7 +570,7 @@ def build_event_selection():
     all_rows = [[f"{time:.1f}", str(outcome)] for time, outcome in zip(event_times, outcomes)]
 
     source_y, source_left, source_right = -2.0, 1.3, 5.7
-    ax.text(_FORM_NAME_X, source_y, "events", ha="left", va="center", fontsize=10, fontweight="bold", color=BLACK, family="monospace")
+    ax.text(_FORM_NAME_X, source_y, "labeled_events", ha="left", va="center", fontsize=10, fontweight="bold", color=BLACK, family="monospace")
     picture.term("event source", (_FORM_LEFT, source_y), (_FORM_NAME_X - 0.1, source_y), "right")
     _draw_selection_table(ax, source_left, source_right, -2.6, [2.5, 4.6], all_rows)
     picture.term("payload field", (4.6, -1.1), (4.6, -2.36), "center")

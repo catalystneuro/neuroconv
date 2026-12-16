@@ -16,9 +16,9 @@ Convert pyPhotometry Events data to NWB
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use :py:class:`~neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface`.
-Each line is edge-detected and written as one ``pynwb.event.EventsTable`` into ``nwbfile.events``; by
-default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. Lines are
-named the way pyPhotometry's own reader names them, and ``session_start_time`` comes from the header.
+By default, NeuroConv reads the digital lines when you create the interface and writes one
+table per line that changes state. Each row records a change, with ``line_change`` indicating
+whether the line rose or fell. The table names follow pyPhotometry's reader.
 
 .. code-block:: python
 
@@ -43,19 +43,10 @@ named the way pyPhotometry's own reader names them, and ``session_start_time`` c
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> interface.run_conversion(nwbfile_path=path_to_save_nwbfile, metadata=metadata, overwrite=True)
 
-A line that never toggles gets no table, so the default reads the lines when the interface is
-constructed. To read only some of the lines, or to read one of them differently, pass
-an ``event_extraction_configuration``. The lines form one source, ``digital``, on which a line is counted
-from 0, so ``digital_1`` is line 0.
+To select a line, use ``digital`` as the source and count from zero. For example,
+``digital_1`` is line 0.
 
-NeuroConv aims to automatically add all the metadata annotations that are present in the source format.
-It is often the case that crucial information is not available there, such as what a line was wired to,
-what a pulse on it meant, or a semantically meaningful description of an event type. Follow
-:ref:`the events how-to <annotate_events_metadata>` for a modality-relevant guide to adding this extra
-metadata, which makes the data more useful for future users and for the community as a whole. Its
-:ref:`section on a single interface <annotate_events_single_interface>` starts from scratch, and its
-:ref:`section on shared tables <annotate_events_shared_table>` covers writing several interfaces into one
-table.
+See :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
 
 .. seealso::
 

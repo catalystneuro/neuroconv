@@ -1,3 +1,4 @@
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -42,6 +43,11 @@ class SpikeGLXSyncChannelInterface(BaseRecordingAsTimeSeriesInterface):
     - Handle sync channels separately from neural data
 
     The sync channel is stored as a TimeSeries in the NWB file's acquisition group
+
+    .. deprecated:: 0.11.0
+        This interface will be removed in v0.13.0. Use
+        :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsynceventsinterface.SpikeGLXSyncEventsInterface`,
+        which writes the changes of the sync line as events.
     """
 
     display_name = "SpikeGLX Sync Channel"
@@ -100,6 +106,14 @@ class SpikeGLXSyncChannelInterface(BaseRecordingAsTimeSeriesInterface):
         NotImplementedError
             If stream_id contains 'obx' (OneBox support not yet implemented).
         """
+
+        warnings.warn(
+            "SpikeGLXSyncChannelInterface is deprecated and will be removed in v0.13.0. It writes the SY word of a "
+            "stream as a TimeSeries. Use SpikeGLXSyncEventsInterface instead, which writes the changes of the sync "
+            "line as events.",
+            FutureWarning,
+            stacklevel=4,
+        )
 
         # Validate stream_id
         if "-SYNC" not in stream_id:
