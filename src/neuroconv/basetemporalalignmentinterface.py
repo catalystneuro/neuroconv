@@ -1,3 +1,4 @@
+import warnings
 from abc import abstractmethod
 
 import numpy as np
@@ -7,6 +8,20 @@ from .basedatainterface import BaseDataInterface
 
 class BaseTemporalAlignmentInterface(BaseDataInterface):
     """An extension of the BaseDataInterface that includes several methods for performing temporal alignment."""
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        is_direct_subclass = BaseTemporalAlignmentInterface in cls.__bases__
+        is_defined_outside_neuroconv = cls.__module__.split(".")[0] != "neuroconv"
+        if is_direct_subclass and is_defined_outside_neuroconv:
+            warnings.warn(
+                "`BaseTemporalAlignmentInterface` is deprecated and will be removed in v0.13.0. "
+                "Subclass `BaseDataInterface` instead and expose the times of the interface through "
+                "`temporal_alignment`, as described in "
+                "https://neuroconv.readthedocs.io/en/main/developer_guide/timing_model.html",
+                FutureWarning,
+                stacklevel=3,
+            )
 
     @abstractmethod
     def get_original_timestamps(self) -> np.ndarray:

@@ -234,6 +234,13 @@ class MockBehaviorEventInterface(BaseTemporalAlignmentInterface):
             The default is the array [1.2, 2.3, 3.4] to simulate a time series similar to the
             MockSpikeGLXNIDQInterface.
         """
+        warnings.warn(
+            "`MockBehaviorEventInterface` is deprecated and will be removed in v0.13.0. It mocks the per-interface "
+            "timestamp methods, which are deprecated in favor of `temporal_alignment`. "
+            "Use `MockEventsInterface` instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
         event_times = event_times or [1.2, 2.3, 3.4]
         self.event_times = np.array(event_times)
         self.original_event_times = np.array(event_times)  # Make a copy of the initial loaded timestamps

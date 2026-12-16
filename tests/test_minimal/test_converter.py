@@ -12,7 +12,6 @@ from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv import (
     BaseDataInterface,
-    BaseTemporalAlignmentInterface,
     ConverterPipe,
     NWBConverter,
 )
@@ -33,7 +32,7 @@ def test_converter():
         test_dir = Path(mkdtemp())
         nwbfile_path = str(test_dir / "extension_test.nwb")
 
-        class NdxEventsInterface(BaseTemporalAlignmentInterface):
+        class NdxEventsInterface(BaseDataInterface):
             def __init__(self, verbose: bool = False):
                 self._timestamps = np.array([0.0, 0.5, 0.6, 2.0, 2.05, 3.0, 3.5, 3.6, 4.0])
                 self._original_timestamps = np.array(self._timestamps)
@@ -72,7 +71,7 @@ def test_converter():
 class TestNWBConverterAndPipeInitialization(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        class InterfaceA(BaseTemporalAlignmentInterface):
+        class InterfaceA(BaseDataInterface):
             def __init__(self, **source_data):
                 super().__init__(**source_data)
 
@@ -265,18 +264,16 @@ def test_nested_converter_receives_its_conversion_options():
 
 
 def test_converter_pipe_accepts_a_tuple_of_interfaces():
-    from neuroconv.tools.testing.mock_interfaces import MockBehaviorEventInterface
 
-    converter = ConverterPipe(data_interfaces=(MockBehaviorEventInterface(), MockBehaviorEventInterface()))
+    converter = ConverterPipe(data_interfaces=(MockInterface(), MockInterface()))
 
-    assert list(converter.data_interface_objects) == ["MockBehaviorEventInterface001", "MockBehaviorEventInterface002"]
+    assert list(converter.data_interface_objects) == ["MockInterface001", "MockInterface002"]
 
 
 def test_converter_pipe_rejects_other_types_up_front():
-    from neuroconv.tools.testing.mock_interfaces import MockBehaviorEventInterface
 
     with pytest.raises(TypeError, match="`data_interfaces` must be a list of interfaces, or a dict.*not set"):
-        ConverterPipe(data_interfaces={MockBehaviorEventInterface()})
+        ConverterPipe(data_interfaces={MockInterface()})
 
 
 class MockTimedInterface(BaseDataInterface):

@@ -24,7 +24,7 @@ from neuroconv.tools.nwb_helpers._device_types import (
     _get_inline_container_class,
     _resolve_type,
 )
-from neuroconv.tools.testing.mock_interfaces import MockBehaviorEventInterface
+from neuroconv.tools.testing.mock_interfaces import MockInterface
 from neuroconv.utils import DeepDict
 from neuroconv.utils.json_schema import (
     _validate_device_registry_names,
@@ -196,7 +196,7 @@ class TestDuplicateRegistryNames:
 
     def test_reported_through_an_interface(self):
         """The check reaches users through the ordinary interface validation entry point."""
-        interface = MockBehaviorEventInterface()
+        interface = MockInterface()
         metadata = interface.get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, 12, 0, 0)
         metadata["Devices"] = {"first": {"name": "shared"}, "second": {"name": "shared"}}
