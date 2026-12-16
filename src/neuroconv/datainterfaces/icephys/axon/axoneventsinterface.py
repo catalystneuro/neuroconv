@@ -72,7 +72,6 @@ class AxonEventsInterface(BaseEventsInterface):
             "comment": tags["comment"],
             "voice_tag_or_annotation_index": tags["voice_tag_or_annotation_index"],
             "annotation": tags["annotation"],
-            "sweep_index": tags["sweep_index"],
         }
         configuration = self._configuration
         if configuration is None:
@@ -99,7 +98,6 @@ class AxonEventsInterface(BaseEventsInterface):
             "comment": "The recorded tag comment.",
             "voice_tag_or_annotation_index": "The stored voice tag number or annotation index, interpreted according to tag_type.",
             "annotation": "The annotation text, empty for other tag types.",
-            "sweep_index": "Index of the sweep containing the tag, or -1 outside recorded sweeps.",
         }
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for identifier in self.get_event_type_ids():

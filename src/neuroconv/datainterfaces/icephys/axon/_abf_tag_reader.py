@@ -5,8 +5,7 @@ Tags are the only events an ABF file holds: timestamped markers written during a
 locates it through the section map; both use the same 64-byte entry (`ABFTag` in the vendor's `ABFHEADR.H`).
 
 `lTagTime` counts `fSynchTimeUnit` microseconds, or samples of the interleaved data (all channels) when
-`fSynchTimeUnit` is 0. The start of each sweep in the synch array uses the same clock, so a tag is placed in a
-sweep by comparing the two directly.
+`fSynchTimeUnit` is 0.
 """
 
 from dataclasses import dataclass
@@ -29,8 +28,6 @@ _STRING_TABLE_HEADER = np.dtype(
         ("reserved", "S24"),
     ]
 )
-
-_SYNCH_ENTRY = np.dtype([("start", "<i4"), ("length", "<i4")])
 
 _TAG_TYPE_NAMES = {
     0: "time",
@@ -80,13 +77,10 @@ _ABF2_PROTOCOL_START = np.dtype(
 
 _ABF1_FIELDS = {
     "operation_mode": (8, "<i2"),
-    "data_sample_count": (10, "<i4"),
     "start_date": (20, "<i4"),
     "start_seconds": (24, "<i4"),
     "tag_section_pointer": (44, "<i4"),
     "tag_count": (48, "<i4"),
-    "synch_array_pointer": (92, "<i4"),
-    "synch_array_size": (96, "<i4"),
     "annotation_pointer": (108, "<i4"),
     "annotation_count": (112, "<i4"),
     "channel_count": (120, "<i2"),
@@ -108,10 +102,8 @@ class _ABFTags:
     session_start_time: datetime | None
     tags: np.ndarray
     """Structured, one row per tag in file order: `time` (the raw `lTagTime`), `time_in_seconds`, `type`,
-    `type_name`, `comment`, `voice_tag_or_annotation_index`, `annotation` (the text an annotation tag points
-    to, empty for other tags) and `sweep_index` (-1 for a tag outside the recorded sweeps)."""
-    sweep_starts_in_seconds: np.ndarray
-    sweep_durations_in_seconds: np.ndarray
+    `type_name`, `comment`, `voice_tag_or_annotation_index` and `annotation` (the text an annotation tag points
+    to, empty for other tags)."""
 
 
 def read_abf_tags(file_path: str | Path) -> _ABFTags:
@@ -134,17 +126,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         tag_counts_per_second = 1e6 / synch_time_unit
 
     raw_tags = _read_entries(file_path, _TAG_ENTRY, header["tag_offset"], header["tag_count"])
-    synch_entries = _read_entries(file_path, _SYNCH_ENTRY, header["synch_offset"], header["synch_count"])
-
-    if len(synch_entries) == 0:
-        data_sample_count = header["data_sample_count"]
-        sweep_starts = np.zeros(1, dtype="int64")
-        sweep_durations = np.array([data_sample_count / channel_count / sampling_frequency])
-    else:
-        sweep_starts = synch_entries["start"].astype("int64")
-        # `lLength` counts samples of the interleaved data ("in multiplexed samples", ABFHEADR.H struct ABFSynch).
-        sweep_durations = synch_entries["length"] // channel_count / sampling_frequency
-    sweep_starts_in_seconds = sweep_starts / tag_counts_per_second
 
     tags = np.zeros(
         len(raw_tags),
@@ -156,7 +137,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
             ("comment", object),
             ("voice_tag_or_annotation_index", "<i2"),
             ("annotation", object),
-            ("sweep_index", "<i8"),
         ],
     )
     tags["time"] = raw_tags["time"]
@@ -176,10 +156,6 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
             if not 0 <= reference < len(annotations):
                 raise ValueError(f"Tag {index} in '{file_path.name}' references missing annotation {reference}.")
             tags[index]["annotation"] = annotations[reference]
-    sweep_stops_in_seconds = sweep_starts_in_seconds + sweep_durations
-    tags["sweep_index"] = [
-        _find_sweep(time, sweep_starts_in_seconds, sweep_stops_in_seconds) for time in tags["time_in_seconds"]
-    ]
 
     return _ABFTags(
         file_path=file_path,
@@ -190,14 +166,7 @@ def read_abf_tags(file_path: str | Path) -> _ABFTags:
         tag_counts_per_second=tag_counts_per_second,
         session_start_time=_session_start_time(header["start_date"], header["start_milliseconds"]),
         tags=tags,
-        sweep_starts_in_seconds=sweep_starts_in_seconds,
-        sweep_durations_in_seconds=np.asarray(sweep_durations, dtype="float64"),
     )
-
-
-def _find_sweep(time: float, starts: np.ndarray, stops: np.ndarray) -> int:
-    inside = np.flatnonzero((starts <= time) & (time < stops))
-    return int(inside[0]) if len(inside) else -1
 
 
 def _session_start_time(date: int, milliseconds: int) -> datetime | None:
@@ -246,9 +215,6 @@ def _read_abf1_header(file_path: Path) -> dict:
         synch_time_unit=float(fields["synch_time_unit"]),
         tag_offset=fields["tag_section_pointer"] * _BLOCK_SIZE,
         tag_count=int(fields["tag_count"]),
-        synch_offset=fields["synch_array_pointer"] * _BLOCK_SIZE,
-        synch_count=int(fields["synch_array_size"]),
-        data_sample_count=fields["data_sample_count"],
         annotation_offset=fields["annotation_pointer"] * _BLOCK_SIZE,
         annotation_count=fields["annotation_count"],
     )
@@ -266,7 +232,6 @@ def _read_abf2_header(file_path: Path) -> dict:
     protocol = _read_entries(
         file_path, _ABF2_PROTOCOL_START, int(sections["ProtocolSection"]["block_index"]) * _BLOCK_SIZE, 1
     )[0]
-    data_section = sections["DataSection"]
     start_date, start_milliseconds = np.frombuffer(raw_header, dtype="<u4", count=2, offset=16).tolist()
     return dict(
         version=version,
@@ -278,9 +243,6 @@ def _read_abf2_header(file_path: Path) -> dict:
         synch_time_unit=float(protocol["synch_time_unit"]),
         tag_offset=int(sections["TagSection"]["block_index"]) * _BLOCK_SIZE,
         tag_count=int(sections["TagSection"]["entry_count"]),
-        synch_offset=int(sections["SynchArraySection"]["block_index"]) * _BLOCK_SIZE,
-        synch_count=int(sections["SynchArraySection"]["entry_count"]),
-        data_sample_count=int(data_section["entry_count"]),
         annotation_offset=int(sections["AnnotationSection"]["block_index"]) * _BLOCK_SIZE,
         annotation_count=int(sections["AnnotationSection"]["entry_count"]),
     )

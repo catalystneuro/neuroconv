@@ -15,7 +15,7 @@ TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
 
 
 class TestCommentTagsBetweenSweeps(EventsInterfaceTestMixin):
-    """Two comment tags that fall between sweeps, so they belong to no sweep."""
+    """Two comment tags that fall between sweeps of an episodic recording."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
@@ -32,11 +32,10 @@ class TestCommentTagsBetweenSweeps(EventsInterfaceTestMixin):
                 "comment",
                 "voice_tag_or_annotation_index",
                 "annotation",
-                "sweep_index",
             ),
             "rows": {
-                0: (173.9776, "comment", "+TGOT", 0, "", -1),
-                1: (294.8608, "comment", "-TGOT", 0, "", -1),
+                0: (173.9776, "comment", "+TGOT", 0, ""),
+                1: (294.8608, "comment", "-TGOT", 0, ""),
             },
         },
     }
@@ -52,7 +51,7 @@ class TestExternalTags(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
     # lTagTime 768694, 1768726, 2768758, 3768790 and 4768820, in units of 10 µs (fSynchTimeUnit). The file keeps
-    # 0.02 s of data, so every tag is outside the recorded sweep.
+    # 0.02 s of data, and every tag comes after it.
     expected_tables = {
         "Tags": {
             "row_count": 16,
@@ -62,14 +61,13 @@ class TestExternalTags(EventsInterfaceTestMixin):
                 "comment",
                 "voice_tag_or_annotation_index",
                 "annotation",
-                "sweep_index",
             ),
             "rows": {
-                0: (7.68694, "external", "<External>", 0, "", -1),
-                1: (17.68726, "external", "<External>", 0, "", -1),
-                2: (27.68758, "external", "<External>", 0, "", -1),
-                3: (37.6879, "external", "<External>", 0, "", -1),
-                4: (47.6882, "external", "<External>", 0, "", -1),
+                0: (7.68694, "external", "<External>", 0, ""),
+                1: (17.68726, "external", "<External>", 0, ""),
+                2: (27.68758, "external", "<External>", 0, ""),
+                3: (37.6879, "external", "<External>", 0, ""),
+                4: (47.6882, "external", "<External>", 0, ""),
             },
         },
     }
@@ -95,13 +93,12 @@ class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
                 "comment",
                 "voice_tag_or_annotation_index",
                 "annotation",
-                "sweep_index",
             ),
             "rows": {
-                0: (0.5, "time", "", 0, "", 0),
-                1: (1.0, "comment", "comment tag", 0, "", 0),
-                2: (1.5, "voice", "<Voice Tag>", 0, "", 0),
-                3: (2.0, "annotation", "annotation tag", 0, "Generated with abffio.dll: annotation text for tag 3", 0),
+                0: (0.5, "time", "", 0, ""),
+                1: (1.0, "comment", "comment tag", 0, ""),
+                2: (1.5, "voice", "<Voice Tag>", 0, ""),
+                3: (2.0, "annotation", "annotation tag", 0, "Generated with abffio.dll: annotation text for tag 3"),
             },
         },
     }
@@ -129,10 +126,6 @@ class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
                         "column_name": "annotation",
                         "description": "The annotation text, empty for other tag types.",
                     },
-                    "sweep_index": {
-                        "column_name": "sweep_index",
-                        "description": "Index of the sweep containing the tag, or -1 outside recorded sweeps.",
-                    },
                 },
             },
         }
@@ -147,7 +140,7 @@ class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # lTagTime 144000, in units of 12.5 µs (fSynchTimeUnit). The first sweep starts at 0 and lasts 2 s.
+    # lTagTime 144000, in units of 12.5 µs (fSynchTimeUnit).
     expected_tables = {
         "Tags": {
             "row_count": 1,
@@ -157,10 +150,9 @@ class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
                 "comment",
                 "voice_tag_or_annotation_index",
                 "annotation",
-                "sweep_index",
             ),
             "rows": {
-                0: (1.8, "comment", "C9, L3,  RMP -66.8 mv", 0, "", 0),
+                0: (1.8, "comment", "C9, L3,  RMP -66.8 mv", 0, ""),
             },
         },
     }
@@ -185,10 +177,9 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
                 "comment",
                 "voice_tag_or_annotation_index",
                 "annotation",
-                "sweep_index",
             ),
             "rows": {
-                0: (0.9216, "comment", "Digital Outputs => 00000001", 0, "", 0),
+                0: (0.9216, "comment", "Digital Outputs => 00000001", 0, ""),
             },
         },
     }
