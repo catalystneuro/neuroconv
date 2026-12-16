@@ -432,13 +432,65 @@ class TestTaskEventsFromBitChangesCapture(EventsInterfaceTestMixin):
         trial_start_column_names = list(event_types["trial_start"]["columns"])
         assert trial_start_column_names == expected_trial_start_column_names
 
-        # The description of the column a detection adds comes from one place in the interface, so it is checked
-        # once, here. Those of the two fields of a packet are checked in TestDigitalInputPacketsByDefault.
+        # The description of the column a detection adds names the bit each configured line supplies. It is checked
+        # here and, with the lines out of order, in TestCodeFromLinesOutOfOrder. Those of the two fields of a packet
+        # are checked in TestDigitalInputPacketsByDefault.
         expected_lines_code_column = {
             "column_name": "lines_code",
-            "description": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
+            "description": (
+                "The code the selected lines of the digital input port formed at the event. Line 0 supplies bit 0, "
+                "line 1 supplies bit 1, line 2 supplies bit 2, line 3 supplies bit 3, line 4 supplies bit 4, "
+                "line 5 supplies bit 5, line 6 supplies bit 6, line 7 supplies bit 7."
+            ),
         }
         lines_code_column = event_types["trial_start"]["columns"]["lines_code"]
+        assert lines_code_column == expected_lines_code_column
+
+
+class TestCodeFromLinesOutOfOrder(EventsInterfaceTestMixin):
+    """With the lines listed out of order, the description of the code says which line supplies each bit.
+
+    The same spec 2.1 file of the reach-to-grasp task. Line 4 rises and falls and then line 6 rises, so with line 6
+    listed first the codes are 2, 0 and 1.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
+        digital_inputs_capture_mode="16-bit on bit changes",
+        event_extraction_configuration={
+            "task_codes": {
+                "event_source": "digital_inputs",
+                "event_detection": {"lines": [6, 4, 7], "on_code_change": {}},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("task_codes",)
+    expected_event_sources = ("digital_inputs",)
+    # The first packet at tick 4047 sets the baseline. Line 4 is bit 1 of the code and line 6 is bit 0.
+    expected_tables = {
+        "TaskCodes": {
+            "row_count": 3,
+            "columns": ("timestamp", "lines_code"),
+            "rows": {
+                0: (4155 / 30_000, 2),
+                1: (4814 / 30_000, 0),
+                2: (16264 / 30_000, 1),
+            },
+        },
+    }
+
+    def check_extracted_metadata(self, metadata: dict):
+        event_types = metadata["Events"]["blackrock_events"]["event_types"]
+
+        expected_lines_code_column = {
+            "column_name": "lines_code",
+            "description": (
+                "The code the selected lines of the digital input port formed at the event. Line 6 supplies bit 0, "
+                "line 4 supplies bit 1, line 7 supplies bit 2."
+            ),
+        }
+        lines_code_column = event_types["task_codes"]["columns"]["lines_code"]
         assert lines_code_column == expected_lines_code_column
 
 

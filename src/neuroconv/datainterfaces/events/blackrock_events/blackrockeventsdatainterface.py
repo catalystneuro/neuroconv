@@ -29,7 +29,7 @@ _COLUMN_DESCRIPTIONS = {
         "The state of the 16 lines of the digital input port in this packet, in binary, line 15 first, 1 for high "
         "and 0 for low."
     ),
-    "lines_code": "The code the selected lines formed at the event, the line detection.lines[k] supplying bit k.",
+    "lines_code": "The code the selected lines of the digital input port formed at the event.",
     "line_index": "The position of the line that changed, counted from 0.",
     "line_change": "The direction of the change of the line at the event's timestamp.",
     "comment": "The text of the comment.",
@@ -286,6 +286,11 @@ class BlackrockEventsInterface(BaseEventsInterface):
                     }
                     for field_source_id in events.payload
                 }
+            if "lines_code" in events.payload:
+                # The code depends on the order of the lines, so the description says which line supplies each bit.
+                lines = self._event_extraction_configuration[event_type_id]["event_detection"]["lines"]
+                bit_sources = ", ".join(f"line {line} supplies bit {bit}" for bit, line in enumerate(lines))
+                entry["columns"]["lines_code"]["description"] += f" {bit_sources.capitalize()}."
             if "line_change" in events.payload:
                 entry["columns"]["line_change"]["column_categories"] = {
                     "labels": {"rising": "rising", "falling": "falling"}
