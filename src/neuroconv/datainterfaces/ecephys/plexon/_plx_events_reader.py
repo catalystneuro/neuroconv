@@ -56,15 +56,6 @@ def _read_header(file_path: Path, data) -> tuple[int, int, dict[str, int], datet
     return block_start, frequency, sources, session_start_time
 
 
-def _read_plx_event_sources(file_path: Path) -> dict[str, int]:
-    with file_path.open("rb") as stream:
-        if not stream.peek(1):
-            raise ValueError(f"{file_path}: empty Plexon PLX file.")
-        with mmap(stream.fileno(), length=0, access=ACCESS_READ) as data:
-            _, _, sources, _ = _read_header(file_path, data)
-    return sources
-
-
 def _read_plx_events(
     file_path: Path,
 ) -> tuple[dict[str, int], dict[str, tuple[np.ndarray, np.ndarray | None]], datetime | None]:

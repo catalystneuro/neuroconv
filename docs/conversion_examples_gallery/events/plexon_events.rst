@@ -28,8 +28,7 @@ By default, each populated experimental event channel gets its own table. The
     ...     print(io.read().events["Strobed"]["strobed_word"][:].tolist())
     [65281, 65282, 65283, 65284]
 
-``get_available_event_sources(file_path)`` lists the supported channels in the PLX header,
-including channels that recorded no events.
+``get_available_event_sources(file_path)`` lists only supported channels that recorded events.
 
 To keep specific words, use ``event_selection`` on ``strobed_word``. See
 :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
