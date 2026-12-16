@@ -124,13 +124,8 @@ class SpikeGLXRecordingInterface(BaseRecordingExtractorInterface):
             stream_kind_caps = stream_kind.upper()
             device = probe_id.capitalize()  # Imec0, Imec1, etc.
 
-            electrical_series_name = f"ElectricalSeries{stream_kind_caps}"
-
-            # Add imec{probe_index} to the electrical series name when there are multiple probes
-            # or undefined, `typeImEnabled` is present in the meta of all the production probes
-            self.probes_enabled_in_run = int(self.meta.get("typeImEnabled", 0))
-            if self.probes_enabled_in_run != 1:
-                electrical_series_name += f"{device}"
+            # The probe is always in the name, in the order of the SpikeGLX file label (``imec0.ap``)
+            electrical_series_name = f"ElectricalSeries{device}{stream_kind_caps}"  # e.g. ElectricalSeriesImec0AP
 
             self.es_key = electrical_series_name
             # The interface owns the ElectricalSeries object name, disambiguated per stream/probe and

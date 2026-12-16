@@ -58,8 +58,8 @@ def assert_single_probe_nwb_structure(nwbfile_path: Path, expected_session_start
 
         assert nwbfile.session_start_time.replace(tzinfo=None) == expected_session_start_time
 
-        assert "ElectricalSeriesAP" in nwbfile.acquisition
-        assert "ElectricalSeriesLF" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0AP" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LF" in nwbfile.acquisition
         assert "TimeSeriesNIDQ" in nwbfile.acquisition
 
         # Sync channels are included by default (one per probe)
@@ -132,8 +132,8 @@ class TestSingleProbeSpikeGLXConverter:
             # The entries are keyed per stream and the names are the interface's own, so re-keying an
             # entry never renames the written series.
             "ElectricalSeries": {
-                "spikeglx_imec0_ap": {"name": "ElectricalSeriesAP"},
-                "spikeglx_imec0_lf": {"name": "ElectricalSeriesLF"},
+                "spikeglx_imec0_ap": {"name": "ElectricalSeriesImec0AP"},
+                "spikeglx_imec0_lf": {"name": "ElectricalSeriesImec0LF"},
             },
             "ElectrodeGroups": {
                 "NeuropixelsImec0": {
@@ -209,10 +209,10 @@ class TestMultiProbeSpikeGLXConverter:
 
         assert test_ecephys_metadata["ElectrodeGroup"] == expected_ecephys_metadata["ElectrodeGroup"]
         assert test_ecephys_metadata["Electrodes"] == expected_ecephys_metadata["Electrodes"]
-        assert test_ecephys_metadata["ElectricalSeriesAPImec0"] == expected_ecephys_metadata["ElectricalSeriesAPImec0"]
-        assert test_ecephys_metadata["ElectricalSeriesAPImec1"] == expected_ecephys_metadata["ElectricalSeriesAPImec1"]
-        assert test_ecephys_metadata["ElectricalSeriesLFImec0"] == expected_ecephys_metadata["ElectricalSeriesLFImec0"]
-        assert test_ecephys_metadata["ElectricalSeriesLFImec1"] == expected_ecephys_metadata["ElectricalSeriesLFImec1"]
+        assert test_ecephys_metadata["ElectricalSeriesImec0AP"] == expected_ecephys_metadata["ElectricalSeriesImec0AP"]
+        assert test_ecephys_metadata["ElectricalSeriesImec1AP"] == expected_ecephys_metadata["ElectricalSeriesImec1AP"]
+        assert test_ecephys_metadata["ElectricalSeriesImec0LF"] == expected_ecephys_metadata["ElectricalSeriesImec0LF"]
+        assert test_ecephys_metadata["ElectricalSeriesImec1LF"] == expected_ecephys_metadata["ElectricalSeriesImec1LF"]
 
         # Test all the dictionary
         assert test_ecephys_metadata == expected_ecephys_metadata
@@ -240,10 +240,10 @@ class TestMultiProbeSpikeGLXConverter:
         assert metadata["DeviceModels"] == {"imec_PRB_1_4_0480_1": EXPECTED_NEUROPIXELS_1_MODEL}
         assert metadata["Ecephys"] == {
             "ElectricalSeries": {
-                "spikeglx_imec0_ap": {"name": "ElectricalSeriesAPImec0"},
-                "spikeglx_imec1_ap": {"name": "ElectricalSeriesAPImec1"},
-                "spikeglx_imec0_lf": {"name": "ElectricalSeriesLFImec0"},
-                "spikeglx_imec1_lf": {"name": "ElectricalSeriesLFImec1"},
+                "spikeglx_imec0_ap": {"name": "ElectricalSeriesImec0AP"},
+                "spikeglx_imec1_ap": {"name": "ElectricalSeriesImec1AP"},
+                "spikeglx_imec0_lf": {"name": "ElectricalSeriesImec0LF"},
+                "spikeglx_imec1_lf": {"name": "ElectricalSeriesImec1LF"},
             },
             "ElectrodeGroups": {
                 "NeuropixelsImec0": {
@@ -284,25 +284,25 @@ class TestMultiProbeSpikeGLXConverter:
         # Check electrical series acquisition objects - all 4 segments for each stream
         # TODO: improve name of segments using 'Segment{index}' for clarity
         # Probe 0 AP stream (4 segments)
-        assert "ElectricalSeriesAPImec0Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment3" in nwbfile.acquisition
         # Probe 1 AP stream (4 segments)
-        assert "ElectricalSeriesAPImec1Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment3" in nwbfile.acquisition
         # Probe 0 LF stream (4 segments)
-        assert "ElectricalSeriesLFImec0Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec0Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec0Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec0Segment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment3" in nwbfile.acquisition
         # Probe 1 LF stream (4 segments)
-        assert "ElectricalSeriesLFImec1Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec1Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec1Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec1Segment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment3" in nwbfile.acquisition
 
         # Check sync channels - multi-segment recordings get segment suffixes like electrical series
         # This data has 4 segments, so we expect segment indices 0-3 for each probe
@@ -345,20 +345,20 @@ class TestMultiProbeSpikeGLXConverter:
         nwbfile = converter.create_nwbfile()
 
         # Verify AP streams ARE present (4 segments each for 2 probes = 8 total)
-        assert "ElectricalSeriesAPImec0Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec0Segment3" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment0" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment1" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment2" in nwbfile.acquisition
-        assert "ElectricalSeriesAPImec1Segment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec0APSegment3" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment0" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment1" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment2" in nwbfile.acquisition
+        assert "ElectricalSeriesImec1APSegment3" in nwbfile.acquisition
 
         # Verify LF streams are NOT present
-        assert "ElectricalSeriesLFImec0Segment0" not in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec0Segment1" not in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec1Segment0" not in nwbfile.acquisition
-        assert "ElectricalSeriesLFImec1Segment1" not in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment0" not in nwbfile.acquisition
+        assert "ElectricalSeriesImec0LFSegment1" not in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment0" not in nwbfile.acquisition
+        assert "ElectricalSeriesImec1LFSegment1" not in nwbfile.acquisition
 
         # Verify sync channels are NOT present
         assert "TimeSeriesImec0SyncSegment0" not in nwbfile.acquisition
@@ -406,7 +406,7 @@ def test_electrode_table_writing(tmp_path):
     electrodes_table = nwbfile.electrodes
 
     # Test AP
-    electrical_series = nwbfile.acquisition["ElectricalSeriesAP"]
+    electrical_series = nwbfile.acquisition["ElectricalSeriesImec0AP"]
     ap_electrodes_table_region = electrical_series.electrodes
     region_indices = ap_electrodes_table_region.data
     recording_extractor = converter.data_interface_objects["imec0.ap"].recording_extractor
@@ -424,7 +424,7 @@ def test_electrode_table_writing(tmp_path):
     np.testing.assert_array_equal(saved_adc_sample_order, expected_adc_sample_order)
 
     # Test LF
-    electrical_series = nwbfile.acquisition["ElectricalSeriesLF"]
+    electrical_series = nwbfile.acquisition["ElectricalSeriesImec0LF"]
     lf_electrodes_table_region = electrical_series.electrodes
     region_indices = lf_electrodes_table_region.data
     recording_extractor = converter.data_interface_objects["imec0.lf"].recording_extractor
@@ -443,7 +443,7 @@ def test_electrode_table_writing(tmp_path):
     # Test round trip with spikeinterface
     recording_extractor_ap = NwbRecordingExtractor(
         file_path=nwbfile_path,
-        electrical_series_path="acquisition/ElectricalSeriesAP",
+        electrical_series_path="acquisition/ElectricalSeriesImec0AP",
     )
 
     channel_ids = recording_extractor_ap.get_channel_ids()
@@ -451,7 +451,7 @@ def test_electrode_table_writing(tmp_path):
 
     recording_extractor_lf = NwbRecordingExtractor(
         file_path=nwbfile_path,
-        electrical_series_path="acquisition/ElectricalSeriesLF",
+        electrical_series_path="acquisition/ElectricalSeriesImec0LF",
     )
 
     channel_ids = recording_extractor_lf.get_channel_ids()
