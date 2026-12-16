@@ -40,6 +40,7 @@ except ImportError:
 
 class TestTiffImagingInterface(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = TiffImagingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("tiff_imaging",)
     interface_kwargs = dict(
         file_paths=[str(OPHYS_DATA_PATH / "imaging_datasets" / "Tif" / "demoMovie.tif")],
@@ -65,6 +66,7 @@ class TestTiffImagingInterfaceMultiFile(ImagingExtractorInterfaceTestMixin):
     optical_series_name = "MicroscopySeries"
 
     data_interface_cls = TiffImagingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("tiff_imaging_channel_0",)
     interface_kwargs = dict(
         file_paths=[
@@ -106,6 +108,7 @@ class TestTiffImagingInterfaceMultiFile(ImagingExtractorInterfaceTestMixin):
 
 class TestScanImageImagingInterfaceMultiPlaneChannel1(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     expected_temporal_alignment_keys = ("scan_image_imaging_channel_1",)
     interface_kwargs = dict(
         file_paths=[
@@ -181,6 +184,7 @@ class TestScanImageImagingInterfaceMultiPlaneChannel1(ImagingExtractorInterfaceT
 
 class TestScanImageImagingInterfaceMultiPlaneChannel4(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     expected_temporal_alignment_keys = ("scan_image_imaging_channel_4",)
     interface_kwargs = dict(
         file_paths=[
@@ -256,6 +260,7 @@ class TestScanImageImagingInterfaceMultiPlaneChannel4(ImagingExtractorInterfaceT
 
 class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane0(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
         file_path=str(
@@ -331,6 +336,7 @@ class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane0(ImagingExtracto
 
 class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane1(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
         file_path=str(
@@ -406,6 +412,7 @@ class TestScanImageImagingInterfaceSinglePlaneCaseChannel1Plane1(ImagingExtracto
 
 class TestScanImageImagingInterfaceSinglePlaneCaseChannel4Plane0(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
         file_path=str(
@@ -481,6 +488,7 @@ class TestScanImageImagingInterfaceSinglePlaneCaseChannel4Plane0(ImagingExtracto
 
 class TestScanImageImagingInterfaceSinglePlaneCaseChannel4Plane1(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2023, 9, 22, 12, 51, 34, 124000)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
         file_path=str(
@@ -624,6 +632,7 @@ class TestScanImageImagingInterfaceSingleChannelNoChannelName(ImagingExtractorIn
     """
 
     data_interface_cls = ScanImageImagingInterface
+    expected_session_start_time = datetime(2025, 4, 24, 16, 43, 17, 175999)
     expected_temporal_alignment_keys = ("scan_image_imaging",)
     interface_kwargs = dict(
         file_path=str(
@@ -711,7 +720,6 @@ class TestScanImageImagingInterfaceVersion3(ImagingExtractorInterfaceTestMixin):
     expected_imaging_rate = 3.90625
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
         assert metadata["Ophys"]["ImagingPlanes"]["scan_image_imaging"]["imaging_rate"] == self.expected_imaging_rate
 
     # TODO: remove when old list-based metadata format is removed
@@ -789,7 +797,6 @@ class TestScanImageLegacyImagingInterface(ImagingExtractorInterfaceTestMixin):
 
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = self.interface.metadata_key
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
         assert metadata["Devices"] == {
             "scan_image_microscope": {
                 "name": "Microscope",
@@ -817,6 +824,7 @@ class TestScanImageLegacyImagingInterface(ImagingExtractorInterfaceTestMixin):
 
 class TestHdf5ImagingInterface(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = Hdf5ImagingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("hdf5_imaging",)
     interface_kwargs = dict(file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "hdf5" / "demoMovie.hdf5"))
     save_directory = OUTPUT_PATH
@@ -834,6 +842,7 @@ class TestHdf5ImagingInterface(ImagingExtractorInterfaceTestMixin):
 
 class TestSbxImagingInterfaceMat(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = SbxImagingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("sbx_imaging",)
     interface_kwargs = dict(file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Scanbox" / "sample.mat"))
     save_directory = OUTPUT_PATH
@@ -859,6 +868,7 @@ class TestSbxImagingInterfaceMat(ImagingExtractorInterfaceTestMixin):
 
 class TestSbxImagingInterfaceSBX(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = SbxImagingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("sbx_imaging",)
     interface_kwargs = dict(file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Scanbox" / "sample.sbx"))
 
@@ -871,6 +881,7 @@ class TestBrukerTiffImagingInterfaceSinglePlane(ImagingExtractorInterfaceTestMix
     """Tests the unified BrukerTiffImagingInterface against single-channel single-plane data."""
 
     data_interface_cls = BrukerTiffImagingInterface
+    expected_session_start_time = datetime(2023, 2, 20, 15, 58, 25)
     expected_temporal_alignment_keys = ("bruker_tiff_imaging",)
     interface_kwargs = dict(
         folder_path=str(
@@ -893,7 +904,6 @@ class TestBrukerTiffImagingInterfaceSinglePlane(ImagingExtractorInterfaceTestMix
         # system the XML names, so two folders from two Bruker systems cannot merge into one entry.
         device_metadata_key = "bruker_device_4886"
         assert metadata_key == self.expected_metadata_key
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 2, 20, 15, 58, 25)
 
         expected_devices = {
             device_metadata_key: {
@@ -954,6 +964,7 @@ class TestBrukerTiffImagingInterfaceVolumetric(ImagingExtractorInterfaceTestMixi
     """Tests the unified BrukerTiffImagingInterface against single-channel volumetric data."""
 
     data_interface_cls = BrukerTiffImagingInterface
+    expected_session_start_time = datetime(2022, 11, 3, 11, 20, 34)
     expected_temporal_alignment_keys = ("bruker_tiff_imaging",)
     interface_kwargs = dict(
         folder_path=str(
@@ -970,7 +981,6 @@ class TestBrukerTiffImagingInterfaceVolumetric(ImagingExtractorInterfaceTestMixi
         metadata_key = self.interface.metadata_key
         device_metadata_key = "bruker_device_4886"
         assert metadata_key == self.expected_metadata_key
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 11, 3, 11, 20, 34)
 
         expected_devices = {
             device_metadata_key: {
@@ -1018,6 +1028,7 @@ class TestBrukerTiffImagingInterfaceDualColor(ImagingExtractorInterfaceTestMixin
     """Tests the unified BrukerTiffImagingInterface against multi-channel single-plane data."""
 
     data_interface_cls = BrukerTiffImagingInterface
+    expected_session_start_time = datetime(2023, 7, 6, 15, 13, 58)
     expected_temporal_alignment_keys = ("bruker_tiff_imaging_Ch1",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1033,6 +1044,7 @@ class TestBrukerTiffImagingInterfaceDisjointPlane(ImagingExtractorInterfaceTestM
     """Unified interface pinned to a single depth plane of a volumetric acquisition (disjoint layout)."""
 
     data_interface_cls = BrukerTiffImagingInterface
+    expected_session_start_time = datetime(2022, 11, 3, 11, 20, 34)
     expected_temporal_alignment_keys = ("bruker_tiff_imaging_plane0",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1052,6 +1064,7 @@ class TestBrukerTiffImagingInterfaceDisjointPlane(ImagingExtractorInterfaceTestM
 
 class TestBrukerTiffImagingInterface(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = BrukerTiffSinglePlaneImagingInterface
+    expected_session_start_time = datetime(2023, 2, 20, 15, 58, 25)
     expected_temporal_alignment_keys = ("default_metadata_key",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1219,6 +1232,7 @@ class TestBrukerTiffImagingInterfaceDualPlaneCase(ImagingExtractorInterfaceTestM
 
 class TestBrukerTiffImagingInterfaceDualPlaneDisjointCase(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = BrukerTiffSinglePlaneImagingInterface
+    expected_session_start_time = datetime(2022, 11, 3, 11, 20, 34)
     expected_temporal_alignment_keys = ("default_metadata_key",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1319,6 +1333,7 @@ class TestBrukerTiffImagingInterfaceDualPlaneDisjointCase(ImagingExtractorInterf
 
 class TestBrukerTiffImagingInterfaceDualColorCase(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = BrukerTiffSinglePlaneImagingInterface
+    expected_session_start_time = datetime(2023, 7, 6, 15, 13, 58)
     expected_temporal_alignment_keys = ("default_metadata_key",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1418,6 +1433,7 @@ class TestBrukerTiffImagingInterfaceDualColorCase(ImagingExtractorInterfaceTestM
 
 class TestMicroManagerTiffImagingInterface(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = MicroManagerTiffImagingInterface
+    expected_session_start_time = datetime(2022, 4, 7, 15, 6, 56, 842000, tzinfo=tzoffset(None, -18000))
     expected_temporal_alignment_keys = ("micromanager_imaging",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1538,6 +1554,7 @@ class TestThorImagingInterface(ImagingExtractorInterfaceTestMixin):
     channel_name = "ChanA"
     optical_series_name: str = f"TwoPhotonSeries{channel_name}"
     data_interface_cls = ThorImagingInterface
+    expected_session_start_time = datetime(2023, 10, 18, 17, 39, 19, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("thor_imaging_channel_ChanA",)
     interface_kwargs = dict(
         file_path=str(
@@ -1592,8 +1609,6 @@ class TestThorImagingInterface(ImagingExtractorInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         """Test new dict-based metadata for Thor imaging data."""
         metadata_key = self.interface.metadata_key
-
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 10, 18, 17, 39, 19, tzinfo=timezone.utc)
 
         expected_devices = {
             "thor_microscope": {
@@ -1688,6 +1703,7 @@ class Test_MiniscopeMultiRecordingInterface(MiniscopeImagingInterfaceMixin):
 
 class TestMiniscopeImagingInterface(MiniscopeImagingInterfaceMixin):
     data_interface_cls = MiniscopeImagingInterface
+    expected_session_start_time = datetime(2021, 10, 7, 15, 3, 28, 635000)
     expected_temporal_alignment_keys = ("miniscope_imaging",)
     interface_kwargs = dict(
         folder_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Miniscope" / "C6-J588_Disc5" / "15_03_28" / "Miniscope")
@@ -1719,8 +1735,6 @@ class TestMiniscopeImagingInterface(MiniscopeImagingInterfaceMixin):
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = self.interface.metadata_key
         assert metadata_key == "miniscope_imaging"
-
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 10, 7, 15, 3, 28, 635000)
 
         # The whole device configuration reaches the registry entry, typed so it is built as an
         # ndx-miniscope Miniscope rather than a plain Device, and keyed by the device rather than by
@@ -1867,6 +1881,7 @@ class TestMiniscopeImagingInterfaceV4BNO(MiniscopeImagingInterfaceMixin):
     """
 
     data_interface_cls = MiniscopeImagingInterface
+    expected_session_start_time = datetime(2022, 9, 19, 9, 18, 41, 7000)
     expected_temporal_alignment_keys = ("miniscope_imaging",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1969,6 +1984,7 @@ class TestInscopixImagingInterfaceMovie128x128x100Part1(ImagingExtractorInterfac
     """Test InscopixImagingInterface with movie_128x128x100_part1.isxd (minimal metadata file)."""
 
     data_interface_cls = InscopixImagingInterface
+    expected_session_start_time = datetime(1970, 1, 1, 0, 0)
     expected_temporal_alignment_keys = ("inscopix_imaging",)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
@@ -2024,8 +2040,6 @@ class TestInscopixImagingInterfaceMovie128x128x100Part1(ImagingExtractorInterfac
     def check_extracted_metadata(self, metadata: dict):
         """Test new dict-based metadata for file with minimal acquisition info."""
         metadata_key = self.interface.metadata_key
-
-        assert metadata["NWBFile"]["session_start_time"] == datetime(1970, 1, 1, 0, 0, 0)
 
         expected_ophys = {
             "ImagingPlanes": {
@@ -2097,6 +2111,7 @@ class TestInscopixImagingInterfaceDualColorMovieWithDroppedFrames(ImagingExtract
     """Test InscopixImagingInterface with dual_color_movie_with_dropped_frames.isxd (single-plane file with rich acquisition metadata)."""
 
     data_interface_cls = InscopixImagingInterface
+    expected_session_start_time = datetime(2020, 9, 17, 15, 47, 22, 847000)
     expected_temporal_alignment_keys = ("inscopix_imaging",)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(
@@ -2127,7 +2142,6 @@ class TestInscopixImagingInterfaceDualColorMovieWithDroppedFrames(ImagingExtract
     def check_extracted_metadata(self, metadata: dict):
         metadata_key = self.interface.metadata_key
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 9, 17, 15, 47, 22, 847000)
         assert metadata["NWBFile"]["session_id"] == "Session 20200917-093000"
 
         assert metadata["Devices"] == {
@@ -2161,6 +2175,7 @@ class TestInscopixImagingInterfaceMovieU8(ImagingExtractorInterfaceTestMixin):
     """Test InscopixImagingInterface with movie_u8.isxd (minimal metadata file, uint8 dtype)."""
 
     data_interface_cls = InscopixImagingInterface
+    expected_session_start_time = datetime(1970, 1, 1, 0, 0)
     expected_temporal_alignment_keys = ("inscopix_imaging",)
     save_directory = OUTPUT_PATH
     interface_kwargs = dict(file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "inscopix" / "movie_u8.isxd"))
@@ -2217,8 +2232,6 @@ class TestInscopixImagingInterfaceMovieU8(ImagingExtractorInterfaceTestMixin):
         """Test new dict-based metadata for uint8 file with minimal acquisition info."""
         metadata_key = self.interface.metadata_key
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(1970, 1, 1, 0, 0, 0)
-
         expected_ophys = {
             "ImagingPlanes": {
                 metadata_key: {"device_metadata_key": "inscopix_microscope"},
@@ -2239,6 +2252,7 @@ class TestFemtonicsImagingInterfaceP29(ImagingExtractorInterfaceTestMixin):
     """Test FemtonicsImagingInterface with p29.mesc file."""
 
     data_interface_cls = FemtonicsImagingInterface
+    expected_session_start_time = datetime(2017, 9, 29, 7, 53, 0, 903594, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("femtonics_imaging_MUnit_0_channel_UG",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Femtonics" / "moser_lab_mec" / "p29.mesc"),
@@ -2311,7 +2325,6 @@ class TestFemtonicsImagingInterfaceP29(ImagingExtractorInterfaceTestMixin):
         metadata_key = self.interface.metadata_key
 
         # NWBFile
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2017, 9, 29, 7, 53, 0, 903594, tzinfo=timezone.utc)
         assert metadata["NWBFile"]["session_id"] == "66d53392-8f9a-4229-b661-1ea9b591521e"
         assert metadata["NWBFile"]["experimenter"] == ["flaviod"]
         assert (
@@ -2346,6 +2359,7 @@ class TestFemtonicsImagingInterfaceP30(ImagingExtractorInterfaceTestMixin):
     """Test FemtonicsImagingInterface with p30.mesc file."""
 
     data_interface_cls = FemtonicsImagingInterface
+    expected_session_start_time = datetime(2017, 9, 30, 9, 36, 12, 98727, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("femtonics_imaging_MUnit_0_channel_UG",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Femtonics" / "moser_lab_mec" / "p30.mesc"),
@@ -2418,7 +2432,6 @@ class TestFemtonicsImagingInterfaceP30(ImagingExtractorInterfaceTestMixin):
         metadata_key = self.interface.metadata_key
 
         # NWBFile
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2017, 9, 30, 9, 36, 12, 98727, tzinfo=timezone.utc)
         assert metadata["NWBFile"]["session_id"] == "071c1b91-a68a-46b3-8702-b619b1bdb49b"
         assert metadata["NWBFile"]["experimenter"] == ["flaviod"]
         assert (
