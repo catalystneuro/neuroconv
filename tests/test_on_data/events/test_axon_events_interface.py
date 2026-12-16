@@ -14,35 +14,6 @@ except ImportError:
 TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
 
 
-class TestTimeAndCommentTags(EventsInterfaceTestMixin):
-    """A time tag and a comment tag."""
-
-    data_interface_cls = AxonEventsInterface
-    interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
-    expected_temporal_alignment_keys = ("tags",)
-    expected_event_sources = ("tags",)
-    # lTagTime 33570 and 55570, in units of 100 µs (fSynchTimeUnit).
-    expected_tables = {
-        "Tags": {
-            "row_count": 2,
-            "columns": (
-                "timestamp",
-                "tag_type",
-                "comment",
-                "voice_tag_or_annotation_index",
-                "annotation",
-                "sweep_index",
-            ),
-            "rows": {
-                0: (3.357, "time", "", 0, "", 0),
-                1: (5.557, "comment", "clampex comment tag", 0, "", 0),
-            },
-        },
-    }
-    # uFileStartDate and uFileStartTimeMS of the header.
-    expected_session_start_time = datetime(2026, 11, 7, 12, 45, 19, 384000)
-
-
 class TestCommentTagsBetweenSweeps(EventsInterfaceTestMixin):
     """Two comment tags that fall between sweeps, so they belong to no sweep."""
 
@@ -106,36 +77,7 @@ class TestExternalTags(EventsInterfaceTestMixin):
     expected_session_start_time = datetime(2019, 12, 12, 15, 13, 0, 720000)
 
 
-class TestVoiceCompressedTags(EventsInterfaceTestMixin):
-    """A time tag and a voice tag whose audio is compressed."""
-
-    data_interface_cls = AxonEventsInterface
-    interface_kwargs = {"file_path": TAG_PATH / "voice_compressed.abf"}
-    expected_temporal_alignment_keys = ("tags",)
-    expected_event_sources = ("tags",)
-    # lTagTime 31370 and 63830, in units of 100 µs (fSynchTimeUnit).
-    expected_tables = {
-        "Tags": {
-            "row_count": 2,
-            "columns": (
-                "timestamp",
-                "tag_type",
-                "comment",
-                "voice_tag_or_annotation_index",
-                "annotation",
-                "sweep_index",
-            ),
-            "rows": {
-                0: (3.137, "time", "", 0, "", 0),
-                1: (6.383, "voice", "<Voice Tag>", 0, "", 0),
-            },
-        },
-    }
-    # uFileStartDate and uFileStartTimeMS of the header.
-    expected_session_start_time = datetime(2026, 11, 7, 12, 48, 6, 523000)
-
-
-class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
+class TestTimeCommentVoiceAndAnnotationTags(EventsInterfaceTestMixin):
     """One time, comment, voice and annotation tag."""
 
     data_interface_cls = AxonEventsInterface
