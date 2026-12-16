@@ -1,7 +1,12 @@
 from pydantic import FilePath, StrictStr, validate_call
 
-from ._plexon_event_selection import _STROBED_WORD, _ExtractionEntry, _select_plexon_events
-from ._plx_events_reader import _DEFERRED_CHANNELS, _STROBED_CHANNELS, _read_plx_events
+from ._plexon_event_selection import (
+    _SECOND_CARD_UNSUPPORTED_REASON,
+    _STROBED_WORD,
+    _ExtractionEntry,
+    _select_plexon_events,
+)
+from ._plx_events_reader import _DEFERRED_CHANNELS, _SECOND_CARD_STROBED_CHANNELS, _STROBED_CHANNELS, _read_plx_events
 from ...events.baseeventsinterface import BaseEventsInterface, _EventsData
 from ....utils import DeepDict, to_snake_case
 
@@ -71,7 +76,7 @@ class PlexonEventsInterface(BaseEventsInterface):
         -------
         list of str
             Recorded channel names or their numerical fallbacks. Leaves out the channels without occurrences
-            and the keyboard and recording-control channels, which are not supported.
+            and the keyboard, recording-control and second-card strobed channels, which are not supported.
         """
         _, native_events, _ = _read_plx_events(file_path)
         return [source for source, (timestamps, _) in native_events.items() if timestamps.size]
@@ -115,5 +120,7 @@ def _describe_sources(sources: dict[str, int]) -> dict[str, dict]:
         }
         if channel in _DEFERRED_CHANNELS:
             descriptor["unsupported_reason"] = "Keyboard and recording-control events are not supported."
+        elif channel in _SECOND_CARD_STROBED_CHANNELS:
+            descriptor["unsupported_reason"] = _SECOND_CARD_UNSUPPORTED_REASON
         descriptors[source] = descriptor
     return descriptors

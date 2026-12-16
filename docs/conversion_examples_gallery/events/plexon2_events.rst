@@ -37,7 +37,8 @@ also keeps every captured value in the ``strobed_word`` column.
 OmniPlex lists every digital input in the PL2 header, even if nothing was connected.
 ``get_available_event_sources(file_path)`` lists only supported channels that recorded events.
 You can still request a declared input such as ``EVT04`` explicitly to get an empty table.
-Keyboard markers, recording-control events and CinePlex channels are unsupported.
+Keyboard markers, recording-control events, CinePlex channels and the strobed words of a second
+digital input card are unsupported.
 
 To keep specific words, use ``event_selection`` on ``strobed_word``. See
 :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
