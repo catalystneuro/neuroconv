@@ -112,6 +112,7 @@ class TestRGBImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with RGB images."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
     mode = "RGB"
 
     @pytest.fixture(autouse=True)
@@ -141,6 +142,7 @@ class TestGrayscaleImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with grayscale (mode L) images."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
     mode = "L"
 
     @pytest.fixture(autouse=True)
@@ -170,6 +172,7 @@ class TestRGBAImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with RGBA images."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
     mode = "RGBA"
 
     @pytest.fixture(autouse=True)
@@ -199,6 +202,7 @@ class TestLAtoRGBAImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with LA images being converted to RGBA."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
     mode = "LA"
 
     @pytest.fixture(autouse=True)
@@ -233,6 +237,7 @@ class TestI16GrayscaleImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with 16-bit grayscale (mode I;16) images."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
     mode = "I;16"
 
     @pytest.fixture(autouse=True)
@@ -290,6 +295,7 @@ class TestMixedModeAndFormatImageInterface(DataInterfaceTestMixin):
     """Test suite for ImageInterface with mixed image modes and formats."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
 
     @pytest.fixture(autouse=True)
     def make_interface(self, tmp_path):
@@ -347,6 +353,7 @@ class TestImagesContainerMetadataKey(DataInterfaceTestMixin):
     """Test suite for ImageInterface with custom metadata_key."""
 
     data_interface_cls = ImageInterface
+    expected_session_start_time = None
 
     @pytest.fixture(autouse=True)
     def make_interface(self, tmp_path):
@@ -469,6 +476,7 @@ class TestExternalImageInterface(DataInterfaceTestMixin):
     """Test suite for ExternalImageInterface over a folder holding every mode and format it accepts."""
 
     data_interface_cls = ExternalImageInterface
+    expected_session_start_time = None
 
     @pytest.fixture(autouse=True)
     def make_interface(self, tmp_path):

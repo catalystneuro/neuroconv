@@ -23,6 +23,7 @@ class TestEDFAnalogInterface(TimeSeriesInterfaceTestMixin):
     """Test suite for EDFAnalogInterface."""
 
     data_interface_cls = EDFAnalogInterface
+    expected_session_start_time = None
     # One unit per interface: OSAT is the oxygen saturation, in %.
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "edf" / "electrode_and_analog_data" / "electrode_and_analog_data.edf",

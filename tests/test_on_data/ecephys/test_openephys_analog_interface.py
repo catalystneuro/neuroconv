@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 from pynwb import NWBHDF5IO
 
@@ -15,6 +17,7 @@ if not ECEPHY_DATA_PATH.exists():
 
 class TestOpenEphysBinaryAnalogInterface(TimeSeriesInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryAnalogInterface
+    expected_session_start_time = datetime(2022, 7, 25, 15, 30)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "neural_and_non_neural_data_mixed",
         stream_name="Rhythm_FPGA-100.0_ADC",
