@@ -167,3 +167,8 @@ You can also rename columns using the ``column_name_mapping`` parameter:
     ...     column_name_mapping={"condition": "trial_type"},
     ...     overwrite=True
     ... )
+
+Events
+~~~~~~
+
+If your CSV file has one row per event, see how to :doc:`convert timestamps, event types and optional durations <../events/csv_events>`.
