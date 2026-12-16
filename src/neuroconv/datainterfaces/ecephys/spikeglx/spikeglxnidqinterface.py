@@ -594,8 +594,8 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
 
             # Get names for these specific channels
             if channel_names_property is not None:
-                indices = [i for i, ch_id in enumerate(self.analog_channel_ids) if ch_id in channels]
-                group_channel_names = [str(channel_names_property[i]) for i in indices]
+                channel_id_to_name = dict(zip(self.recording_extractor.get_channel_ids(), channel_names_property))
+                group_channel_names = [str(channel_id_to_name[channel_id]) for channel_id in channels]
             else:
                 group_channel_names = list(channels)
 
