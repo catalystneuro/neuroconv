@@ -6,14 +6,15 @@ The layouts are ``NexFileHeader`` and ``NexVarHeader`` in ``NexFile.h`` and ``Ne
 arrays the variable headers point at. Timestamps are stored as ticks of the file's timestamp frequency.
 """
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from struct import Struct
 
 import numpy as np
 
-_EVENT, _MARKER = 1, 6
-_VARIABLE_KINDS = {_EVENT: "event", _MARKER: "marker"}
+_EVENT, _INTERVAL, _MARKER = 1, 2, 6
+_VARIABLE_KINDS = {_EVENT: "event", _INTERVAL: "interval", _MARKER: "marker"}
 
 _NEX_MAGIC, _NEX5_MAGIC = b"NEX1", b"NEX5"
 _NAME_SIZE = 64
@@ -36,7 +37,7 @@ _NEX5_VARIABLE_FIELDS = Struct("<ii64sQQi76xiii")
 
 @dataclass
 class _Variable:
-    """The header of one Event or Marker variable."""
+    """The header of one NeuroExplorer variable."""
 
     name: str
     kind: str
@@ -94,6 +95,7 @@ def _read_neuroexplorer_header(file_path: Path) -> _NeuroExplorerFile:
         timestamp_frequency=timestamp_frequency,
         text_encoding=text_encoding,
     )
+    frame_interval = None
     for position in range(0, len(variable_headers), variable_header_size):
         if magic == _NEX_MAGIC:
             variable_type, _, raw_name, data_offset, count, number_of_marker_fields, marker_length = (
@@ -116,10 +118,10 @@ def _read_neuroexplorer_header(file_path: Path) -> _NeuroExplorerFile:
             marker_values_are_numbers = marker_data_type == 1
         if variable_type not in _VARIABLE_KINDS:
             continue
+        if variable_type == _INTERVAL and raw_name.split(b"\0", 1)[0] != b"Frame":
+            continue
         name = _decode_name(raw_name, text_encoding)
-        if name in neuroexplorer_file.variables:
-            raise ValueError(f"'{file_path}' declares two variables named {name!r}.")
-        neuroexplorer_file.variables[name] = _Variable(
+        variable = _Variable(
             name=name,
             kind=_VARIABLE_KINDS[variable_type],
             data_offset=data_offset,
@@ -129,7 +131,45 @@ def _read_neuroexplorer_header(file_path: Path) -> _NeuroExplorerFile:
             number_of_marker_fields=number_of_marker_fields if variable_type == _MARKER else 0,
             marker_length=marker_length if variable_type == _MARKER else 0,
         )
+        if variable_type == _INTERVAL:
+            frame_interval = variable
+            continue
+        if name in neuroexplorer_file.variables:
+            raise ValueError(f"'{file_path}' declares two variables named {name!r}.")
+        neuroexplorer_file.variables[name] = variable
+    if frame_interval is not None:
+        _remove_duplicate_frame_events(neuroexplorer_file, frame_interval)
     return neuroexplorer_file
+
+
+def _remove_duplicate_frame_events(neuroexplorer_file: _NeuroExplorerFile, frame_interval: _Variable) -> None:
+    """Omit frame Event variables whose timestamps are all present in the corresponding Frame endpoints."""
+    variables = neuroexplorer_file.variables
+    frame_events = {
+        name: endpoint
+        for endpoint, name in enumerate(("FrameStart", "FrameEnd"))
+        if name in variables and variables[name].kind == "event" and 0 < variables[name].count <= frame_interval.count
+    }
+    if not frame_events:
+        return
+
+    with open(neuroexplorer_file.file_path, "rb") as stream:
+        stream.seek(frame_interval.data_offset)
+        endpoint_count = 2 * frame_interval.count
+        frame_ticks = np.fromfile(stream, dtype=frame_interval.timestamp_dtype, count=endpoint_count)
+        if frame_ticks.size != endpoint_count:
+            return
+        endpoints = frame_ticks.reshape(2, frame_interval.count)
+
+        for name, endpoint in frame_events.items():
+            variable = variables[name]
+            stream.seek(variable.data_offset)
+            event_ticks = np.fromfile(stream, dtype=variable.timestamp_dtype, count=variable.count)
+            if event_ticks.size != variable.count:
+                continue
+            endpoint_ticks = endpoints[endpoint]
+            if np.array_equal(event_ticks, endpoint_ticks) or Counter(event_ticks) <= Counter(endpoint_ticks):
+                del variables[name]
 
 
 def _read_variable(neuroexplorer_file: _NeuroExplorerFile, name: str) -> tuple[np.ndarray, dict[str, np.ndarray]]:

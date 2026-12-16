@@ -3,8 +3,9 @@ NeuroExplorer Events data conversion
 
 Convert the Event and Marker variables of a NeuroExplorer file (``.nex`` or ``.nex5``) to NWB using
 :py:class:`~neuroconv.datainterfaces.events.neuroexplorer_events.neuroexplorereventsdatainterface.NeuroExplorerEventsInterface`.
-By default each populated Event or Marker variable gets its own ``EventsTable``. A Marker
-variable adds one column per stored marker field.
+By default each populated event source gets its own ``EventsTable``. A Marker variable adds one
+column per stored marker field. ``FrameStart`` and ``FrameEnd`` are omitted from the event sources
+when their timestamps are already represented by the stored ``Frame`` intervals.
 
 .. code-block:: python
 

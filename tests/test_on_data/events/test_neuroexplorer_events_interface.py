@@ -16,7 +16,7 @@ DATA_PATH = ECEPHY_DATA_PATH / "neuroexplorer"
 
 
 class TestOneTablePerEventOrMarkerVariable(EventsInterfaceTestMixin):
-    """Write one table per Event and Marker variable, retaining all four text marker fields."""
+    """Write one table per event source, retaining all four text marker fields."""
 
     data_interface_cls = NeuroExplorerEventsInterface
     interface_kwargs = dict(file_path=DATA_PATH / "File_neuroexplorer_2.nex")
@@ -24,8 +24,6 @@ class TestOneTablePerEventOrMarkerVariable(EventsInterfaceTestMixin):
         "Event04",
         "Event05",
         "Event06",
-        "FrameEnd",
-        "FrameStart",
         "SyncForContChan01",
         "Strobed",
     )
@@ -64,28 +62,6 @@ class TestOneTablePerEventOrMarkerVariable(EventsInterfaceTestMixin):
                 2: (23.198825,),
                 3: (23.301725,),
                 4: (23.4556,),
-            },
-        },
-        "FrameEnd": {
-            "row_count": 105,
-            "columns": ("timestamp",),
-            "rows": {
-                0: (26.597725,),
-                1: (69.077725,),
-                2: (113.8902,),
-                3: (144.1602,),
-                4: (202.954175,),
-            },
-        },
-        "FrameStart": {
-            "row_count": 105,
-            "columns": ("timestamp",),
-            "rows": {
-                0: (0.0,),
-                1: (27.5977,),
-                2: (70.0777,),
-                3: (114.890175,),
-                4: (145.160175,),
             },
         },
         "Strobed": {
@@ -213,8 +189,6 @@ class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
         "Event04",
         "Event05",
         "Event06",
-        "FrameEnd",
-        "FrameStart",
         "ResponseCorrect",
         "ResponseIncorrect",
         "SyncForContChan01",
@@ -226,8 +200,6 @@ class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
         "Event04",
         "Event05",
         "Event06",
-        "FrameEnd",
-        "FrameStart",
         "ResponseIncorrect",
         "SyncForContChan01",
         "Trial_end",
@@ -268,16 +240,6 @@ class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
                 3: (23.301725,),
                 4: (23.4556,),
             },
-        },
-        "FrameEnd": {
-            "row_count": 1,
-            "columns": ("timestamp",),
-            "rows": {0: (26.597725,)},
-        },
-        "FrameStart": {
-            "row_count": 2,
-            "columns": ("timestamp",),
-            "rows": {0: (0.0,), 1: (27.5977,)},
         },
         "ResponseIncorrect": {
             "row_count": 1,
