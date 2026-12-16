@@ -204,21 +204,11 @@ class TestMarkerColumnsPreserveTextAndIntegerTypes(EventsInterfaceTestMixin):
             assert dio_dtype == expected_dio_dtype
 
 
-class TestRequestedResponseEvents(EventsInterfaceTestMixin):
-    """Write response timestamps, including an empty table for a requested event variable."""
+class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
+    """Write tables for populated variables by default while still listing empty variables in discovery."""
 
     data_interface_cls = NeuroExplorerEventsInterface
-    interface_kwargs = dict(
-        file_path=DATA_PATH / "nex_version_106" / "nonzero_prethreshold.nex",
-        event_extraction_configuration={
-            "correct_responses": {
-                "event_source": "ResponseCorrect",
-            },
-            "incorrect_responses": {
-                "event_source": "ResponseIncorrect",
-            },
-        },
-    )
+    interface_kwargs = dict(file_path=DATA_PATH / "nex_version_106" / "nonzero_prethreshold.nex")
     expected_event_sources = (
         "Event04",
         "Event05",
@@ -232,18 +222,99 @@ class TestRequestedResponseEvents(EventsInterfaceTestMixin):
         "Trial_start",
         "Strobed",
     )
-    expected_temporal_alignment_keys = ("correct_responses", "incorrect_responses")
+    expected_temporal_alignment_keys = (
+        "Event04",
+        "Event05",
+        "Event06",
+        "FrameEnd",
+        "FrameStart",
+        "ResponseIncorrect",
+        "SyncForContChan01",
+        "Trial_end",
+        "Trial_start",
+        "Strobed",
+    )
     # The excerpt has one incorrect response at 10 seconds and no correct responses.
     expected_tables = {
-        "CorrectResponses": {
-            "row_count": 0,
+        "Event04": {
+            "row_count": 6,
             "columns": ("timestamp",),
-            "rows": {},
+            "rows": {
+                0: (21.196775,),
+                1: (21.299375,),
+                2: (21.350725,),
+                3: (21.5049,),
+                4: (21.556225,),
+            },
         },
-        "IncorrectResponses": {
+        "Event05": {
+            "row_count": 10,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (21.864025,),
+                1: (21.915375,),
+                2: (21.9667,),
+                3: (22.01805,),
+                4: (22.069375,),
+            },
+        },
+        "Event06": {
+            "row_count": 10,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (23.04485,),
+                1: (23.0962,),
+                2: (23.198825,),
+                3: (23.301725,),
+                4: (23.4556,),
+            },
+        },
+        "FrameEnd": {
+            "row_count": 1,
+            "columns": ("timestamp",),
+            "rows": {0: (26.597725,)},
+        },
+        "FrameStart": {
+            "row_count": 2,
+            "columns": ("timestamp",),
+            "rows": {0: (0.0,), 1: (27.5977,)},
+        },
+        "ResponseIncorrect": {
             "row_count": 1,
             "columns": ("timestamp",),
             "rows": {0: (10.0,)},
+        },
+        "Strobed": {
+            "row_count": 45,
+            "columns": ("timestamp", "DIO", "Bit_14", "Bits_13_10", "Bits_9_0"),
+            "rows": {
+                0: (1.7191, "25624", "1", "9", "  24"),
+                1: (1.73595, "01000", "0", "0", "1000"),
+                2: (1.7527, "00000", "0", "0", "   0"),
+                3: (1.76995, "26624", "1", "10", "   0"),
+                4: (1.787075, "27688", "1", "11", "  40"),
+            },
+        },
+        "SyncForContChan01": {
+            "row_count": 355,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (0.7468,),
+                1: (1.4529,),
+                2: (2.175,),
+                3: (2.694275,),
+                4: (2.967675,),
+            },
+        },
+        "TrialEnd": {
+            "row_count": 1,
+            "columns": ("timestamp",),
+            "rows": {0: (49.1859,)},
+        },
+        "TrialStart": {
+            "row_count": 1,
+            "columns": ("timestamp",),
+            "rows": {0: (0.0,)},
         },
     }
 
