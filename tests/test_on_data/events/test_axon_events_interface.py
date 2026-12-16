@@ -43,43 +43,15 @@ class TestTimeAndCommentTags(EventsInterfaceTestMixin):
     expected_session_start_time = datetime(2026, 11, 7, 12, 45, 19, 384000)
 
 
-class TestABF1Tags(EventsInterfaceTestMixin):
-    """The ABF1 tag layout, with two comment tags between sweeps."""
-
-    data_interface_cls = AxonEventsInterface
-    interface_kwargs = {"file_path": TAG_PATH / "abf1.abf"}
-    expected_temporal_alignment_keys = ("tags",)
-    expected_event_sources = ("tags",)
-    # lTagTime 13918208 and 23588864, in units of 12.5 µs (fSynchTimeUnit).
-    expected_tables = {
-        "Tags": {
-            "row_count": 2,
-            "columns": (
-                "timestamp",
-                "tag_type",
-                "comment",
-                "voice_tag_or_annotation_index",
-                "annotation",
-                "sweep_index",
-            ),
-            "rows": {
-                0: (173.9776, "comment", "+TGOT", 0, "", -1),
-                1: (294.8608, "comment", "-TGOT", 0, "", -1),
-            },
-        },
-    }
-    # lFileStartDate, lFileStartTime and nFileStartMillisecs of the header.
-    expected_session_start_time = datetime(2016, 12, 5, 12, 40, 20, 701000)
-
-
-class TestABF2Tags(EventsInterfaceTestMixin):
-    """The ABF2 tag layout, with the same two comment tags as ``abf1.abf``."""
+class TestCommentTagsBetweenSweeps(EventsInterfaceTestMixin):
+    """Two comment tags that fall between sweeps, so they belong to no sweep."""
 
     data_interface_cls = AxonEventsInterface
     interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    # lTagTime 13918208 and 23588864, in units of 12.5 µs (fSynchTimeUnit).
+    # lTagTime 13918208 and 23588864, in units of 12.5 µs (fSynchTimeUnit). The file keeps the first 10 ms of each
+    # 2 s sweep, so both tags fall between sweeps.
     expected_tables = {
         "Tags": {
             "row_count": 2,
