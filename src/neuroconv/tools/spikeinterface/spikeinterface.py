@@ -3212,9 +3212,10 @@ def _add_units_table_to_nwbfile(
     properties_to_extract = [property for property in sorting_properties if property not in excluded_properties]
 
     if unit_ids is not None:
-        sorting = sorting.select_units(unit_ids=unit_ids)
+        # The entries follow the units of the whole sorting, so they are selected before the sorting is
         if unit_electrode_indices is not None:
-            unit_electrode_indices = np.array(unit_electrode_indices)[sorting.ids_to_indices(unit_ids)]
+            unit_electrode_indices = [unit_electrode_indices[index] for index in sorting.ids_to_indices(unit_ids)]
+        sorting = sorting.select_units(unit_ids=unit_ids)
     unit_ids = sorting.unit_ids
 
     # Extract properties

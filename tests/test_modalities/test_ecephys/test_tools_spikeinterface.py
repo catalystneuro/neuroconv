@@ -31,6 +31,7 @@ from neuroconv.tools.spikeinterface import (
     _stub_recording,
     add_recording_as_spatial_series_to_nwbfile,
     add_recording_as_time_series_to_nwbfile,
+    add_recording_metadata_to_nwbfile,
     add_recording_to_nwbfile,
     add_sorting_analyzer_to_nwbfile,
     add_sorting_to_nwbfile,
@@ -2690,6 +2691,33 @@ class TestAddUnitsTable(TestCase):
         assert units_table["electrodes"][1]["channel_name"].item() == "B"
         assert units_table["electrodes"][2]["channel_name"].item() == "C"
         assert units_table["electrodes"][3]["channel_name"].values.tolist() == ["A", "B", "C"]
+
+    def test_add_electrodes_with_unit_ids(self):
+        """`unit_electrode_indices` has one entry per unit of the sorting, so `unit_ids` selects from it too."""
+        recording = generate_recording(num_channels=4, durations=[1.0])
+        add_recording_metadata_to_nwbfile(recording=recording, nwbfile=self.nwbfile)
+
+        # The selected units are not the first ones of the sorting
+        add_sorting_to_nwbfile(
+            sorting=self.sorting_1,
+            nwbfile=self.nwbfile,
+            unit_ids=["b", "d"],
+            unit_electrode_indices=[[0], [1], [2], [3]],
+        )
+        units_table = self.nwbfile.units
+        assert list(units_table["unit_name"].data) == ["b", "d"]
+        assert list(units_table["electrodes"].get(0, index=True)) == [1]
+        assert list(units_table["electrodes"].get(1, index=True)) == [3]
+
+        # The units can have different numbers of electrodes
+        add_sorting_to_nwbfile(
+            sorting=self.sorting_2,
+            nwbfile=self.nwbfile,
+            unit_ids=["f"],
+            unit_electrode_indices=[[0], [1], [2], [2, 3]],
+        )
+        assert list(units_table["unit_name"].data) == ["b", "d", "f"]
+        assert list(units_table["electrodes"].get(2, index=True)) == [2, 3]
 
     def test_add_units_without_electrodes_to_a_table_that_has_them(self):
         """Units with no electrode indices can be appended to a table that already has the column.
