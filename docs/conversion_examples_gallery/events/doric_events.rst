@@ -1,14 +1,24 @@
 Doric Events data conversion
 ----------------------------
 
-Convert discrete events (digital IO) from Doric Neuroscience Studio recordings to NWB. Doric records digital IO as sampled ``0``/``1`` lines; each line is edge-detected and written as one ``pynwb.event.EventsTable`` per line into ``nwbfile.events``. Doric ships these in two container forms, each with its own interface.
+Doric Neuroscience Studio records digital lines as sequences of zeros and ones.
+By default, NeuroConv reads the lines when you create either interface. Each line that
+changes state gets its own table with one row per change. The ``line_change`` column
+records whether the line rose or fell.
 
-Both interfaces take an ``event_extraction_configuration`` to select which lines are read and how each one's transitions become events. The numbered lines (``DigitalCh1``, ``DI--O-1``, ``DI/O-1``) form one source, ``DigitalIO``, on which a line is counted from 0, so ``DigitalCh1`` is line 0; a line Doric names on its own (``Camera1``) is line 0 of a source of its own. See :ref:`extract_events_from_signals` for that argument, and :ref:`annotate_events_metadata` for naming the resulting event types and grouping them into tables. This page covers the defaults and what is specific to the two Doric layouts.
+Numbered lines belong to the ``DigitalIO`` source. Line 0 is called ``DigitalCh1``,
+``DI--O-1`` or ``DI/O-1``, depending on the layout. A line with its own name, such as
+``Camera1``, is line 0 of a separate source with that name.
+
+See :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
 
 Convert from a .doric HDF5 file
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainterface.DoricEventsInterface` for either ``.doric`` HDF5 layout: the modern one (root group ``DataAcquisition``, digital lines in ``DigitalIO`` groups) and the legacy "EPConsole" one (root group ``Traces``, digital lines the ``DI--O-*`` streams under each console). The layout is detected from the file, so the same call reads both. Each line is edge-detected; by default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. ``session_start_time`` is read from the file's ``Created`` attribute when present, which the legacy layout does not carry.
+Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainterface.DoricEventsInterface`
+for both modern ``.doric`` files and legacy EPConsole files. NeuroConv detects the layout automatically
+and reads ``session_start_time`` from the ``Created`` attribute when present. For legacy
+files, supply the session start time in the metadata.
 
 .. code-block:: python
 
@@ -30,7 +40,9 @@ Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriceventsdatainte
 Convert from a DoricStudio CSV export
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriccsveventsdatainterface.DoricCSVEventsInterface` for the DoricStudio CSV export. The digital IO columns (grouped under ``Digital I/O`` in the export's two-row header) are read the same way; by default each change of a line is one row, with ``line_change`` saying whether the line rose or fell. The CSV export carries no session start time, so it must be set explicitly.
+Use :py:class:`~neuroconv.datainterfaces.events.doric_events.doriccsveventsdatainterface.DoricCSVEventsInterface`
+to read the columns grouped under ``Digital I/O`` in the two-row header. The export has
+no session start time, so supply it in the metadata.
 
 .. code-block:: python
 

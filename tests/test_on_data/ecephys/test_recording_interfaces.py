@@ -55,6 +55,7 @@ this_python_version = version.parse(python_version())
 
 class TestAlphaOmegaRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = AlphaOmegaRecordingInterface
+    expected_session_start_time = datetime(2021, 11, 19, 15, 23, 15)
     expected_temporal_alignment_keys = ("alpha_omega_recording_0", "alpha_omega_recording_1", "alpha_omega_recording_2")
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "alphaomega" / "mpx_map_version4"))
     save_directory = OUTPUT_PATH
@@ -65,9 +66,6 @@ class TestAlphaOmegaRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 11, 19, 15, 23, 15)
 
 
 class TestAxonRecordingInterface(RecordingExtractorInterfaceTestMixin):
@@ -138,6 +136,7 @@ class TestAxonRecordingInterfaceExtracellular(RecordingExtractorInterfaceTestMix
 
 class TestAxonaRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = AxonaRecordingInterface
+    expected_session_start_time = datetime(2020, 10, 4, 11, 7, 7)
     expected_temporal_alignment_keys = ("axona_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "axona" / "axona_raw.bin"))
     save_directory = OUTPUT_PATH
@@ -172,6 +171,7 @@ class TestAxonaRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestAxonaLFPDataInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = AxonaLFPDataInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("ElectricalSeriesLFP_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "axona" / "dataset_unit_spikes" / "20140815-180secs.eeg"))
     save_directory = OUTPUT_PATH
@@ -193,6 +193,7 @@ class TestAxonaLFPDataInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestBiocamRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = BiocamRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("biocam_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "biocam" / "biocam_hw3.0_fw1.6.brw"))
     save_directory = OUTPUT_PATH
@@ -248,6 +249,7 @@ class TestBlackrockRecordingInterface(RecordingExtractorInterfaceTestMixin):
 )
 class TestSpike2RecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = Spike2RecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("spike2_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "spike2" / "m365_1sec.smrx"))
     save_directory = OUTPUT_PATH
@@ -262,6 +264,7 @@ class TestSpike2RecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestCellExplorerRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = CellExplorerRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("cell_explorer_recording_0",)
     save_directory = OUTPUT_PATH
 
@@ -344,6 +347,7 @@ class TestCellExplorerRecordingInterface(RecordingExtractorInterfaceTestMixin):
 @pytest.mark.filterwarnings("ignore:Found a mix of voltage and non-voltage units:UserWarning")
 class TestEDFRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = EDFRecordingInterface
+    expected_session_start_time = datetime(2022, 3, 2, 10, 42, 19)
     expected_temporal_alignment_keys = ("edf_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "edf" / "edf+C.edf"))
     save_directory = OUTPUT_PATH
@@ -354,7 +358,6 @@ class TestEDFRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 3, 2, 10, 42, 19)
         # The patient field of this file states a sex and nothing else.
         assert metadata["Subject"] == dict(sex="F")
 
@@ -368,6 +371,7 @@ class TestEDFRecordingInterfaceFullMetadata(RecordingExtractorInterfaceTestMixin
     """This file states every header field the format defines."""
 
     data_interface_cls = EDFRecordingInterface
+    expected_session_start_time = datetime(2024, 5, 2, 9, 30)
     expected_temporal_alignment_keys = ("edf_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "edf" / "metadata_annotations" / "full_metadata.edf"),
@@ -375,7 +379,6 @@ class TestEDFRecordingInterfaceFullMetadata(RecordingExtractorInterfaceTestMixin
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 5, 2, 9, 30)
         assert metadata["NWBFile"]["experimenter"] == ["Tech 01"]
         assert metadata["Subject"] == dict(subject_id="SYNTH-001", sex="F", date_of_birth="1985-03-17")
 
@@ -394,6 +397,7 @@ class TestEDFRecordingInterfaceMultiStream(RecordingExtractorInterfaceTestMixin)
     """This file sampled part of its signals at 100 Hz and the rest at 1 Hz, so it holds two streams."""
 
     data_interface_cls = EDFRecordingInterface
+    expected_session_start_time = datetime(1989, 4, 24, 16, 13)
     expected_temporal_alignment_keys = ("edf_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "edf" / "heterogeneous_offsets" / "same_unit_offsets_multirate.edf"),
@@ -466,6 +470,7 @@ class TestEDFRecordingInterfaceMultiStream(RecordingExtractorInterfaceTestMixin)
 
 class TestIntanRecordingInterfaceRHS(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = IntanRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("intan_recording_0",)
     interface_kwargs = dict(file_path=ECEPHY_DATA_PATH / "intan" / "intan_rhs_test_1.rhs")
 
@@ -511,6 +516,7 @@ class TestIntanRecordingInterfaceRHS(RecordingExtractorInterfaceTestMixin):
 
 class TestIntanRecordingInterfaceRHD(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = IntanRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("intan_recording_0",)
     save_directory = OUTPUT_PATH
 
@@ -628,6 +634,7 @@ class TestIntanRecordingInterfaceRHD(RecordingExtractorInterfaceTestMixin):
 @pytest.mark.skip(reason="This interface fails to load the necessary plugin sometimes.")
 class TestMaxOneRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = MaxOneRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("maxone_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "maxwell" / "MaxOne_data" / "Record" / "000011" / "data.raw.h5")
@@ -663,6 +670,7 @@ class TestMaxOneRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestMCSRawRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = MCSRawRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("mcs_raw_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "rawmcs" / "raw_mcs_with_header_1.raw"))
     save_directory = OUTPUT_PATH
@@ -677,6 +685,7 @@ class TestMCSRawRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestMEArecRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = MEArecRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("mearec_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "mearec" / "mearec_test_10s.h5"))
     save_directory = OUTPUT_PATH
@@ -722,6 +731,7 @@ class TestMEArecRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestNeuralynxRecordingInterfaceV574(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2017, 2, 16, 17, 56, 4)
     expected_temporal_alignment_keys = (
         "neuralynx_recording_0",
         "neuralynx_recording_1",
@@ -736,7 +746,6 @@ class TestNeuralynxRecordingInterfaceV574(RecordingExtractorInterfaceTestMixin):
 
     def check_extracted_metadata_old_list_format(self, metadata: dict):
         file_metadata = metadata["NWBFile"]
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2017, 2, 16, 17, 56, 4)
         assert metadata["NWBFile"]["session_id"] == "d8ba8eef-8d11-4cdc-86dc-05f50d4ba13d"
         assert '"FileType": "NCS"' in file_metadata["notes"]
         assert '"recording_closed": "2017-02-16 18:01:18"' in file_metadata["notes"]
@@ -771,6 +780,7 @@ class TestNeuralynxRecordingInterfaceV574(RecordingExtractorInterfaceTestMixin):
 
 class TestNeuralynxRecordingInterfaceV563(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2016, 11, 28, 21, 50, 33, 322000)
     expected_temporal_alignment_keys = ("neuralynx_recording_0", "neuralynx_recording_1")
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "neuralynx" / "Cheetah_v5.6.3" / "original_data"), gap_tolerance_ms=1.0
@@ -780,7 +790,6 @@ class TestNeuralynxRecordingInterfaceV563(RecordingExtractorInterfaceTestMixin):
 
     def check_extracted_metadata_old_list_format(self, metadata: dict):
         file_metadata = metadata["NWBFile"]
-        assert file_metadata["session_start_time"] == datetime(2016, 11, 28, 21, 50, 33, 322000)
         assert '"FileType": "CSC"' in file_metadata["notes"]
         assert '"recording_closed": "2016-11-28 22:44:41.145000"' in file_metadata["notes"]
         assert '"ADMaxValue": "32767"' in file_metadata["notes"]
@@ -790,13 +799,13 @@ class TestNeuralynxRecordingInterfaceV563(RecordingExtractorInterfaceTestMixin):
 
 class TestNeuralynxRecordingInterfaceV540(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2001, 1, 1, 0, 0)
     expected_temporal_alignment_keys = ("neuralynx_recording_0",)
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "neuralynx" / "Cheetah_v5.4.0" / "original_data"))
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata_old_list_format(self, metadata: dict):
         file_metadata = metadata["NWBFile"]
-        assert file_metadata["session_start_time"] == datetime(2001, 1, 1, 0, 0)
         assert '"recording_closed": "2001-01-01 00:00:00"' in file_metadata["notes"]
         assert '"ADMaxValue": "32767"' in file_metadata["notes"]
         assert '"sampling_rate": "1017.375"' in file_metadata["notes"]
@@ -805,6 +814,7 @@ class TestNeuralynxRecordingInterfaceV540(RecordingExtractorInterfaceTestMixin):
 
 class TestMultiStreamNeuralynxRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2021, 2, 26, 15, 46, 52)
     expected_temporal_alignment_keys = ("neuralynx_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "neuralynx" / "Cheetah_v6.4.1dev" / "original_data"),
@@ -815,7 +825,6 @@ class TestMultiStreamNeuralynxRecordingInterface(RecordingExtractorInterfaceTest
     def check_extracted_metadata_old_list_format(self, metadata: dict):
         file_metadata = metadata["NWBFile"]
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 2, 26, 15, 46, 52)
         assert metadata["NWBFile"]["session_id"] == "f58d55bb-22f6-4682-b3a2-aa116fabb78e"
         assert '"FileType": "NCS"' in file_metadata["notes"]
         assert '"recording_closed": "2021-10-12 09:07:58"' in file_metadata["notes"]
@@ -843,6 +852,7 @@ class TestMultiStreamNeuralynxRecordingInterface(RecordingExtractorInterfaceTest
 class TestNeuralynxRecordingInterfaceStreamWithGaps(RecordingExtractorInterfaceTestMixin):
     # 2 kHz with three gaps next to 32 kHz without, which neo cannot open as one folder
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2023, 11, 2, 13, 39, 27)
     expected_temporal_alignment_keys = (
         "neuralynx_recording_0",
         "neuralynx_recording_1",
@@ -861,6 +871,7 @@ class TestNeuralynxRecordingInterfaceStreamWithGaps(RecordingExtractorInterfaceT
 
 class TestNeuralynxRecordingInterfaceStreamWithoutGaps(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2023, 11, 2, 13, 39, 27)
     expected_temporal_alignment_keys = ("neuralynx_recording_0",)
     interface_kwargs = dict(
         folder_path=str(
@@ -875,6 +886,7 @@ class TestNeuralynxRecordingInterfaceStreamWithoutGaps(RecordingExtractorInterfa
 class TestNeuralynxRecordingInterfaceStreamsWithDifferentGaps(RecordingExtractorInterfaceTestMixin):
     # two 32 kHz streams with different filters that lost data at different times
     data_interface_cls = NeuralynxRecordingInterface
+    expected_session_start_time = datetime(2019, 12, 13, 15, 14, 8, 907000)
     expected_temporal_alignment_keys = ("neuralynx_recording_0", "neuralynx_recording_1", "neuralynx_recording_2")
     interface_kwargs = dict(
         folder_path=str(
@@ -893,6 +905,7 @@ class TestNeuralynxRecordingInterfaceStreamsWithDifferentGaps(RecordingExtractor
 
 class TestNeuroScopeRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuroScopeRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("neuroscope_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "neuroscope" / "test1" / "test1.dat"))
     save_directory = OUTPUT_PATH
@@ -913,6 +926,7 @@ class TestNeuroScopeRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestNeuroScopeLFPInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = NeuroScopeLFPInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("neuroscope_lfp_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "neuroscope" / "dataset_1" / "YutaMouse42-151117.eeg"),
@@ -974,6 +988,7 @@ class TestOpenEphysBinaryRecordingInterfaceClassMethodsAndAssertions:
 
 class TestOpenEphysBinaryRecordingInterfaceVersion0_4_4(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2021, 2, 15, 17, 20, 4)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking"))
     save_directory = OUTPUT_PATH
@@ -984,10 +999,6 @@ class TestOpenEphysBinaryRecordingInterfaceVersion0_4_4(RecordingExtractorInterf
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 2, 15, 17, 20, 4)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 2, 15, 17, 20, 4)
 
     def test_metadata_key_does_not_rename_series(self):
         # A custom metadata_key re-keys the ElectricalSeries entry but must not rename the written series;
@@ -1000,6 +1011,7 @@ class TestOpenEphysBinaryRecordingInterfaceVersion0_4_4(RecordingExtractorInterf
 
 class TestOpenEphysBinaryRecordingInterfaceVersion0_5_3_Stream1(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 24, 15, 46, 56)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
@@ -1011,14 +1023,11 @@ class TestOpenEphysBinaryRecordingInterfaceVersion0_5_3_Stream1(RecordingExtract
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 24, 15, 46, 56)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 24, 15, 46, 56)
 
 
 class TestOpenEphysBinaryRecordingInterfaceVersion0_5_3_Stream2(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 24, 15, 46, 56)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
@@ -1030,10 +1039,6 @@ class TestOpenEphysBinaryRecordingInterfaceVersion0_5_3_Stream2(RecordingExtract
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 24, 15, 46, 56)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 24, 15, 46, 56)
 
 
 class TestOpenEphysBinaryRecordingInterfaceWithBlocks_version_0_6_block_1_stream_1(
@@ -1042,6 +1047,7 @@ class TestOpenEphysBinaryRecordingInterfaceWithBlocks_version_0_6_block_1_stream
     """From Issue #695, exposed `block_index` argument and added tests on data that include multiple blocks."""
 
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2022, 5, 3, 10, 52, 24)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1056,10 +1062,6 @@ class TestOpenEphysBinaryRecordingInterfaceWithBlocks_version_0_6_block_1_stream
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 5, 3, 10, 52, 24)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 5, 3, 10, 52, 24)
 
 
 class TestOpenEphysBinaryRecordingInterfaceNeuropixelsProbe(RecordingExtractorInterfaceTestMixin):
@@ -1069,6 +1071,7 @@ class TestOpenEphysBinaryRecordingInterfaceNeuropixelsProbe(RecordingExtractorIn
     catalogue probe from them and spikeinterface attaches none at all."""
 
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2023, 8, 30, 23, 41, 36)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync" / "Record Node 104"),
@@ -1102,10 +1105,6 @@ class TestOpenEphysBinaryRecordingInterfaceNeuropixelsProbe(RecordingExtractorIn
         assert metadata["Devices"] == expected_devices
         assert metadata["DeviceModels"] == expected_device_models
         assert metadata["Ecephys"] == expected_ecephys_metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 8, 30, 23, 41, 36)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 8, 30, 23, 41, 36)
 
 
 class TestOpenEphysBinaryRecordingInterfaceProbeWithoutSerialNumber(RecordingExtractorInterfaceTestMixin):
@@ -1116,6 +1115,7 @@ class TestOpenEphysBinaryRecordingInterfaceProbeWithoutSerialNumber(RecordingExt
     the NP2014, all linking to the single probe."""
 
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2025, 11, 17, 10, 48, 37)
     expected_temporal_alignment_keys = ("my_probe_0",)
     interface_kwargs = dict(
         folder_path=str(
@@ -1149,10 +1149,6 @@ class TestOpenEphysBinaryRecordingInterfaceProbeWithoutSerialNumber(RecordingExt
         assert metadata["Devices"] == expected_devices
         assert metadata["DeviceModels"] == expected_device_models
         assert metadata["Ecephys"]["ElectrodeGroups"] == expected_electrode_groups
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 11, 17, 10, 48, 37)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 11, 17, 10, 48, 37)
 
     def test_no_serial_number_is_written(self, setup_interface):
         """``"0"`` is what the plugin writes when it cannot read a serial off the probe, so the field is
@@ -1204,6 +1200,7 @@ class TestOpenEphysBinaryRecordingInterfaceNonNeuralDataExcluded(RecordingExtrac
     """Test that non-neural channels are not written as ElectricalSeries"""
 
     data_interface_cls = OpenEphysBinaryRecordingInterface
+    expected_session_start_time = datetime(2022, 7, 25, 15, 30)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "neural_and_non_neural_data_mixed"),
@@ -1215,7 +1212,6 @@ class TestOpenEphysBinaryRecordingInterfaceNonNeuralDataExcluded(RecordingExtrac
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2022, 7, 25, 15, 30, 0)
 
     def test_non_neural_channels_not_added(self, setup_interface):
         interface, test_name = setup_interface
@@ -1229,6 +1225,7 @@ class TestOpenEphysBinaryRecordingInterfaceNonNeuralDataExcluded(RecordingExtrac
 
 class TestOpenEphysLegacyRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysLegacyRecordingInterface
+    expected_session_start_time = datetime(2018, 10, 3, 13, 16, 50)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephys" / "OpenEphys_SampleData_1"))
     save_directory = OUTPUT_PATH
@@ -1237,10 +1234,6 @@ class TestOpenEphysLegacyRecordingInterface(RecordingExtractorInterfaceTestMixin
         expected_ecephys_metadata = {"ElectricalSeries": {"open_ephys_recording": dict(name="ElectricalSeries")}}
         assert metadata["Ecephys"] == expected_ecephys_metadata
         assert "Devices" not in metadata
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 10, 3, 13, 16, 50)
-
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 10, 3, 13, 16, 50)
 
     def test_metadata_key_does_not_rename_series(self):
         interface = OpenEphysLegacyRecordingInterface(**self.interface_kwargs, metadata_key="custom_key")
@@ -1331,6 +1324,7 @@ class TestOpenEphysRecordingInterfaceRedirects(TestCase):
 
 class TestSpikeGadgetsRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = SpikeGadgetsRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("spikegadgets_recording_0",)
     save_directory = OUTPUT_PATH
 
@@ -1381,6 +1375,7 @@ class TestSpikeGadgetsRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestSpikeGLXRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = SpikeGLXRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
     expected_temporal_alignment_keys = ("spikeglx_imec0_ap_0",)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0" / "Noise4Sam_g0_imec0", stream_id="imec0.ap"
@@ -1412,7 +1407,7 @@ class TestSpikeGLXRecordingInterface(RecordingExtractorInterfaceTestMixin):
                 device_metadata_key="neuropixels_18194809281",
             )
         }
-        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesAP")}
+        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesImec0AP")}
         expected_electrode_column_names = [
             "group_name",
             "electrode_name",
@@ -1430,7 +1425,6 @@ class TestSpikeGLXRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert [column["name"] for column in metadata["Ecephys"]["Electrodes"]] == expected_electrode_column_names
 
     def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 11, 3, 10, 35, 10)
         assert metadata["Ecephys"]["Device"][-1] == dict(
             name="NeuropixelsImec0",
             description='Neuropixels 1.0 probe. Additional metadata: {"part_number": "PRB_1_4_0480_1", "port": "2", "slot": "2", "model_name": "PRB_1_4_0480_1", "manufacturer": "imec"}',
@@ -1440,6 +1434,7 @@ class TestSpikeGLXRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestSpikeGLXRecordingInterfaceLF(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = SpikeGLXRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
     expected_temporal_alignment_keys = ("spikeglx_imec0_lf_0",)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0" / "Noise4Sam_g0_imec0", stream_id="imec0.lf"
@@ -1449,7 +1444,7 @@ class TestSpikeGLXRecordingInterfaceLF(RecordingExtractorInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         # The LF stream is written to acquisition like the AP stream, not to processing/ecephys/LFP.
         expected_metadata_key = "spikeglx_imec0_lf"
-        expected_electrical_series = {"spikeglx_imec0_lf": dict(name="ElectricalSeriesLF")}
+        expected_electrical_series = {"spikeglx_imec0_lf": dict(name="ElectricalSeriesImec0LF")}
 
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
@@ -1457,6 +1452,7 @@ class TestSpikeGLXRecordingInterfaceLF(RecordingExtractorInterfaceTestMixin):
 
 class TestSpikeGLXRecordingInterfaceLongNHP(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = SpikeGLXRecordingInterface
+    expected_session_start_time = datetime(2024, 1, 3, 11, 51, 51)
     expected_temporal_alignment_keys = ("spikeglx_imec0_ap_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "spikeglx" / "long_nhp_stubbed" / "snippet_g0" / "snippet_g0_imec0"),
@@ -1489,7 +1485,7 @@ class TestSpikeGLXRecordingInterfaceLongNHP(RecordingExtractorInterfaceTestMixin
                 device_metadata_key="neuropixels_22327214192",
             )
         }
-        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesAP")}
+        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesImec0AP")}
         expected_electrode_column_names = [
             "group_name",
             "electrode_name",
@@ -1507,7 +1503,6 @@ class TestSpikeGLXRecordingInterfaceLongNHP(RecordingExtractorInterfaceTestMixin
         assert [column["name"] for column in metadata["Ecephys"]["Electrodes"]] == expected_electrode_column_names
 
     def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 1, 3, 11, 51, 51)
         assert metadata["Ecephys"]["Device"][-1] == dict(
             name="NeuropixelsImec0",
             description='Neuropixels 1.0 NHP long linear probe with cap. Additional metadata: {"part_number": "NP1032", "port": "2", "slot": "2", "model_name": "NP1032", "manufacturer": "imec"}',
@@ -1517,6 +1512,7 @@ class TestSpikeGLXRecordingInterfaceLongNHP(RecordingExtractorInterfaceTestMixin
 
 class TestTdtRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = TdtRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("tdt_recording_0", "tdt_recording_1")
     test_gain_value = 0.195  # arbitrary value to test gain
     save_directory = OUTPUT_PATH
@@ -1563,6 +1559,7 @@ class TestTdtRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestPlexonRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = PlexonRecordingInterface
+    expected_session_start_time = datetime(2013, 11, 19, 13, 48, 13)
     expected_temporal_alignment_keys = ("plexon_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "plexon" / "4chDemoPLX.plx"),
@@ -1576,12 +1573,10 @@ class TestPlexonRecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2013, 11, 19, 13, 48, 13)
-
 
 class TestCellExplorerLFPInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = CellExplorerLFPInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("cell_explorer_lfp_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "cellexplorer" / "dataset_4" / "Peter_MS22_180629_110319_concat_stubbed"),
@@ -1599,6 +1594,7 @@ class TestCellExplorerLFPInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestPlexonLFPInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = PlexonLFPInterface
+    expected_session_start_time = datetime(2013, 11, 19, 13, 48, 13)
     expected_temporal_alignment_keys = ("plexon_lfp_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "plexon" / "4chDemoPLX.plx"),
@@ -1621,6 +1617,7 @@ class TestPlexonLFPInterface(RecordingExtractorInterfaceTestMixin):
 )
 class TestPlexon2RecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = Plexon2RecordingInterface
+    expected_session_start_time = datetime(2013, 11, 20, 15, 59, 39)
     expected_temporal_alignment_keys = ("plexon2_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "plexon" / "4chDemoPL2.pl2"),
@@ -1634,12 +1631,10 @@ class TestPlexon2RecordingInterface(RecordingExtractorInterfaceTestMixin):
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    def check_extracted_metadata_old_list_format(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2013, 11, 20, 15, 59, 39)
-
 
 class TestWhiteMatterRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = WhiteMatterRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("white_matter_recording_0",)
     interface_kwargs = dict(
         file_path=str(

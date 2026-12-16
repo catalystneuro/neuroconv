@@ -562,4 +562,8 @@ Its :ref:`section on templates <how_to_annotate_from_a_template>` starts from sc
     Other TDT data interfaces:
 
     - :doc:`../recording/tdt` to convert TDT extracellular electrophysiology recordings.
-    - :doc:`../events/tdt_events` to convert discrete TDT events (epocs such as port entries or nose pokes).
+
+Events
+~~~~~~
+
+See how to :doc:`convert TDT epocs <../events/tdt_events>` such as port entries or nose pokes.

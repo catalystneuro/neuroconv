@@ -12,7 +12,7 @@ from typing import BinaryIO
 
 import numpy as np
 
-from ._plexon_event_selection import _STROBED_WORD, _get_native_source_names
+from ._plexon_event_selection import _SECOND_CARD_UNSUPPORTED_REASON, _STROBED_WORD, _get_native_source_names
 from ...events.baseeventsinterface import _EventsData
 
 
@@ -82,6 +82,8 @@ class _Plexon2EventsReader:
                     "you have such a file, please open an issue at https://github.com/catalystneuro/neuroconv/issues "
                     "and support can be added."
                 )
+            elif kind == "second_card_word":
+                entry["unsupported_reason"] = _SECOND_CARD_UNSUPPORTED_REASON
             elif kind is None:
                 entry["unsupported_reason"] = "Only individual digital inputs and strobed words are supported."
             self.source_info[name] = entry
@@ -103,13 +105,17 @@ class _Plexon2EventsReader:
             return "input"
         # OmniPlex User Guide, pp. 326 and A-56. The native channel, not its display name,
         # distinguishes a captured word from recording controls in the same source.
-        if (source_name == "other events" and channel == 1) or (
-            source_name == "multi-di strobed" and channel in (1, 2)
-        ):
+        if source_name == "other events" and channel == 1:
             return "word"
+        # The strobed words of a second digital input card. The guide alone gives this mapping,
+        # so they stay unsupported until a recording confirms it.
+        if source_name == "multi-di strobed" and channel in (1, 2):
+            return "second_card_word"
         if variant == 0x04 and not source_name:  # PlexUtil retains legacy PLX event channel numbers.
-            if channel in (241, 242, 257):
+            if channel == 257:
                 return "word"
+            if channel in (241, 242):
+                return "second_card_word"
             if 0 <= channel <= 256 and not (101 <= channel <= 109):
                 return "input"
         return None
@@ -125,7 +131,7 @@ class _Plexon2EventsReader:
         if self._block_offsets is not None:
             return self._block_offsets
 
-        offsets = {identity: [] for identity, kind in self._channel_kinds.items() if kind is not None}
+        offsets = {identity: [] for identity, kind in self._channel_kinds.items() if kind in ("input", "word")}
         if self._footer_start:
             position = self._footer_start
             while position < self._file_size:

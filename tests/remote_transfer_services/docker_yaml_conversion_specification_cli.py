@@ -74,7 +74,7 @@ class TestLatestDockerYAMLConversionSpecification(TestCase):
             assert nwbfile.institution == "My Institution"
             assert nwbfile.session_start_time == datetime.fromisoformat("2020-10-09T21:19:09+00:00")
             assert nwbfile.subject.subject_id == "1"
-            assert "ElectricalSeriesAP" in nwbfile.acquisition
+            assert "ElectricalSeriesImec0AP" in nwbfile.acquisition
 
         nwbfile_path = self.test_folder / "example_converter_spec_2.nwb"
         assert nwbfile_path.exists(), f"`run_conversion_from_yaml` failed to create the file at '{nwbfile_path}'! "
@@ -145,7 +145,7 @@ class TestLatestDockerYAMLConversionSpecification(TestCase):
             assert nwbfile.institution == "My Institution"
             assert nwbfile.session_start_time == datetime.fromisoformat("2020-10-09T21:19:09+00:00")
             assert nwbfile.subject.subject_id == "1"
-            assert "ElectricalSeriesAP" in nwbfile.acquisition
+            assert "ElectricalSeriesImec0AP" in nwbfile.acquisition
 
         nwbfile_path = self.test_folder / "example_converter_spec_2.nwb"
         assert nwbfile_path.exists(), f"`run_conversion_from_yaml` failed to create the file at '{nwbfile_path}'! "

@@ -1,3 +1,6 @@
+from datetime import datetime
+
+import numpy as np
 import pytest
 
 from neuroconv.datainterfaces import EDFEventsInterface
@@ -19,8 +22,21 @@ class TestDefaultAnnotations(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": _EVENTS_PATH / "test_subsecond.edf"}
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("EDFAnnotations",)
-    expected_rows_per_table = {"EDFAnnotations": 4}
-    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation")}
+    # The header starts at 04:05:56 and the first data record is offset by 0.3945312 seconds.
+    expected_session_start_time = datetime(2020, 1, 24, 4, 5, 56, 394531)
+    # All four texts in the annotation signal, with onsets relative to the first data record.
+    expected_tables = {
+        "EDFAnnotations": {
+            "row_count": 4,
+            "columns": ("timestamp", "annotation"),
+            "rows": {
+                0: (1.9511719, "XLSpike"),
+                1: (3.4921875, "Clip Note"),
+                2: (290.5019531, "XLEvent"),
+                3: (583.5722656, "XLSpike"),
+            },
+        },
+    }
 
 
 class TestSelectedAnnotations(EventsInterfaceTestMixin):
@@ -35,8 +51,15 @@ class TestSelectedAnnotations(EventsInterfaceTestMixin):
     }
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("xl_spike",)
-    expected_rows_per_table = {"XlSpike": 2}
-    expected_columns_per_table = {"XlSpike": ("timestamp", "annotation")}
+    expected_session_start_time = datetime(2020, 1, 24, 4, 5, 56, 394531)
+    # Only the first and last texts in the annotation signal match XLSpike.
+    expected_tables = {
+        "XlSpike": {
+            "row_count": 2,
+            "columns": ("timestamp", "annotation"),
+            "rows": {0: (1.9511719, "XLSpike"), 1: (583.5722656, "XLSpike")},
+        },
+    }
 
 
 class TestEdgeCaseAnnotations(EventsInterfaceTestMixin):
@@ -46,8 +69,22 @@ class TestEdgeCaseAnnotations(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": _EVENTS_PATH / "event_edge_cases.edf"}
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("EDFAnnotations",)
-    expected_rows_per_table = {"EDFAnnotations": 11}
-    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation", "duration")}
+    # The header start time has no offset in the first data record.
+    expected_session_start_time = datetime(2024, 5, 2, 11)
+    # The first five texts in the annotation signal include a zero duration and omitted durations.
+    expected_tables = {
+        "EDFAnnotations": {
+            "row_count": 11,
+            "columns": ("timestamp", "annotation", "duration"),
+            "rows": {
+                0: (1.0, "unicode_cjk 大 (U+5927)", np.nan),
+                1: (2.0, "instantaneous_zero_duration", 0.0),
+                2: (3.0, "instantaneous_no_duration_field", np.nan),
+                3: (4.0, "unicode_math exp(jπ)+1=0", np.nan),
+                4: (5.0, "same_onset_first", np.nan),
+            },
+        },
+    }
 
 
 class TestSelectedDurations(EventsInterfaceTestMixin):
@@ -69,10 +106,19 @@ class TestSelectedDurations(EventsInterfaceTestMixin):
     }
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("no_duration", "overlapping_epoch")
-    expected_rows_per_table = {"NoDuration": 1, "OverlappingEpoch": 1}
-    expected_columns_per_table = {
-        "NoDuration": ("timestamp", "annotation"),
-        "OverlappingEpoch": ("timestamp", "annotation", "duration"),
+    expected_session_start_time = datetime(2024, 5, 2, 11)
+    # The selected annotations start at 3 and 6 seconds. Only the second has a duration in the file.
+    expected_tables = {
+        "NoDuration": {
+            "row_count": 1,
+            "columns": ("timestamp", "annotation"),
+            "rows": {0: (3.0, "instantaneous_no_duration_field")},
+        },
+        "OverlappingEpoch": {
+            "row_count": 1,
+            "columns": ("timestamp", "annotation", "duration"),
+            "rows": {0: (6.0, "overlapping_epoch_first", 4.0)},
+        },
     }
 
 
@@ -83,8 +129,22 @@ class TestBDFAnnotations(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": _EVENTS_PATH / "event_markers.bdf"}
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("EDFAnnotations",)
-    expected_rows_per_table = {"EDFAnnotations": 541}
-    expected_columns_per_table = {"EDFAnnotations": ("timestamp", "annotation", "duration")}
+    # The header start time has no offset in the first data record.
+    expected_session_start_time = datetime(2024, 5, 2, 14, 15)
+    # The first five annotations in time order have numeric text and an explicit zero duration.
+    expected_tables = {
+        "EDFAnnotations": {
+            "row_count": 541,
+            "columns": ("timestamp", "annotation", "duration"),
+            "rows": {
+                0: (0.5, "200", 0.0),
+                1: (1.0, "222", 0.0),
+                2: (1.65, "1", 0.0),
+                3: (2.15, "202", 0.0),
+                4: (2.55, "203", 0.0),
+            },
+        },
+    }
 
 
 def test_edf_without_annotations_lists_no_sources():

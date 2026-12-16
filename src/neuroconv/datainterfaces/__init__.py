@@ -92,8 +92,10 @@ from .ecephys.spikegadgets.spikegadgetsdatainterface import (
     SpikeGadgetsRecordingInterface,
 )
 from .ecephys.spikeglx.spikeglxdatainterface import SpikeGLXRecordingInterface
+from .ecephys.spikeglx.spikeglxnidqeventsinterface import SpikeGLXNIDQEventsInterface
 from .ecephys.spikeglx.spikeglxnidqinterface import SpikeGLXNIDQInterface
 from .ecephys.spikeglx.spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
+from .ecephys.spikeglx.spikeglxsynceventsinterface import SpikeGLXSyncEventsInterface
 from .ecephys.tdt.tdtdatainterface import TdtRecordingInterface
 from .ecephys.whitematter.whitematterdatainterface import WhiteMatterRecordingInterface
 from .ecephys.xclust.xclustdatainterface import XClustSortingInterface
@@ -187,8 +189,10 @@ interface_list = [
     NeuroScopeLFPInterface,
     Spike2RecordingInterface,
     SpikeGLXRecordingInterface,
+    SpikeGLXNIDQEventsInterface,
     SpikeGLXNIDQInterface,
     SpikeGLXSyncChannelInterface,
+    SpikeGLXSyncEventsInterface,
     SpikeGadgetsRecordingInterface,
     IntanRecordingInterface,
     IntanAnalogInterface,
@@ -394,6 +398,8 @@ interfaces_by_category = dict(
         PlexonEvents=PlexonEventsInterface,
         Plexon2Events=Plexon2EventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
+        SpikeGLXNIDQEvents=SpikeGLXNIDQEventsInterface,
+        SpikeGLXSyncEvents=SpikeGLXSyncEventsInterface,
         TDTEvents=TDTEventsInterface,
         InscopixGpioEvents=InscopixGpioEventsInterface,
     ),

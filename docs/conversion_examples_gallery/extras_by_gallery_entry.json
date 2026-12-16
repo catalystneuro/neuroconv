@@ -78,6 +78,9 @@
   "events/inscopix_gpio.rst": {
     "extra": "inscopix"
   },
+  "events/intan_events.rst": {
+    "extra": "intan"
+  },
   "events/medpc_events.rst": {
     "extra": "medpc"
   },
@@ -93,8 +96,14 @@
   "events/plexon2_events.rst": {
     "extra": null
   },
+  "events/plexon_events.rst": {
+    "extra": null
+  },
   "events/pyphotometry_events.rst": {
     "extra": "pyphotometry_events"
+  },
+  "events/spikeglx_events.rst": {
+    "extra": "spikeglx"
   },
   "events/tdt_events.rst": {
     "extra": "tdt_events"
