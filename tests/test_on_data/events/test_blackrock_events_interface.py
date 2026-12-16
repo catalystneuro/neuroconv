@@ -280,6 +280,44 @@ class TestCommentAtFirstKeystrokeFromMeasuredTyping(EventsInterfaceTestMixin):
         nwbfile.read_io.close()
 
 
+class TestEmptyCommentsFromFileWithoutComments(EventsInterfaceTestMixin):
+    """An empty comments table is written when a configuration names the comments and the file recorded none.
+
+    A spec 2.1 file of the reach-to-grasp task with eight digital input packets and no comments.
+    """
+
+    data_interface_cls = BlackrockEventsInterface
+    interface_kwargs = dict(
+        file_path=ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.nev",
+        event_extraction_configuration={
+            "digital_inputs": {"event_source": "digital_inputs"},
+            "comments": {"event_source": "comments"},
+        },
+    )
+    expected_temporal_alignment_keys = ("digital_inputs", "comments")
+    expected_event_sources = ("digital_inputs",)
+    # The first five of the eight digital input packets, with their ticks on a 30 kHz clock and their words.
+    expected_tables = {
+        "DigitalInputs": {
+            "row_count": 8,
+            "columns": ("timestamp", "unparsed_data", "insertion_reason"),
+            "rows": {
+                0: (4047 / 30_000, 65280, "data_lines_changed"),
+                1: (4155 / 30_000, 65296, "data_lines_changed"),
+                2: (4814 / 30_000, 65280, "data_lines_changed"),
+                3: (16264 / 30_000, 65344, "data_lines_changed"),
+                4: (28306 / 30_000, 65349, "data_lines_changed"),
+            },
+        },
+        # Empty tables are read back with their columns in alphabetical order.
+        "Comments": {
+            "row_count": 0,
+            "columns": ("color", "comment", "start_to_entry_duration", "timestamp"),
+            "rows": {},
+        },
+    }
+
+
 class TestStrobeAndDataLinePacketsFromSplitCapture(EventsInterfaceTestMixin):
     """With the port captured in a split mode, the packets of the strobe and of the data lines share one table.
 
