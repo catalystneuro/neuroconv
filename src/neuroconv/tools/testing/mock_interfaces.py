@@ -294,30 +294,25 @@ class MockBehaviorEventInterface(BaseTemporalAlignmentInterface):
 
 
 class MockEventsInterface(BaseEventsInterface):
-    """A configurable mock events interface for exercising the ``EventsTable`` writer without a real
-    acquisition format.
+    """A mock events interface for exercising the ``EventsTable`` writer without a real acquisition format.
 
-    Generates ``num_event_types`` synthetic event types, each keyed by its own id (``"events"`` for a
-    single type, else ``"events_0" .. "events_{N-1}"``) and, by default, its own table. Their shape is
-    set by two taxonomy axes describing the generated *data*: ``event_extent`` (point vs event with
-    duration) and ``event_payload`` (timestamps only / a single categorical value / a multi-value
-    struct); both apply to every type. Timestamps are staggered across types so pooling several into
-    one table interleaves in time. Data is deterministic (no ``seed`` needed). Everything else a test
-    exercises, renaming a column, merging types into one table (repoint their ``table_metadata_key``),
-    dropping the meanings map, lives in the returned metadata and is driven by editing it, not by a
-    constructor flag.
+    It stands for a synthetic recording with a fixed set of sources, each with its own shape. Five hold logged
+    events: ``events`` (a timestamp per event), ``events_with_duration`` (a timestamp and a duration),
+    ``labeled_events`` (one categorical value), ``variable_length_events`` (several values per event) and
+    ``multi_field_events`` (four fields). ``silent`` has the fields of ``multi_field_events`` and no events.
+    ``digital_port``, ``analog`` and ``line_changes`` are read through ``event_detection``. With no
+    ``event_extraction_configuration`` the interface has one event type, ``events``. A test that needs another
+    shape, or several event types, names the sources it reads in ``event_extraction_configuration``. Data is
+    deterministic (no ``seed`` needed). Everything else a test exercises, renaming a column, merging types into
+    one table (repoint their ``table_metadata_key``), dropping the meanings map, lives in the returned metadata
+    and is driven by editing it, not by a constructor flag.
     """
 
     def __init__(
         self,
         *,
         metadata_key: str | None = None,
-        num_event_types: int = 1,
         num_events: int = 4,
-        event_extent: Literal["point event", "event with duration"] = "point event",
-        event_payload: Literal[
-            "timestamps only", "single value", "single value variable length", "multi value"
-        ] = "timestamps only",
         event_extraction_configuration: dict | None = None,
         missing_values: dict | None = None,
         verbose: bool = False,
@@ -329,64 +324,61 @@ class MockEventsInterface(BaseEventsInterface):
         metadata_key : str, optional
             The key under ``metadata["Events"]`` namespacing this interface's ``event_types``.
             If None (default), ``"mock_events"`` is used.
-        num_event_types : int, optional
-            How many event types (streams) to generate, by default 1. Each gets its own id and, by
-            default, its own table; a test merges them by repointing their ``table_metadata_key`` at a
-            shared table.
         num_events : int, optional
-            Number of events (timestamps) generated per event type, by default 4.
-        event_extent : {"point event", "event with duration"}, optional
-            The temporal extent of the generated events (the taxonomy's Extent axis). ``"point event"``
-            (default) generates timestamp-only events; ``"event with duration"`` gives each event a
-            duration, so the writer adds a ``duration`` column. Applies to every event type.
-        event_payload : {"timestamps only", "single value", "single value variable length", "multi value"}, optional
-            The payload carried per event (the taxonomy's Payload axis). ``"timestamps only"``
-            (default) is a timestamp-only event with no value column; ``"single value"`` carries one
-            categorical field (a labeled column with a ``MeaningsTable``); ``"single value variable length"``
-            carries that same one field, but each of its cells holds *several* values rather than one, which
-            the writer turns into a ragged column: an event tagged with two conditions at once, or a behavior
-            scored with two qualifiers. The cells vary in length, including the empty one, so it exercises the
-            fill a row with nothing to say gets. ``"multi value"`` carries a four-field struct that fans into
-            four columns on the same rows, one per way the writer treats a value column: ``outcome`` (labels
-            and meanings, so a ``MeaningsTable``), ``cue`` (labels but nothing to explain, so no
-            ``MeaningsTable``) and ``amplitude`` (raw numeric values, NaN on the fifth and sixth of every six
-            events, as a reader holds a missing number), plus ``side``, raw text, so that one field holds text
-            values. Applies to every event type.
+            Number of events (timestamps) each source of logged events holds, by default 4. They fall every
+            0.1 s from 0.1 s on, in every source.
         event_extraction_configuration : dict, optional
-            Synthetic sources to read, keyed by output event type. The "silent" source has
-            no occurrences. The "digital_port" source is a sampled word carrying three lines, and the
-            "analog" source a sampled magnitude, so both are read through ``event_detection``. The
-            "line_changes" source holds the timestamped changes of two lines, as Open Ephys records them, also
-            read through ``event_detection``. These four are excluded from the default output.
+            Synthetic sources to read, keyed by output event type. Without it the interface reads ``events``
+            alone. The sources of logged events are:
+
+            - ``"events"``: a timestamp per event and no value column.
+            - ``"events_with_duration"``: a timestamp and a duration of 0.05 s per event, so the writer adds a
+              ``duration`` column.
+            - ``"labeled_events"``: one categorical field, ``outcome``, alternating between two values (a
+              labeled column with a ``MeaningsTable``).
+            - ``"variable_length_events"``: one field, ``conditions``, whose cells hold *several* values
+              rather than one, which the writer turns into a ragged column: an event tagged with two
+              conditions at once, or a behavior scored with two qualifiers. The cells vary in length,
+              including the empty one, so it exercises the fill a row with nothing to say gets.
+            - ``"multi_field_events"``: four fields that fan into four columns on the same rows, one per way
+              the writer treats a value column: ``outcome`` (labels and meanings, so a ``MeaningsTable``),
+              ``cue`` (labels but nothing to explain, so no ``MeaningsTable``) and ``amplitude`` (raw numeric
+              values, NaN on the fifth and sixth of every six events, as a reader holds a missing number),
+              plus ``side``, raw text, so that one field holds text values.
+            - ``"silent"``: the fields of ``"multi_field_events"`` and no occurrences.
+
+            The "digital_port" source is a sampled word carrying three lines, and the "analog" source a
+            sampled magnitude, so both are read through ``event_detection``. The "line_changes" source holds
+            the timestamped changes of two lines, as Open Ephys records them, also read through
+            ``event_detection``.
         missing_values : dict, optional
             The value that stands for a missing value in a payload field, keyed by field, as a reader declares it
             for a field that cannot hold ``None`` or NaN. Applies to the occurrences of every event type.
         verbose : bool, optional
             Whether to print status messages, by default False.
         """
-        self._num_event_types = num_event_types
         self._num_events = num_events
-        self._event_extent = event_extent
-        self._event_payload = event_payload
         self._missing_values = missing_values or {}
-        available_sources = self._get_event_source_info(num_event_types)
+        available_sources = self._get_event_source_info()
         configuration = self._resolve_event_sources(event_extraction_configuration, available_sources)
         self._event_extraction_configuration = configuration
         if configuration is None:
-            excluded_sources = ("silent", "digital_port", "analog", "line_changes")
-            self._event_sources = {name: name for name in available_sources if name not in excluded_sources}
+            self._event_sources = {"events": "events"}
         else:
             self._event_sources = {name: entry["event_source"] for name, entry in configuration.items()}
-        self._source_indices = {name: index for index, name in enumerate(available_sources)}
         super().__init__(verbose=verbose, event_extraction_configuration=event_extraction_configuration)
         self.metadata_key = metadata_key or "mock_events"
 
     @classmethod
-    def _get_event_source_info(cls, num_event_types: int) -> dict[str, dict]:
-        if num_event_types == 1:
-            source_names = ["events", "silent"]
-        else:
-            source_names = [f"events_{index}" for index in range(num_event_types)] + ["silent"]
+    def _get_event_source_info(cls) -> dict[str, dict]:
+        source_names = [
+            "events",
+            "events_with_duration",
+            "labeled_events",
+            "variable_length_events",
+            "multi_field_events",
+            "silent",
+        ]
         event_sources = {name: {"supported_operations": ["event_selection"]} for name in source_names}
         event_sources["digital_port"] = {"supported_operations": ["event_detection", "event_selection"]}
         event_sources["analog"] = {"supported_operations": ["signal_conditioning", "event_detection"]}
@@ -394,18 +386,18 @@ class MockEventsInterface(BaseEventsInterface):
         return event_sources
 
     @classmethod
-    def get_available_event_sources(cls, num_event_types: int = 1) -> list[str]:
-        return list(cls._get_event_source_info(num_event_types))
+    def get_available_event_sources(cls) -> list[str]:
+        return list(cls._get_event_source_info())
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
 
-        for index, event_type_id in enumerate(self.get_event_type_ids()):
-            suffix = "" if self._num_event_types == 1 else f"_{index}"
-            # One branch per payload mode, spelled out in full rather than composed from shared pieces:
-            # between them the modes cover the three ways the writer treats a value column, and stating
-            # each mode's columns outright is what makes which-mode-covers-which readable.
+        for event_type_id in self.get_event_type_ids():
+            # One branch per source, spelled out in full rather than composed from shared pieces:
+            # between them the sources cover the three ways the writer treats a value column, and stating
+            # each source's columns outright is what makes which-source-covers-which readable.
+            source_name = self._event_sources[event_type_id]
             payload = self._get_events_data_dict()[event_type_id].payload
             if "lines_code" in payload:
                 # Occurrences detected with on_code_change, on_strobe or on_pattern carry the code their lines formed.
@@ -428,14 +420,11 @@ class MockEventsInterface(BaseEventsInterface):
                     "column_name": "line_change",
                     "description": "Whether each edge is rising or falling.",
                 }
-            elif self._event_payload == "timestamps only" or not payload:
-                # No value column at all.
-                columns = {}
-            elif self._event_payload == "single value":
+            elif source_name == "labeled_events":
                 # One categorical column declaring labels and meanings: display labels plus a MeaningsTable.
                 columns = {
                     "outcome": {
-                        "column_name": f"outcome{suffix}",
+                        "column_name": "outcome",
                         "description": "The outcome of each event.",
                         "column_categories": {
                             "labels": {0: "go", 1: "no_go"},
@@ -443,13 +432,13 @@ class MockEventsInterface(BaseEventsInterface):
                         },
                     },
                 }
-            elif self._event_payload == "single value variable length":
+            elif source_name == "variable_length_events":
                 # One field holding several values per event, which the writer turns into a ragged
                 # column. Declared exactly like a scalar column: the shape is read off the data, so
                 # nothing in the metadata says "ragged" and there is no second place for it to disagree.
                 columns = {
                     "conditions": {
-                        "column_name": f"conditions{suffix}",
+                        "column_name": "conditions",
                         "description": "The conditions each event was tagged with.",
                         "column_categories": {
                             "labels": {0: "go", 1: "no_go", 2: "catch"},
@@ -457,14 +446,14 @@ class MockEventsInterface(BaseEventsInterface):
                         },
                     },
                 }
-            elif self._event_payload == "multi value":
-                # A struct payload fanned into four columns on the same rows, one per way the writer
+            elif source_name in ("multi_field_events", "silent"):
+                # Four fields fanned into four columns on the same rows, one per way the writer
                 # treats a value column: 'outcome' as above, 'cue' declaring labels whose meaning is
                 # self-evident (so no meanings and no MeaningsTable), and 'amplitude' as raw numbers, plus
                 # 'side' as raw text.
                 columns = {
                     "outcome": {
-                        "column_name": f"outcome{suffix}",
+                        "column_name": "outcome",
                         "description": "The outcome of each event.",
                         "column_categories": {
                             "labels": {0: "go", 1: "no_go"},
@@ -472,23 +461,26 @@ class MockEventsInterface(BaseEventsInterface):
                         },
                     },
                     "cue": {
-                        "column_name": f"cue{suffix}",
+                        "column_name": "cue",
                         "description": "The cue presented with each event.",
                         "column_categories": {"labels": {0: "tone", 1: "light"}},
                     },
                     "amplitude": {
-                        "column_name": f"amplitude{suffix}",
+                        "column_name": "amplitude",
                         "description": "The amplitude of each event.",
                     },
                     "side": {
-                        "column_name": f"side{suffix}",
+                        "column_name": "side",
                         "description": "The side of each event.",
                     },
                 }
+            else:
+                # No value column at all.
+                columns = {}
             # No EventTables entry: a solo type names its own table from event_name (CamelCased). A merge
             # test repoints these types' table_metadata_key at a shared key and declares the table there.
             # Only what the source actually carries: no event_description (the mock has none to report),
-            # and no columns key at all for a timestamps-only type.
+            # and no columns key at all for a type with no value column.
             entry = {"event_name": event_type_id}
             if columns:
                 entry["columns"] = columns
@@ -586,22 +578,19 @@ class MockEventsInterface(BaseEventsInterface):
             )
             return _EventsData(event_type_id=event_type_id, timestamps=timestamps, durations=durations, payload=payload)
 
-        duration = 0.05 if self._event_extent == "event with duration" else None
-        index = self._source_indices[source_name]
         num_events = 0 if source_name == "silent" else self._num_events
-        # Stagger timestamps across types so pooling several into one table interleaves in time.
-        timestamps = 0.1 * (np.arange(num_events) * self._num_event_types + index + 1)
-        durations = np.full(num_events, duration) if duration is not None else None
-        # One branch per payload mode, matching the columns get_metadata declares for that mode.
-        if self._event_payload == "timestamps only":
+        timestamps = 0.1 * (np.arange(num_events) + 1)
+        durations = np.full(num_events, 0.05) if source_name == "events_with_duration" else None
+        # One branch per source, matching the columns get_metadata declares for that source.
+        if source_name in ("events", "events_with_duration"):
             payload = {}
-        elif self._event_payload == "single value":
+        elif source_name == "labeled_events":
             payload = {"outcome": np.arange(num_events) % 2}  # alternating go / no_go
-        elif self._event_payload == "single value variable length":
-            # Lengths cycle 0, 1, 2, 3 so a single generated type covers the empty cell, the
-            # one-value cell that a scalar column could have held, and the genuinely several.
+        elif source_name == "variable_length_events":
+            # Lengths cycle 0, 1, 2, 3 so the source covers the empty cell, the one-value cell that a
+            # scalar column could have held, and the genuinely several.
             payload = {"conditions": np.array([list(range(count % 4)) for count in range(num_events)], dtype=object)}
-        elif self._event_payload == "multi value":
+        elif source_name in ("multi_field_events", "silent"):
             payload = {
                 "outcome": np.arange(num_events) % 2,  # alternating go / no_go
                 "cue": (np.arange(num_events) // 2) % 2,  # tone, tone, light, light, ...
