@@ -164,12 +164,12 @@ class IntanDigitalInterface(BaseEventsInterface):
             # With no configuration a line gets a table only when it has events, so the lines are read here.
             self._events_data_dict = None
             events_data_dict = {
-                event_type_source_id: events
-                for event_type_source_id, events in self._get_events_data_dict().items()
+                event_type_id: events
+                for event_type_id, events in self._get_events_data_dict().items()
                 if len(events.timestamps)
             }
             self._event_extraction_configuration = {
-                event_type_source_id: configuration[event_type_source_id] for event_type_source_id in events_data_dict
+                event_type_id: configuration[event_type_id] for event_type_id in events_data_dict
             }
 
         super().__init__(
@@ -189,7 +189,7 @@ class IntanDigitalInterface(BaseEventsInterface):
         stream_names, _ = get_neo_streams("intan", file_path=file_path)
         return [port for stream, port in _DIGITAL_STREAM_NAMES.items() if stream in stream_names]
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -233,10 +233,10 @@ class IntanDigitalInterface(BaseEventsInterface):
         """
         metadata = super().get_metadata()
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for event_type_source_id in self.get_event_type_source_ids():
-            event_types[event_type_source_id] = {
-                "event_name": event_type_source_id,
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            event_types[event_type_id] = {
+                "event_name": event_type_id,
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -270,7 +270,7 @@ class IntanDigitalInterface(BaseEventsInterface):
                 traces_by_channel_id[port, channel_id] = traces[:, column]
 
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             port = entry["event_source"]
             line = entry["event_detection"]["lines"][0]
             recording = self._recording_extractors[_PORT_STREAM_NAMES[port]]
@@ -283,8 +283,8 @@ class IntanDigitalInterface(BaseEventsInterface):
                 trace=word,
                 timestamps=partial(recording.sample_index_to_time, segment_index=0),
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

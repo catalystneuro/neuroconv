@@ -103,7 +103,7 @@ def build_pyphotometry_events_interface(
     event_store_ids : list of str
         The ``storesList.csv`` ids of the behavioral event stores GuPPy processed, each a digital line
         of the recording. Each becomes one detection spec named for its store id, which makes that id
-        the seeded event type source id directly -- no renaming afterwards.
+        the seeded event type id directly -- no renaming afterwards.
     verbose : bool
         Whether the interface should print status messages.
 

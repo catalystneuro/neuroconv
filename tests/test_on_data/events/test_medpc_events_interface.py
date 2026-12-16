@@ -151,7 +151,8 @@ class TestPerArrayLernerLab(EventsInterfaceTestMixin):
         # not the source's times shifted, so they are substituted per event type rather than offset.
         original_timestamps = self.interface.get_event_times("A")
         aligned_timestamps = original_timestamps + np.linspace(0.0, 0.5, len(original_timestamps))
-        self.interface.set_aligned_timestamps(aligned_timestamps_dict={"A": aligned_timestamps})
+        with pytest.warns(FutureWarning, match="`set_aligned_timestamps` is deprecated and will be removed in v0.13.0"):
+            self.interface.set_aligned_timestamps(aligned_timestamps_dict={"A": aligned_timestamps})
 
         assert np.allclose(self.interface.get_event_times("A"), aligned_timestamps)
         # An event type left out keeps the times read from the file.

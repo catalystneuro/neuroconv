@@ -52,7 +52,7 @@ By default, each populated experimental event channel gets its own table. The
     ...     / "spikes_wideband_field_potentials_and_events.plx"
     ... )
     >>> interface = PlexonEventsInterface(file_path=file_path)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['EVT01', 'EVT02', 'EVT03', 'Strobed']
     >>> metadata = interface.get_metadata()
     >>> session_start_time = metadata["NWBFile"]["session_start_time"].replace(tzinfo=ZoneInfo("Asia/Tokyo"))

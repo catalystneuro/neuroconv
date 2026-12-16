@@ -29,7 +29,9 @@ class TestSelectedAnnotations(EventsInterfaceTestMixin):
     data_interface_cls = EDFEventsInterface
     interface_kwargs = {
         "file_path": _EVENTS_PATH / "test_subsecond.edf",
-        "event_extraction_configuration": {"xl_spike": {"event_selection": {"annotation": ["XLSpike"]}}},
+        "event_extraction_configuration": {
+            "xl_spike": {"event_source": "annotations", "event_selection": {"annotation": ["XLSpike"]}},
+        },
     }
     expected_event_sources = ("annotations",)
     expected_temporal_alignment_keys = ("xl_spike",)
@@ -55,8 +57,14 @@ class TestSelectedDurations(EventsInterfaceTestMixin):
     interface_kwargs = {
         "file_path": _EVENTS_PATH / "event_edge_cases.edf",
         "event_extraction_configuration": {
-            "no_duration": {"event_selection": {"annotation": ["instantaneous_no_duration_field"]}},
-            "overlapping_epoch": {"event_selection": {"annotation": ["overlapping_epoch_first"]}},
+            "no_duration": {
+                "event_source": "annotations",
+                "event_selection": {"annotation": ["instantaneous_no_duration_field"]},
+            },
+            "overlapping_epoch": {
+                "event_source": "annotations",
+                "event_selection": {"annotation": ["overlapping_epoch_first"]},
+            },
         },
     }
     expected_event_sources = ("annotations",)

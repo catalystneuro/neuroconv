@@ -67,7 +67,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             "signal_conditioning": {"binarize": "midpoint"}, "event_detection": {"on_change": {"onset":
             "rising"}}}}``. A channel that is already two-valued takes ``{"binarize": "midpoint"}``, whose
             cut falls strictly between its levels whatever they are (a ``0``/``1`` line and a line at 48
-            and 64 alike), and a coded channel takes ``{"binarize": c}`` naming where to cut.
+            and 64 alike), and a coded channel takes ``{"binarize": {"stored_value": c}}`` naming where to cut.
 
             To distinguish the levels of a coded channel, give each cut an entry of its own on the same
             channel, rather than reading the code itself::
@@ -75,12 +75,12 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
                 {
                     "odor_present": {
                         "event_source": "GPIO-2",
-                        "signal_conditioning": {"binarize": 136},
+                        "signal_conditioning": {"binarize": {"stored_value": 136}},
                         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                     "odor_high": {
                         "event_source": "GPIO-2",
-                        "signal_conditioning": {"binarize": 192},
+                        "signal_conditioning": {"binarize": {"stored_value": 192}},
                         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                     },
                 }
@@ -129,7 +129,7 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
             verbose=verbose,
         )
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration names, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -178,11 +178,11 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
         gpio = read_gpio(self.source_data["file_path"])
         metadata["NWBFile"]["session_start_time"] = gpio.timing.start.to_datetime().replace(tzinfo=timezone.utc)
 
-        for event_type_source_id in self.get_event_type_source_ids():
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": to_snake_case(event_type_source_id),
-                "event_description": f"Events derived from Inscopix GPIO channel '{event_type_source_id}'.",
-                "columns": _on_change_columns(self._event_extraction_configuration[event_type_source_id]),
+        for event_type_id in self.get_event_type_ids():
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": to_snake_case(event_type_id),
+                "event_description": f"Events derived from Inscopix GPIO channel '{event_type_id}'.",
+                "columns": _on_change_columns(self._event_extraction_configuration[event_type_id]),
             }
         return metadata
 
@@ -199,15 +199,15 @@ class InscopixGpioEventsInterface(BaseEventsInterface):
 
         gpio = read_gpio(self.source_data["file_path"])
         events_data_dict = {}
-        for event_type_source_id, entry in self._event_extraction_configuration.items():
+        for event_type_id, entry in self._event_extraction_configuration.items():
             timestamps_microseconds, amplitudes = gpio.get_channel_data(self._channel_indices[entry["event_source"]])
             onsets, durations, payload = _detect_occurrences(
                 entry=entry,
                 trace=np.asarray(amplitudes, dtype="float64"),
                 timestamps=np.asarray(timestamps_microseconds, dtype="float64") / 1e6,
             )
-            events_data_dict[event_type_source_id] = _EventsData(
-                event_type_source_id=event_type_source_id,
+            events_data_dict[event_type_id] = _EventsData(
+                event_type_id=event_type_id,
                 timestamps=onsets,
                 durations=durations,
                 payload=payload,

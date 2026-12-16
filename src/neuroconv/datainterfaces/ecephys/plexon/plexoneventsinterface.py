@@ -35,7 +35,7 @@ class PlexonEventsInterface(BaseEventsInterface):
             Path to the Plexon PLX file.
         event_extraction_configuration : dict, optional
             Entries keyed by the desired event type identifier. Each entry names a native channel
-            with ``event_source``, which can be omitted if the file declares just one channel. For a strobed channel,
+            with ``event_source``. For a strobed channel,
             add ``event_selection={"strobed_word": [65281]}`` to keep only the events with that word. Several
             words in the list keep events with any of them, and the entry is one event type named by its key; write
             one entry per word for several types. A word with no matches gives an empty table. A supported source
@@ -86,7 +86,7 @@ class PlexonEventsInterface(BaseEventsInterface):
         def read_source(source: str) -> _EventsData:
             timestamps, words = native_events[source]
             payload = {} if words is None else {_STROBED_WORD: words}
-            return _EventsData(event_type_source_id=source, timestamps=timestamps, payload=payload)
+            return _EventsData(event_type_id=source, timestamps=timestamps, payload=payload)
 
         populated_sources = (source for source, (timestamps, _) in native_events.items() if timestamps.size)
         self._events_data_dict = _select_plexon_events(populated_sources, configuration, read_source)

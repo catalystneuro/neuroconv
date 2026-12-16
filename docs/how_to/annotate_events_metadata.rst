@@ -7,9 +7,8 @@ This guide provides instructions for annotating discrete-event data (TTL lines, 
 markers) using NeuroConv's dict-based events metadata format.
 
 It covers what the events are called and how they are laid out in the file. Which events exist is
-decided when the interface is constructed, and for a source that carries its events as a sampled signal
-rather than as a list, that is the ``detection_configuration`` argument covered in
-:ref:`extract_events_from_signals`.
+decided when the interface is constructed. For details on ``event_extraction_configuration``,
+see :ref:`How to Configure Event Extraction <extract_events_from_signals>`.
 
 
 .. _annotate_events_single_interface:
@@ -17,7 +16,7 @@ rather than as a list, that is the ``detection_configuration`` argument covered 
 How to Annotate Events from a Single Interface
 ----------------------------------------------
 
-In the simplest case one interface reads one source. Construct it and convert with no metadata
+In the simplest case one interface reads one recording. Construct it and convert with no metadata
 editing at all; the interface extracts everything needed for a faithful file.
 
 .. code-block:: python
@@ -27,13 +26,13 @@ editing at all; the interface extracts everything needed for a faithful file.
     interface = TDTEventsInterface(folder_path="path/to/tank", metadata_key="behavioral_session")
     nwbfile = interface.create_nwbfile()
 
-For a tank with two epoc stores, ``PtAB`` (port-entry codes) and ``PC0_`` (a reward marker), this
-writes one ``EventsTable`` per store, **named after the store**, with the raw values written as-is
-and no value labels:
+For a tank with two epoc stores, ``PtAB`` (port-entry codes) and ``PC0_`` (reward pulses with recorded
+offsets), this writes one ``EventsTable`` per store, **named after the store**, with the raw values
+written as-is and no value labels. The times below are illustrative, in seconds.
 
 .. code-block:: text
 
-    PtAB  (EventsTable in /events; the table is named after the store's event_type_source_id)
+    PtAB  (EventsTable in /events; the table is named after the store's event_type_id)
     ┌───────────┬────────┐
     │ timestamp │ strobe │   <- the value column, named after its field_source_id; raw codes, no MeaningsTable
     ├───────────┼────────┤
@@ -42,22 +41,22 @@ and no value labels:
     │       ... │    ... │
     └───────────┴────────┘
 
-    PC0_  (EventsTable; a bare marker, so timestamps only)
-    ┌───────────┐
-    │ timestamp │
-    ├───────────┤
-    │     8.500 │
-    │    19.310 │
-    │       ... │
-    └───────────┘
+    PC0  (EventsTable for the PC0_ store)
+    ┌───────────┬────────┬──────────┐
+    │ timestamp │ strobe │ duration │
+    ├───────────┼────────┼──────────┤
+    │     8.500 │      1 │    0.300 │
+    │    19.310 │      1 │    0.300 │
+    │       ... │    ... │      ... │
+    └───────────┴────────┴──────────┘
 
 This is already correct: every event, every timestamp, every raw value is preserved. What it lacks
 is *meaning*, the table is named ``PtAB``, its value column ``strobe``, and the code ``64959`` has no human label.
-Annotation supplies that, and it is just editing the dict ``get_metadata()`` seeds. Each recipe below
-edits that dict; apply the ones you need, then pass the result to ``create_nwbfile``.
+Annotation supplies that, and it is just editing the dict ``get_metadata()`` seeds. The examples below
+edit that dict in sequence, then pass the result to ``create_nwbfile``.
 
 **Inspect what the interface extracted.** Print the seeded dict to see the event types the
-interface found (each keyed by its ``event_type_source_id``) and the seeded defaults:
+interface found (each keyed by its ``event_type_id``) and the seeded defaults:
 
 .. code-block:: python
 
@@ -69,7 +68,7 @@ interface found (each keyed by its ``event_type_source_id``) and the seeded defa
     {
         "behavioral_session": {                   # the interface's metadata_key
             "event_types": {
-                "PtAB": {                         # one entry per event type found (its event_type_source_id)
+                "PtAB": {                         # one entry per event type found (its event_type_id)
                     "event_name": "PtAB",          # seeded to the source id; names its own table
                     "columns": {                  # value columns, keyed by field_source_id
                         "strobe": {               # the strobe value field
@@ -77,16 +76,18 @@ interface found (each keyed by its ``event_type_source_id``) and the seeded defa
                         },
                     },
                 },
-                "PC0_": {                         # constant value -> a bare marker (timestamps only)
+                "PC0_": {
                     "event_name": "PC0_",
-                },                                # no columns
+                    "columns": {
+                        "strobe": {"column_name": "strobe"},
+                    },
+                },
             },
         },
     }
 
-There is no ``EventTables`` block: a solo event type names its own table from its ``event_name`` (here
-the seeded source ids ``PtAB``/``PC0_``), so ``EventTables`` appears only once you merge several event
-types into one shared table (shown further down).
+There is no ``EventTables`` block because each event type names its own table from its ``event_name``.
+The store ``PC0_`` keeps its key in ``event_types`` even though the table is called ``PC0``.
 
 **Rename an event column.** ``column_name`` is the column header in the output table, seeded to the
 ``field_source_id``. Reach the value column through its event type and rename it:
@@ -174,8 +175,8 @@ table:
     event_type["event_name"] = "choices"                                  # table becomes "Choices"
     event_type["event_description"] = "Subject's choice (left, center, right)."
 
-The table is now named ``Choices``. The final state is the events table with its contained
-``choice_meanings`` MeaningsTable:
+The table is now named ``Choices``. Its key in ``event_types`` is still ``PtAB``. The final state is
+the events table with its contained ``choice_meanings`` MeaningsTable.
 
 .. code-block:: text
 
@@ -197,22 +198,28 @@ The table is now named ``Choices``. The final state is the events table with its
        │ right  │ Subject chose the right port  │
        └────────┴───────────────────────────────┘
 
+**Omit an event column.** In this tank the ``strobe`` value is always ``1`` for a reward.
+To keep just the time and duration of each reward, remove that field from ``columns``.
+
+.. code-block:: python
+
+    del metadata["Events"]["behavioral_session"]["event_types"]["PC0_"]["columns"]["strobe"]
+
+``timestamp`` and ``duration`` are written independently of the payload fields in ``columns``.
+
 **Apply the edits.** Pass the edited metadata to the conversion:
 
 .. code-block:: python
 
     nwbfile = interface.create_nwbfile(metadata=metadata)
 
-The events are unchanged from the first run, same timestamps and same occurrences; the edits only
-renamed the table and column, replaced the displayed codes with labels, and added the contained
-``choice_meanings`` MeaningsTable. Annotation never alters the events themselves, it makes them
-legible.
+The events have the same timestamps and durations as in the first run. The ``Choices`` table now
+holds the labels and their meanings, and the ``PC0`` table no longer has a ``strobe`` column.
 
 **Write a continuous (numeric) column.** When a column carries a self-describing measurement rather
 than codes (e.g. a TDT ``Freq`` store of stimulus frequencies in Hz), omit ``column_categories``
 entirely and the raw numbers are written as a plain numeric column. Carry the unit in the
-``column_name`` (e.g. ``"frequency_hz"``). A bare marker like ``PC0_`` carries no value at all: its
-``columns`` is empty, so it is already timestamps-only and needs no edit of this kind.
+``column_name`` (e.g. ``"frequency_hz"``).
 
 
 .. _annotate_events_shared_table:
@@ -220,33 +227,35 @@ entirely and the raw numbers are written as a plain numeric column. Carry the un
 How to Write Multiple Event Types to a Single EventsTable
 ---------------------------------------------------------
 
-In :ref:`annotate_events_single_interface` we annotated the tank's events. Give the reward marker its
-own ``Rewards`` table the same way (rename its ``EventTables`` entry) and the interface writes **two
-clean, separate tables**:
-
-.. code-block:: text
-
-    Choices  (EventsTable)        Rewards  (EventsTable)
-    ┌───────────┬────────┐        ┌───────────┐
-    │ timestamp │ choice │        │ timestamp │
-    ├───────────┼────────┤        ├───────────┤
-    │    12.084 │ left   │        │     8.500 │
-    │    13.553 │ right  │        │    19.310 │
-    │       ... │ ...    │        │       ... │
-    └───────────┴────────┘        └───────────┘
-
-That is fine when the events are genuinely separate kinds. But sometimes you want the different event
-types of one interface in **one** table, for semantic grouping or to simplify a downstream read.
-Point each event type's ``table_metadata_key`` at one shared ``EventTables`` entry, and give each a
-friendly ``event_name`` (it becomes the type's label in the shared table's ``event_type`` column):
+In :ref:`annotate_events_single_interface` we annotated the tank's events. Give the reward pulses
+their own ``Reward`` table the same way, by setting their ``event_name``.
 
 .. code-block:: python
 
-    # Continuing with the annotated metadata (PtAB's column renamed to "choice" and labeled, and its
-    # event_name set to "choices"). Give the reward marker a friendly name too.
     event_types = metadata["Events"]["behavioral_session"]["event_types"]
     event_types["PC0_"]["event_name"] = "reward"
     event_types["PC0_"]["event_description"] = "Reward delivery."
+    nwbfile = interface.create_nwbfile(metadata=metadata)
+
+The interface writes two separate tables.
+
+.. code-block:: text
+
+    Choices  (EventsTable)        Reward  (EventsTable)
+    ┌───────────┬────────┐        ┌───────────┬──────────┐
+    │ timestamp │ choice │        │ timestamp │ duration │
+    ├───────────┼────────┤        ├───────────┼──────────┤
+    │    12.084 │ left   │        │     8.500 │    0.300 │
+    │    13.553 │ right  │        │    19.310 │    0.300 │
+    │       ... │ ...    │        │       ... │      ... │
+    └───────────┴────────┘        └───────────┴──────────┘
+
+That is fine when the events are genuinely separate kinds. But sometimes you want the different event
+types of one interface in **one** table, for semantic grouping or to simplify a downstream read.
+Within one interface, give both event types the same ``table_metadata_key`` to group them.
+The optional ``EventTables`` entry below gives the shared table a name and description.
+
+.. code-block:: python
 
     # Define the shared table once, then point both event types at it instead of their own tables.
     metadata["Events"]["EventTables"]["behavior"] = {
@@ -259,24 +268,22 @@ friendly ``event_name`` (it becomes the type's label in the shared table's ``eve
     nwbfile = interface.create_nwbfile(metadata=metadata)
 
 Both event types now land in one ``BehavioralEvents`` table, one row per event, ordered by
-``timestamp``. Because the rows come from different event types, the shared table carries an
-``event_type`` column holding each row's ``event_name``, and each event type contributes only the
-value columns it carries: the choice event type adds a ``choice`` column, while the ``reward`` marker
-is a bare timestamp and adds no value column. A reward row is therefore identified by
-``event_type = "reward"`` with the ``choice`` cell empty:
+``timestamp``. The shared table carries an ``event_type`` column holding each row's ``event_name``.
+Only the choices have a ``choice`` value, so that cell is empty for a reward. Only the rewards
+have a duration, so the ``duration`` column holds ``NaN`` for a choice.
 
 .. code-block:: text
 
     BehavioralEvents  (EventsTable)
-    ┌───────────┬────────────┬────────┐
-    │ timestamp │ event_type │ choice │
-    ├───────────┼────────────┼────────┤
-    │     8.500 │ reward     │        │   <- a bare marker: identified by event_type, no choice value
-    │    12.084 │ choices    │ left   │
-    │    13.553 │ choices    │ right  │
-    │    19.310 │ reward     │        │
-    │       ... │ ...        │ ...    │
-    └───────────┴────────────┴────────┘
+    ┌───────────┬────────────┬────────┬──────────┐
+    │ timestamp │ event_type │ choice │ duration │
+    ├───────────┼────────────┼────────┼──────────┤
+    │     8.500 │ reward     │        │    0.300 │
+    │    12.084 │ choices    │ left   │      NaN │
+    │    13.553 │ choices    │ right  │      NaN │
+    │    19.310 │ reward     │        │    0.300 │
+    │       ... │ ...        │ ...    │      ... │
+    └───────────┴────────────┴────────┴──────────┘
        meanings_tables/
        event_type_meanings  (MeaningsTable, describes each event type)
        ┌─────────┬─────────────────────────────────────────┐
@@ -286,97 +293,99 @@ is a bare timestamp and adds no value column. A reward row is therefore identifi
        │ reward  │ Reward delivery.                        │
        └─────────┴─────────────────────────────────────────┘
 
-The ``event_type`` column is what makes sharing a table safe: without it a bare marker (which adds no
-value column) would be an all-blank row, indistinguishable from any other, and its identity would be
-lost. With it, every row knows its type regardless of which value columns it fills. Each row's
-``event_type`` value is the type's ``event_name`` (``choices`` / ``reward``), and the column carries an
-``event_type_meanings`` MeaningsTable mapping each name to its ``event_description``, so the merged
-table documents its own types. The ``choice`` column keeps its ``choice_meanings`` MeaningsTable, now
-also contained in ``BehavioralEvents``.
+The ``event_type`` column identifies each row even when an event carries only a timestamp.
+For each event type you described, the ``event_type_meanings`` MeaningsTable maps its ``event_name``
+to its ``event_description``. The ``choice`` column keeps its ``choice_meanings`` MeaningsTable,
+now also contained in ``BehavioralEvents``.
 
 By default each event type stays in its own table (no ``event_type`` column needed, since the table
 *is* the type); you share a table when the grouping is worth it, and the writer adds the ``event_type``
 column (with its meanings) to keep the rows distinguishable and named.
 
-Putting event types from *different* interfaces into one table works exactly the same way and is
-shown next; the only difference is the columns live under different ``metadata_key`` s.
+To share a table across *different* interfaces, declare it in ``EventTables`` before either
+interface writes to it, as shown next.
 
 
 How to Annotate Multiple Events Interfaces
 ------------------------------------------
 
-A single conversion often runs several event interfaces, here a TDT tank and a SpikeGLX NIDQ stream,
-wired together in an ``NWBConverter``. Each interface gets its own ``metadata_key``, and that key is
-what keeps them apart: two sources can expose the **same** ``event_type_source_id`` (two tanks both with a
-store ``PtAB``, two boards both with a line ``XD0``), and the ``metadata_key`` namespaces each
-interface's ``event_types`` block so those identical ids never clash.
+How closely do the times reported by a lick sensor agree with those scored by an observer
+watching the video? Here Open Ephys records a pulse from the sensor on line 0 of ``PXIe-6341/TTL``.
+In BORIS, the observer marks the first frame of each tongue contact with the spout as a point
+event with the code ``lick``. This example assumes the video and Open Ephys timestamps are already
+:doc:`on the same clock <../user_guide/temporal_alignment>`.
+
+We use ``lick`` as the key in :ref:`event_extraction_configuration <extract_events_from_signals>`
+for Open Ephys. Both interfaces now have the same ``event_type_id``, but each has its own
+``metadata_key``, so you can edit the two entries independently.
 
 .. code-block:: python
 
-    from neuroconv.datainterfaces import TDTEventsInterface, SpikeGLXNIDQInterface
-    from neuroconv import NWBConverter
+    from neuroconv.datainterfaces import BORISInterface, OpenEphysBinaryEventsInterface
+    from neuroconv import ConverterPipe
 
-    tdt_interface = TDTEventsInterface(folder_path="path/to/tank", metadata_key="tdt")
+    video = BORISInterface(
+        file_path="path/to/project.boris",
+        observation_name="Session 1",
+        metadata_key="boris",
+    )
+    sensor = OpenEphysBinaryEventsInterface(
+        folder_path="path/to/experiment1",
+        metadata_key="open_ephys",
+        event_extraction_configuration={
+            "lick": {
+                "event_source": "PXIe-6341/TTL",
+                "event_detection": {"lines": [0], "on_change": {"onset": "rising"}},
+            },
+        },
+    )
 
-    # Signal-encoded interfaces also take an events-extraction config at construction
-    # (which lines/levels, and how to read them); elided here to keep the focus on metadata.
-    nidq_interface = SpikeGLXNIDQInterface(file_path="path/to/run.nidq.bin", metadata_key="nidq")
-
-    converter = NWBConverter(data_interfaces={"tdt": tdt_interface, "nidq": nidq_interface})
+    converter = ConverterPipe(data_interfaces={"video": video, "sensor": sensor})
     metadata = converter.get_metadata()
 
-    # Each interface's event types live under its own metadata_key, so identical event_type_source_ids
-    # from different interfaces never collide: metadata["Events"]["tdt"] vs ["nidq"].
-    metadata["Events"]["tdt"]["event_types"]["PtAB"]["columns"]["strobe"]["column_name"] = "choice"
-    # XD0 is a bare marker (no value column); name its table via event_name.
-    metadata["Events"]["nidq"]["event_types"]["XD0"]["event_name"] = "camera_frame"   # table -> "CameraFrame"
+    video_lick = metadata["Events"]["boris"]["event_types"]["lick"]
+    sensor_lick = metadata["Events"]["open_ephys"]["event_types"]["lick"]
 
-So far each event type keeps its own default table, giving separate tables per interface. Sharing a
-table **across** interfaces works exactly like sharing within one (above): point each event type's
-``table_metadata_key`` at a shared ``EventTables`` entry. The only difference is the event types live
-under different ``metadata_key`` s; the shared ``EventTables`` block is global, so event types from any
-interface can route into it.
+To share a table **across** interfaces, point each event type's ``table_metadata_key`` at the same
+entry in the global ``EventTables`` block. Keep the BORIS code ``lick`` as the observer's
+``event_name`` and name the sensor event ``sensor_pulse`` so you can tell the two apart.
 
 .. code-block:: python
 
-    # A shared table for events from both interfaces.
-    metadata["Events"]["EventTables"]["behavior"] = {
-        "table_name": "BehavioralEvents",
-        "description": "Rewards (TDT) and licks (NIDQ) sharing one table across interfaces.",
+    metadata["Events"]["EventTables"]["licks"] = {
+        "table_name": "LickEvents",
+        "description": "Licks scored on video and pulses from the lick sensor.",
     }
 
-    # A TDT reward marker and a NIDQ lick line, both bare markers, routed into the one shared table,
-    # each given a friendly event_name that becomes its label in the event_type column.
-    reward = metadata["Events"]["tdt"]["event_types"]["PC0_"]
-    reward["event_name"], reward["event_description"] = "reward", "Reward delivery."
-    reward["table_metadata_key"] = "behavior"
-    lick = metadata["Events"]["nidq"]["event_types"]["XD1"]
-    lick["event_name"], lick["event_description"] = "lick", "Lick detection."
-    lick["table_metadata_key"] = "behavior"
+    video_lick["event_description"] = "First video frame showing tongue contact with the spout."
+    video_lick["table_metadata_key"] = "licks"
+
+    sensor_lick["event_name"] = "sensor_pulse"
+    sensor_lick["event_description"] = "Rising edge of the lick sensor signal."
+    sensor_lick["table_metadata_key"] = "licks"
 
     converter.run_conversion(nwbfile_path="session.nwb", metadata=metadata)
 
-Both event types land in one ``BehavioralEvents`` table. As with sharing within a single interface,
-the shared table carries an ``event_type`` column holding each row's ``event_name`` (with an
-``event_type_meanings`` MeaningsTable built from the ``event_description`` s), and each type
-contributes only the value columns it has. Both ``reward`` and ``lick`` here are bare markers
-(timestamps only, no value), so they add no value column at all, the table is just timestamps tagged
-by type:
+Both event types land in one ``LickEvents`` table, ordered by timestamp. As with sharing within a
+single interface, the ``event_type`` column holds each row's ``event_name`` and the
+``event_type_meanings`` table holds the descriptions. These illustrative rows show just the two
+columns needed for the comparison.
 
 .. code-block:: text
 
-    BehavioralEvents  (EventsTable)
-    ┌───────────┬────────────┐
-    │ timestamp │ event_type │
-    ├───────────┼────────────┤
-    │     8.500 │ reward     │   <- from the TDT interface
-    │    11.200 │ lick       │   <- from the NIDQ interface
-    │    19.310 │ reward     │
-    │       ... │ ...        │
-    └───────────┴────────────┘
+    LickEvents  (EventsTable)
+    ┌───────────┬──────────────┐
+    │ timestamp │ event_type   │
+    ├───────────┼──────────────┤
+    │   62.8450 │ lick         │
+    │   62.8463 │ sensor_pulse │
+    │   63.8464 │ sensor_pulse │
+    │   63.8480 │ lick         │
+    │       ... │ ...          │
+    └───────────┴──────────────┘
 
-If a shared type did carry a value (e.g. a labeled choice), it would add its own column, filled only
-on its rows, exactly as in the single-interface case above.
+The first two rows are 1.3 milliseconds apart and may describe the same lick. NeuroConv keeps
+both observations. You decide how close in time they have to be to count as a match.
 
 When several pooled types record the *same* quantity, give them one shared column by declaring the
 identical ``column_name`` (with matching ``column_categories`` and ``description``) on each; the writer

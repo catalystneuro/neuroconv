@@ -41,8 +41,8 @@ class EDFEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Path to the EDF+ or BDF+ file.
         event_extraction_configuration : dict, optional
-            Entries keyed by the desired event type identifier. Each entry can name the ``"annotations"``
-            source with ``event_source``, which can be omitted because the file has just that one. Add
+            Entries keyed by the desired event type identifier. Each entry must set
+            ``event_source`` to ``"annotations"``. Add
             ``event_selection={"annotation": ["XLSpike"]}`` to keep only the annotations with those texts. One
             entry is one event type, so two texts written as two tables are two entries.
             With None, write one ``EDFAnnotations`` table.
@@ -89,7 +89,7 @@ class EDFEventsInterface(BaseEventsInterface):
         configuration = self._event_extraction_configuration
         events_by_entry = {
             entry_name: _EventsData(
-                event_type_source_id=entry_name,
+                event_type_id=entry_name,
                 timestamps=self._timestamps,
                 durations=self._durations,
                 payload={"annotation": self._annotations},
@@ -108,7 +108,7 @@ class EDFEventsInterface(BaseEventsInterface):
         metadata = super().get_metadata()
         metadata["NWBFile"]["session_start_time"] = self._session_start_time
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for source_id in self.get_event_type_source_ids():
+        for source_id in self.get_event_type_ids():
             event_types[source_id] = {
                 "event_name": source_id,
                 "columns": {"annotation": {"column_name": "annotation", "description": _ANNOTATION_DESCRIPTION}},

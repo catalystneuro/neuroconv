@@ -193,6 +193,54 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         assert np.isnan(last_duration)
 
 
+class TestDefaultEdgesFromTwoRecordings(EventsInterfaceTestMixin):
+    """The default table includes every edge from both recordings of the probe stream."""
+
+    data_interface_cls = OpenEphysBinaryEventsInterface
+    interface_kwargs = dict(
+        folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_without_sample_numbers",
+    )
+    expected_temporal_alignment_keys = ("neuropix_pxi_100_probe_a_ap_ttl",)
+    expected_event_sources = ("MessageCenter", "Neuropix-PXI-100_ProbeA-AP/TTL")
+    # Each recording has 320 edges in states.npy and no messages.
+    expected_rows_per_table = {"NeuropixPXI100ProbeAAPTTL": 640}
+    expected_columns_per_table = {
+        "NeuropixPXI100ProbeAAPTTL": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change"),
+    }
+
+
+class TestLowIntervalsWithinEachRecording(EventsInterfaceTestMixin):
+    """The last low interval of each recording stays open when recording stops before the next rise."""
+
+    data_interface_cls = OpenEphysBinaryEventsInterface
+    interface_kwargs = dict(
+        folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_without_sample_numbers",
+        event_extraction_configuration={
+            "low_intervals": {
+                "event_source": "Neuropix-PXI-100_ProbeA-AP/TTL",
+                "event_detection": {"lines": [0], "on_change": {"onset": "falling", "end": "rising"}},
+            },
+        },
+    )
+    expected_temporal_alignment_keys = ("low_intervals",)
+    expected_event_sources = ("MessageCenter", "Neuropix-PXI-100_ProbeA-AP/TTL")
+    # Each recording has 160 falling edges on line 0 in states.npy.
+    expected_rows_per_table = {"LowIntervals": 320}
+    expected_columns_per_table = {"LowIntervals": ("timestamp", "line_index", "line_change", "duration")}
+
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
+        intervals = nwbfile.events["LowIntervals"]
+
+        # Both recordings start with a rise and end with a fall, leaving only the last fall of each unpaired.
+        expected_unclosed_rows = [159, 319]
+        unclosed_rows = np.flatnonzero(np.isnan(intervals["duration"][:])).tolist()
+        assert unclosed_rows == expected_unclosed_rows
+
+        nwbfile.read_io.close()
+
+
 class TestMessages(EventsInterfaceTestMixin):
     """The Message Center stream: free text annotations, written as one table of messages."""
 
@@ -464,7 +512,7 @@ class TestOpenEphysBinaryEventsInterfaceEdgeCases:
         # Neither the board's folder nor the Message Center folder of this recording holds a record.
         folder_path = ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_spikes"
         interface = OpenEphysBinaryEventsInterface(folder_path=folder_path)
-        assert interface.get_event_type_source_ids() == []
+        assert interface.get_event_type_ids() == []
 
         nwbfile = interface.create_nwbfile()
         assert len(nwbfile.events) == 0
