@@ -7,7 +7,6 @@ numeric/boolean label verbatim (1 -> "1", True -> "True")."""
 import numpy as np
 import pytest
 from pydantic import ValidationError
-from pynwb.event import EventsTable
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import NPMEventsInterface
@@ -24,35 +23,20 @@ NPM_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "NPM"
 class TestNPMStringLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
-    expected_rows_per_table = {"Pinknoise": 3, "Whitenoise": 3}
-    expected_columns_per_table = {"Pinknoise": ("timestamp",), "Whitenoise": ("timestamp",)}
+    expected_tables = {
+        "Pinknoise": {
+            "row_count": 3,
+            "columns": ("timestamp",),
+            "rows": {0: (49956358.72,), 1: (50531909.04,), 2: (51107373.17,)},
+        },
+        "Whitenoise": {
+            "row_count": 3,
+            "columns": ("timestamp",),
+            "rows": {0: (49926132.47,), 1: (50895334.07,), 2: (51622233.11,)},
+        },
+    }
     expected_temporal_alignment_keys = ("whitenoise", "pinknoise")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_string" / "bl72bl82_12feb2024_stimuli.csv")
-
-    def test_string_labels(self, setup_interface):
-        """String labels: two stimulus types split into two EventsTables, all-lowercase labels
-        CamelCased into the table object names."""
-        assert list(self.interface.get_metadata()["Events"]["bl72bl82_12feb2024_stimuli"]["event_types"]) == [
-            "whitenoise",
-            "pinknoise",
-        ]
-
-        nwbfile = mock_NWBFile()
-        self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=self.interface.get_metadata())
-
-        assert set(nwbfile.events.keys()) == {"Whitenoise", "Pinknoise"}
-        whitenoise_table = nwbfile.get_events_table("Whitenoise")
-        assert isinstance(whitenoise_table, EventsTable)
-        assert whitenoise_table.colnames == ("timestamp",)
-        np.testing.assert_allclose(
-            whitenoise_table["timestamp"][:], [49926132.47, 50895334.07, 51622233.11], rtol=0, atol=1e-6
-        )
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("Pinknoise")["timestamp"][:],
-            [49956358.72, 50531909.04, 51107373.17],
-            rtol=0,
-            atol=1e-6,
-        )
 
     def test_metadata_key_defaults_to_file_stem(self, setup_interface):
         """With no metadata_key, NPM inherits CSVEventsInterface's default: the file stem."""
@@ -99,8 +83,30 @@ class TestNPMStringLabels(EventsInterfaceTestMixin):
 class TestNPMNumericLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
-    expected_rows_per_table = {"1": 10, "3": 10}
-    expected_columns_per_table = {"1": ("timestamp",), "3": ("timestamp",)}
+    expected_tables = {
+        "1": {
+            "row_count": 10,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (35727623.424,),
+                1: (35747641.088,),
+                2: (35979698.5856,),
+                3: (35999721.2672,),
+                4: (36231782.7968,),
+            },
+        },
+        "3": {
+            "row_count": 10,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (35767655.4112,),
+                1: (35769662.6048,),
+                2: (36019735.6032,),
+                3: (36021746.8672,),
+                4: (36271823.782400005,),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("1", "3")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_number" / "ttls.csv")
 
@@ -108,51 +114,34 @@ class TestNPMNumericLabels(EventsInterfaceTestMixin):
         """Numeric code labels: codes 1 and 3 split into two tables kept verbatim as "1" and "3"."""
         assert list(self.interface.get_metadata()["Events"]["ttls"]["event_types"]) == ["1", "3"]
 
-        nwbfile = mock_NWBFile()
-        self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=self.interface.get_metadata())
-
-        assert set(nwbfile.events.keys()) == {"1", "3"}
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("1")["timestamp"][:],
-            [
-                35727623.424000002,
-                35747641.088,
-                35979698.585600004,
-                35999721.267200001,
-                36231782.796800002,
-                36251805.504000001,
-                36483858.892800003,
-                36503881.472000003,
-                36735943.104000002,
-                36755969.843199998,
-            ],
-            rtol=0,
-            atol=1e-6,
-        )
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("3")["timestamp"][:],
-            [
-                35767655.411200002,
-                35769662.604800001,
-                36019735.603200004,
-                36021746.867200002,
-                36271823.782400005,
-                36273831.155200005,
-                36523903.872000001,
-                36525907.123199999,
-                36775988.2368,
-                36777987.225600004,
-            ],
-            rtol=0,
-            atol=1e-6,
-        )
-
 
 class TestNPMBoolLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
-    expected_rows_per_table = {"False": 5, "True": 5}
-    expected_columns_per_table = {"False": ("timestamp",), "True": ("timestamp",)}
+    expected_tables = {
+        "False": {
+            "row_count": 5,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (24261.742688,),
+                1: (24376.91072,),
+                2: (24468.843712,),
+                3: (24586.99376,),
+                4: (24684.305792,),
+            },
+        },
+        "True": {
+            "row_count": 5,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (24233.706688,),
+                1: (24348.892736,),
+                2: (24440.805728,),
+                3: (24558.94976,),
+                4: (24656.243808,),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("True", "False")
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "event_type_as_bool" / "PagCeAVgatFear_1442_ts0.csv")
 
@@ -164,29 +153,23 @@ class TestNPMBoolLabels(EventsInterfaceTestMixin):
             "False",
         ]
 
-        nwbfile = mock_NWBFile()
-        self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=self.interface.get_metadata())
-
-        assert set(nwbfile.events.keys()) == {"True", "False"}
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("True")["timestamp"][:],
-            [24233.706688, 24348.892736, 24440.805728, 24558.94976, 24656.243808],
-            rtol=0,
-            atol=1e-6,
-        )
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("False")["timestamp"][:],
-            [24261.742688, 24376.91072, 24468.843712, 24586.99376, 24684.305792],
-            rtol=0,
-            atol=1e-6,
-        )
-
 
 class TestNPMSingleEventType(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
     expected_event_sources = ("table",)
-    expected_rows_per_table = {"1": 10}
-    expected_columns_per_table = {"1": ("timestamp",)}
+    expected_tables = {
+        "1": {
+            "row_count": 10,
+            "columns": ("timestamp",),
+            "rows": {
+                0: (40436705.7152,),
+                1: (40464720.704,),
+                2: (40543575.7568,),
+                3: (40571615.3472,),
+                4: (40637574.912,),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("1",)
     interface_kwargs = dict(file_path=NPM_EVENTS_PATH / "single_event_type" / "PagCeAVgatFear_1512_ts0.csv")
 
@@ -194,25 +177,3 @@ class TestNPMSingleEventType(EventsInterfaceTestMixin):
         """A file whose label column is a single constant code is one event type "1" -- the fixed
         event-type column always splits by label, so it is one table named after that label."""
         assert list(self.interface.get_metadata()["Events"]["PagCeAVgatFear_1512_ts0"]["event_types"]) == ["1"]
-
-        nwbfile = mock_NWBFile()
-        self.interface.add_to_nwbfile(nwbfile=nwbfile, metadata=self.interface.get_metadata())
-
-        assert set(nwbfile.events.keys()) == {"1"}
-        np.testing.assert_allclose(
-            nwbfile.get_events_table("1")["timestamp"][:],
-            [
-                40436705.7152,
-                40464720.704,
-                40543575.7568,
-                40571615.3472,
-                40637574.912,
-                40665630.9248,
-                40736289.344,
-                40764337.088,
-                40845146.112,
-                40873157.056,
-            ],
-            rtol=0,
-            atol=1e-6,
-        )

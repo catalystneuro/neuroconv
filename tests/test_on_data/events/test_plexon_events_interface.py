@@ -3,7 +3,7 @@ from struct import pack, pack_into
 
 import numpy as np
 import pytest
-from pynwb import NWBHDF5IO, read_nwb
+from pynwb import NWBHDF5IO
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import PlexonEventsInterface
@@ -22,27 +22,22 @@ class TestPlexonEventsInterface(EventsInterfaceTestMixin):
         *(f"EVT{channel:02d}" for channel in range(1, 33)),
         "Strobed",
     )
-    expected_rows_per_table = {"EVT01": 2, "EVT02": 2, "EVT03": 1, "Strobed": 4}
-    expected_columns_per_table = {
-        "EVT01": ("timestamp",),
-        "EVT02": ("timestamp",),
-        "EVT03": ("timestamp",),
-        "Strobed": ("timestamp", "strobed_word"),
+    # The three digital inputs and the four unsigned strobed words use the 40 kHz clock of the PLX file.
+    expected_tables = {
+        "EVT01": {"row_count": 2, "columns": ("timestamp",), "rows": {0: (27242 / 40_000,), 1: (35560 / 40_000,)}},
+        "EVT02": {"row_count": 2, "columns": ("timestamp",), "rows": {0: (31401 / 40_000,), 1: (35597 / 40_000,)}},
+        "EVT03": {"row_count": 1, "columns": ("timestamp",), "rows": {0: (39800 / 40_000,)}},
+        "Strobed": {
+            "row_count": 4,
+            "columns": ("timestamp", "strobed_word"),
+            "rows": {
+                0: (27279 / 40_000, 65281),
+                1: (31439 / 40_000, 65282),
+                2: (35637 / 40_000, 65283),
+                3: (39837 / 40_000, 65284),
+            },
+        },
     }
-
-    def check_read_nwb(self, nwbfile_path):
-        super().check_read_nwb(nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-        try:
-            assert set(nwbfile.events) == set(self.expected_temporal_alignment_keys)
-            assert nwbfile.events["EVT01"]["timestamp"][:].tolist() == [0.68105, 0.889]
-            assert nwbfile.events["EVT02"]["timestamp"][:].tolist() == [0.785025, 0.889925]
-            assert nwbfile.events["EVT03"]["timestamp"][:].tolist() == [0.995]
-            strobed = nwbfile.events["Strobed"]
-            assert strobed["timestamp"][:].tolist() == [0.681975, 0.785975, 0.890925, 0.995925]
-            np.testing.assert_array_equal(strobed["strobed_word"][:], [65281, 65282, 65283, 65284])
-        finally:
-            nwbfile.read_io.close()
 
 
 def test_plexon_selected_words_and_silent_input(tmp_path):

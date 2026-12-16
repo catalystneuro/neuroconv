@@ -32,10 +32,37 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
-    expected_rows_per_table = {"NiDaq": 160841, "Pulses": 1571}
-    expected_columns_per_table = {
-        "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
-        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
+    # The first four changes on lines 0 and 5 come from states.npy, with port values in full_words.npy.
+    # The sample numbers use the 30 kHz board clock. Line 0 starts high, so the first fall has no paired rise.
+    expected_tables = {
+        "NiDaq": {
+            "row_count": 160841,
+            "columns": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+            "rows": {
+                0: (21840460 / 30_000, 21840460, -7, 6, "falling", 3),
+                1: (21840671 / 30_000, 21840671, 6, 5, "rising", 35),
+                2: (21840960 / 30_000, 21840960, 7, 6, "rising", 99),
+                3: (21841421 / 30_000, 21841421, -6, 5, "falling", 67),
+                4: (21841460 / 30_000, 21841460, -7, 6, "falling", 3),
+                6: (21842171 / 30_000, 21842171, 6, 5, "rising", 99),
+                8: (21842921 / 30_000, 21842921, -6, 5, "falling", 3),
+                20: (21846226 / 30_000, 21846226, -1, 0, "falling", 66),
+                71: (21861227 / 30_000, 21861227, 1, 0, "rising", 67),
+                122: (21876229 / 30_000, 21876229, -1, 0, "falling", 66),
+                173: (21891230 / 30_000, 21891230, 1, 0, "rising", 67),
+            },
+        },
+        "Pulses": {
+            "row_count": 1571,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (21861227 / 30_000, 0, "rising", 21876229 / 30_000 - 21861227 / 30_000),
+                1: (21891230 / 30_000, 0, "rising", 21906232 / 30_000 - 21891230 / 30_000),
+                2: (21921233 / 30_000, 0, "rising", 21936235 / 30_000 - 21921233 / 30_000),
+                3: (21951236 / 30_000, 0, "rising", 21966237 / 30_000 - 21951236 / 30_000),
+                4: (21981239 / 30_000, 0, "rising", 21996240 / 30_000 - 21981239 / 30_000),
+            },
+        },
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -60,69 +87,18 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
+        line_indices = nwbfile.events["NiDaq"]["line_index"][:]
 
-        expected_number_of_tables = 2
-        number_of_tables = len(nwbfile.events)
-        assert number_of_tables == expected_number_of_tables
+        # Check that no earlier row was assigned to either line.
+        expected_first_edges_on_line_zero = [20, 71, 122, 173]
+        first_edges_on_line_zero = np.flatnonzero(line_indices == 0)[:4].tolist()
+        assert first_edges_on_line_zero == expected_first_edges_on_line_zero
 
-        table = nwbfile.events["NiDaq"]
+        expected_first_edges_on_line_five = [1, 3, 6, 8]
+        first_edges_on_line_five = np.flatnonzero(line_indices == 5)[:4].tolist()
+        assert first_edges_on_line_five == expected_first_edges_on_line_five
 
-        # The rows of the board's states.npy, one per edge: 3143 on line 0, 1121 on line 1, 62630 on line 5
-        # and 93947 on line 6.
-        expected_number_of_edges = 160841
-        number_of_edges = len(table)
-        assert number_of_edges == expected_number_of_edges
-
-        # The first four rows of line 0 (state 1 or -1) in sample_numbers.npy, states.npy and full_words.npy.
-        first_edges_on_line_zero = np.flatnonzero(np.asarray(table["line_index"][:]) == 0)[:4]
-
-        expected_first_sample_numbers_on_line_zero = [21846226, 21861227, 21876229, 21891230]
-        first_sample_numbers_on_line_zero = list(np.asarray(table["sample_number"][:])[first_edges_on_line_zero])
-        assert first_sample_numbers_on_line_zero == expected_first_sample_numbers_on_line_zero
-
-        # Each time is the sample number over the 30 kHz of the board, the board's own clock.
-        expected_first_timestamps_on_line_zero = [728.207533, 728.707567, 729.207633, 729.707667]
-        first_timestamps_on_line_zero = np.asarray(table["timestamp"][:])[first_edges_on_line_zero]
-        assert np.allclose(first_timestamps_on_line_zero, expected_first_timestamps_on_line_zero)
-
-        expected_first_states_on_line_zero = [-1, 1, -1, 1]
-        first_states_on_line_zero = list(np.asarray(table["open_ephys_state"][:])[first_edges_on_line_zero])
-        assert first_states_on_line_zero == expected_first_states_on_line_zero
-
-        expected_first_line_changes_on_line_zero = ["falling", "rising", "falling", "rising"]
-        first_line_changes_on_line_zero = list(np.asarray(table["line_change"][:])[first_edges_on_line_zero])
-        assert first_line_changes_on_line_zero == expected_first_line_changes_on_line_zero
-
-        expected_first_full_words_on_line_zero = [66, 67, 66, 67]
-        first_full_words_on_line_zero = list(np.asarray(table["full_word"][:])[first_edges_on_line_zero])
-        assert first_full_words_on_line_zero == expected_first_full_words_on_line_zero
-
-        # The first four rows of line 5 (state 6 or -6) in full_words.npy.
-        # The latched word is what a coded port is read from: line 5 fires while lines 6, 1 and 0 are
-        # also high (99 = 64 + 32 + 2 + 1), which is the payload the neo path drops.
-        expected_first_full_words_on_line_five = [35, 67, 99, 3]
-        line_five = np.asarray(table["line_index"][:]) == 5
-        first_full_words_on_line_five = list(np.asarray(table["full_word"][:])[line_five][:4])
-        assert first_full_words_on_line_five == expected_first_full_words_on_line_five
-
-        # The pulses of line 0: a rise paired with the fall that follows it.
-        pulses = nwbfile.events["Pulses"]
-
-        # Line 0 has 3143 edges in states.npy and the first is a fall, so 1571 are rises and 1572 are falls.
-        # One pulse per rise, each closed by the fall that follows it.
-        expected_number_of_pulses = 1571
-        number_of_pulses = len(pulses)
-        assert number_of_pulses == expected_number_of_pulses
-
-        # The sample numbers of the first two rises over 30 kHz.
-        expected_first_pulse_timestamps = [728.707567, 729.707667]
-        first_pulse_timestamps = pulses["timestamp"][:2]
-        np.testing.assert_allclose(first_pulse_timestamps, expected_first_pulse_timestamps)
-
-        # The fall after the first rise comes 15002 samples later, half a second at 30 kHz.
-        expected_first_pulse_durations = [0.500067, 0.500067]
-        first_pulse_durations = pulses["duration"][:2]
-        np.testing.assert_allclose(first_pulse_durations, expected_first_pulse_durations, atol=1e-6)
+        nwbfile.read_io.close()
 
 
 class TestUnclosedInterval(EventsInterfaceTestMixin):
@@ -147,10 +123,32 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("ni_daq", "pulses")
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeB/TTL", "ProbeC/TTL")
-    expected_rows_per_table = {"NiDaq": 2173, "Pulses": 727}
-    expected_columns_per_table = {
-        "NiDaq": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
-        "Pulses": ("timestamp", "line_index", "line_change", "duration"),
+    # The final rise on line 0 has no matching fall before the recording stops.
+    expected_tables = {
+        "NiDaq": {
+            "row_count": 2173,
+            "columns": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+            "rows": {
+                0: (274311 / 30_000, 274311, 1, 0, "rising", 1),
+                1: (289312 / 30_000, 289312, -1, 0, "falling", 0),
+                2: (304314 / 30_000, 304314, 1, 0, "rising", 1),
+                3: (319315 / 30_000, 319315, -1, 0, "falling", 0),
+                4: (334317 / 30_000, 334317, 1, 0, "rising", 1),
+                2172: (22056434 / 30_000, 22056434, 1, 0, "rising", 1),
+            },
+        },
+        "Pulses": {
+            "row_count": 727,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (274311 / 30_000, 0, "rising", 289312 / 30_000 - 274311 / 30_000),
+                1: (304314 / 30_000, 0, "rising", 319315 / 30_000 - 304314 / 30_000),
+                2: (334317 / 30_000, 0, "rising", 349318 / 30_000 - 334317 / 30_000),
+                3: (364320 / 30_000, 0, "rising", 379321 / 30_000 - 364320 / 30_000),
+                4: (394323 / 30_000, 0, "rising", 409324 / 30_000 - 394323 / 30_000),
+                726: (22056434 / 30_000, 0, "rising", np.nan),
+            },
+        },
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -182,15 +180,7 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         number_of_falling_edges = edges.count("falling")
         assert number_of_falling_edges == expected_number_of_falling_edges
 
-        # One pulse per rise of line 0. The last rise has no fall after it, so that pulse has no duration.
-        pulses = nwbfile.events["Pulses"]
-
-        expected_number_of_pulses = 727
-        number_of_pulses = len(pulses)
-        assert number_of_pulses == expected_number_of_pulses
-
-        last_duration = pulses["duration"][-1]
-        assert np.isnan(last_duration)
+        nwbfile.read_io.close()
 
 
 class TestDefaultEdgesFromTwoRecordings(EventsInterfaceTestMixin):
@@ -202,10 +192,21 @@ class TestDefaultEdgesFromTwoRecordings(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("neuropix_pxi_100_probe_a_ap_ttl",)
     expected_event_sources = ("MessageCenter", "Neuropix-PXI-100_ProbeA-AP/TTL")
-    # Each recording has 320 edges in states.npy and no messages.
-    expected_rows_per_table = {"NeuropixPXI100ProbeAAPTTL": 640}
-    expected_columns_per_table = {
-        "NeuropixPXI100ProbeAAPTTL": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change"),
+    # Each recording has 320 edges in states.npy. Rows 319 and 320 straddle the recording break.
+    expected_tables = {
+        "NeuropixPXI100ProbeAAPTTL": {
+            "row_count": 640,
+            "columns": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change"),
+            "rows": {
+                0: (97099202 / 30_000, 97099202, 1, 0, "rising"),
+                1: (97116923 / 30_000, 97116923, -1, 0, "falling"),
+                2: (97170632 / 30_000, 97170632, 1, 0, "rising"),
+                3: (97188348 / 30_000, 97188348, -1, 0, "falling"),
+                4: (97244160 / 30_000, 97244160, 1, 0, "rising"),
+                319: (107192361 / 30_000, 107192361, -1, 0, "falling"),
+                320: (218484789 / 30_000, 218484789, 1, 0, "rising"),
+            },
+        },
     }
 
 
@@ -225,8 +226,21 @@ class TestLowIntervalsWithinEachRecording(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("low_intervals",)
     expected_event_sources = ("MessageCenter", "Neuropix-PXI-100_ProbeA-AP/TTL")
     # Each recording has 160 falling edges on line 0 in states.npy.
-    expected_rows_per_table = {"LowIntervals": 320}
-    expected_columns_per_table = {"LowIntervals": ("timestamp", "line_index", "line_change", "duration")}
+    expected_tables = {
+        "LowIntervals": {
+            "row_count": 320,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (97116923 / 30_000, 0, "falling", 97170632 / 30_000 - 97116923 / 30_000),
+                1: (97188348 / 30_000, 0, "falling", 97244160 / 30_000 - 97188348 / 30_000),
+                2: (97261878 / 30_000, 0, "falling", 97303877 / 30_000 - 97261878 / 30_000),
+                3: (97321592 / 30_000, 0, "falling", 97373802 / 30_000 - 97321592 / 30_000),
+                4: (97391520 / 30_000, 0, "falling", 97450941 / 30_000 - 97391520 / 30_000),
+                159: (107192361 / 30_000, 0, "falling", np.nan),
+                319: (228388025 / 30_000, 0, "falling", np.nan),
+            },
+        },
+    }
 
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
@@ -251,8 +265,20 @@ class TestMessages(EventsInterfaceTestMixin):
     )
     expected_temporal_alignment_keys = ("messages",)
     expected_event_sources = ("MessageCenter", "PXIe-6341/TTL", "ProbeA-AP/TTL", "ProbeA-LFP/TTL")
-    expected_rows_per_table = {"Messages": 1124}
-    expected_columns_per_table = {"Messages": ("timestamp", "sample_number", "text")}
+    # The first two messages share a sample number on the 30 kHz clock.
+    expected_tables = {
+        "Messages": {
+            "row_count": 1124,
+            "columns": ("timestamp", "sample_number", "text"),
+            "rows": {
+                0: (40195001 / 30_000, 40195001, "NP OPTO 5 2 1 blue 14"),
+                1: (40195001 / 30_000, 40195001, "NP OPTO 5 2 1 blue 14"),
+                2: (40235001 / 30_000, 40235001, "NP OPTO 5 2 1 blue 1"),
+                3: (40235001 / 30_000, 40235001, "NP OPTO 5 2 1 blue 1"),
+                4: (40274001 / 30_000, 40274001, "NP OPTO 5 2 1 blue 2"),
+            },
+        },
+    }
 
     def check_extracted_metadata(self, metadata: dict):
         expected_metadata = {
@@ -274,30 +300,6 @@ class TestMessages(EventsInterfaceTestMixin):
         events_metadata = metadata["Events"]
         assert events_metadata == expected_metadata
 
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        messages = nwbfile.events["Messages"]
-
-        # The rows of text.npy and sample_numbers.npy in the MessageCenter folder.
-        expected_number_of_messages = 1124
-        number_of_messages = len(messages)
-        assert number_of_messages == expected_number_of_messages
-
-        expected_first_texts = ["NP OPTO 5 2 1 blue 14", "NP OPTO 5 2 1 blue 14"]
-        first_texts = list(messages["text"][:2])
-        assert first_texts == expected_first_texts
-
-        expected_first_sample_numbers = [40195001, 40195001]
-        first_sample_numbers = list(messages["sample_number"][:2])
-        assert first_sample_numbers == expected_first_sample_numbers
-
-        # Each time is the sample number over the 30 kHz that structure.oebin declares for the Message Center.
-        expected_first_timestamps = [1339.833367, 1339.833367]
-        first_timestamps = messages["timestamp"][:2]
-        assert np.allclose(first_timestamps, expected_first_timestamps)
-
 
 class TestPreV06Layout(EventsInterfaceTestMixin):
     """A recording written before v0.6, which names the states array ``channel_states``, counts its
@@ -311,17 +313,27 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("rhythm_fpga",)
     # The recording also holds `Sync_Port-129.0/TTL_1`, written by a plugin and so not a source.
     expected_event_sources = ("Message_Center-904.0/TEXT_group_1", "Rhythm_FPGA-100.0/TTL_1")
-    expected_rows_per_table = {"RhythmFpga": 14}
-    expected_columns_per_table = {
-        "RhythmFpga": (
-            "timestamp",
-            "sample_number",
-            "open_ephys_state",
-            "line_index",
-            "line_change",
-            "full_word",
-            "lines_pattern",
-        ),
+    # The words in full_words.npy alternate between bit 7 set and all lines low.
+    expected_tables = {
+        "RhythmFpga": {
+            "row_count": 14,
+            "columns": (
+                "timestamp",
+                "sample_number",
+                "open_ephys_state",
+                "line_index",
+                "line_change",
+                "full_word",
+                "lines_pattern",
+            ),
+            "rows": {
+                0: (1046013 / 30_000, 1046013, 8, 7, "rising", 128, "10000000"),
+                1: (1046014 / 30_000, 1046014, -8, 7, "falling", 0, "00000000"),
+                2: (1053011 / 30_000, 1053011, 8, 7, "rising", 128, "10000000"),
+                3: (1053012 / 30_000, 1053012, -8, 7, "falling", 0, "00000000"),
+                4: (1060009 / 30_000, 1060009, 8, 7, "rising", 128, "10000000"),
+            },
+        },
     }
 
     def check_extracted_metadata(self, metadata: dict):
@@ -330,40 +342,6 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         expected_session_start_time = datetime(2021, 2, 15, 17, 20, 4)
         session_start_time = metadata["NWBFile"]["session_start_time"]
         assert session_start_time == expected_session_start_time
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        expected_number_of_tables = 1
-        number_of_tables = len(nwbfile.events)
-        assert number_of_tables == expected_number_of_tables
-
-        line7 = nwbfile.events["RhythmFpga"]
-
-        # The rows of channel_states.npy in the board's folder, all of them on line 7 (state 8 or -8).
-        expected_number_of_edges = 14
-        number_of_edges = len(line7)
-        assert number_of_edges == expected_number_of_edges
-
-        # The first rows of timestamps.npy, which holds samples: 1046013 samples at 30 kHz, the sampling rate
-        # the stream declares in structure.oebin.
-        expected_first_timestamps = [34.8671, 34.867133, 35.100367, 35.1004]
-        first_timestamps = line7["timestamp"][:4]
-        assert np.allclose(first_timestamps, expected_first_timestamps)
-
-        expected_first_line_changes = ["rising", "falling", "rising", "falling"]
-        first_line_changes = list(line7["line_change"][:4])
-        assert first_line_changes == expected_first_line_changes
-
-        # The first rows of full_words.npy, and each word again as the eight lines the stream declares.
-        expected_first_full_words = [128, 0, 128, 0]
-        first_full_words = list(line7["full_word"][:4])
-        assert first_full_words == expected_first_full_words
-
-        expected_first_lines_patterns = ["10000000", "00000000", "10000000", "00000000"]
-        first_lines_patterns = list(line7["lines_pattern"][:4])
-        assert first_lines_patterns == expected_first_lines_patterns
 
     def test_detected_changes_show_only_the_watched_line_in_the_pattern(self):
         # Line 7 is the highest of the eight declared lines, so it is the first character, and the other seven
@@ -415,30 +393,20 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
         "ProbeF-AP/TTL",
         "ProbeF-LFP/TTL",
     )
-    expected_rows_per_table = {"ProbeB": 20}
-    expected_columns_per_table = {
-        "ProbeB": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+    # The probe uses its own 30 kHz sample clock because the stream has no synchronized timestamps.
+    expected_tables = {
+        "ProbeB": {
+            "row_count": 20,
+            "columns": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+            "rows": {
+                0: (1552512 / 30_000, 1552512, 1, 0, "rising", 1),
+                1: (1553113 / 30_000, 1553113, -1, 0, "falling", 0),
+                2: (1553713 / 30_000, 1553713, 1, 0, "rising", 1),
+                3: (1554583 / 30_000, 1554583, -1, 0, "falling", 0),
+                4: (1556324 / 30_000, 1556324, 1, 0, "rising", 1),
+            },
+        },
     }
-
-    def check_read_nwb(self, nwbfile_path: str):
-        super().check_read_nwb(nwbfile_path=nwbfile_path)
-        nwbfile = read_nwb(nwbfile_path)
-
-        table = nwbfile.events["ProbeB"]
-
-        # The rows of sample_numbers.npy in the probe's TTL folder.
-        expected_number_of_events = 20
-        number_of_events = len(table)
-        assert number_of_events == expected_number_of_events
-
-        expected_first_sample_numbers = [1552512, 1553113, 1553713, 1554583]
-        first_sample_numbers = table["sample_number"][:4]
-        np.testing.assert_array_equal(first_sample_numbers, expected_first_sample_numbers)
-
-        # Each time is the sample number over the 30 kHz of the probe.
-        expected_first_timestamps = [51.7504, 51.770433, 51.790433, 51.819433]
-        first_timestamps = table["timestamp"][:4]
-        np.testing.assert_allclose(first_timestamps, expected_first_timestamps, atol=1e-6)
 
 
 class TestDefaultSkipsAStreamWithNoEvents(EventsInterfaceTestMixin):
@@ -457,9 +425,19 @@ class TestDefaultSkipsAStreamWithNoEvents(EventsInterfaceTestMixin):
     expected_temporal_alignment_keys = ("usb_6341_ttl",)
     expected_event_sources = ("MessageCenter", "USB-6341/TTL")
     # The board's folder holds five edges.
-    expected_rows_per_table = {"USB6341TTL": 5}
-    expected_columns_per_table = {
-        "USB6341TTL": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+    # Changes at the same sample number share the same full word.
+    expected_tables = {
+        "USB6341TTL": {
+            "row_count": 5,
+            "columns": ("timestamp", "sample_number", "open_ephys_state", "line_index", "line_change", "full_word"),
+            "rows": {
+                0: (30001 / 20_000, 30001, 1, 0, "rising", 7),
+                1: (30001 / 20_000, 30001, 3, 2, "rising", 7),
+                2: (40001 / 20_000, 40001, -1, 0, "falling", 12),
+                3: (40001 / 20_000, 40001, -2, 1, "falling", 12),
+                4: (40001 / 20_000, 40001, 4, 3, "rising", 12),
+            },
+        },
     }
 
 

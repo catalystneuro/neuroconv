@@ -12,6 +12,7 @@ import pytest
 from jsonschema.validators import Draft7Validator, validate
 from numpy.testing import assert_allclose, assert_array_equal
 from pynwb import TimeSeries, read_nwb
+from pynwb.event import EventsTable
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv import BaseDataInterface, NWBConverter
@@ -1893,23 +1894,16 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
     """Shared tests for the interfaces built on ``BaseEventsInterface``.
 
     A subclass sets ``data_interface_cls`` and ``interface_kwargs`` and inherits the schema, metadata and
-    round-trip tests of ``DataInterfaceTestMixin``, with ``check_read_nwb`` asserting what is true of every
-    events interface whatever its source: the written tables carry the times ``get_event_times`` reports.
-    A subclass may also set ``event_names`` to write under the names a user would give the types, in which
-    case the round trip runs, and is checked, under those names. Nothing here touches ``alignment``. Nothing
-    here reads the source directly either, so a subclass that wants to pin the actual times of its fixture
-    states them in its own ``check_read_nwb``, calling ``super().check_read_nwb`` first.
+    round-trip tests of ``DataInterfaceTestMixin``. For each written table, ``expected_tables`` gives the
+    ``row_count``, the ordered ``columns`` and the ``rows`` to check as tuples keyed by zero-based row index.
+    List the first five rows, or all rows if there are fewer. Include a later row only when it shows
+    something the first five miss, such as a pulse left open at a recording boundary.
+    A subclass may also set ``event_names`` to write and check the tables under user-supplied names.
     """
 
     expected_event_sources: tuple[str, ...] | None = None
 
-    # Stated by each test class as a literal dict of the table names the conversion writes to the number of rows
-    # in each, so an extra, a missing or a mis-sized table fails the round trip.
-    expected_rows_per_table: dict[str, int] | None = None
-
-    # Stated by each test class as a literal dict of the table names the conversion writes to the names of the
-    # columns of each, in the order they are written, so an extra or a missing column fails the round trip.
-    expected_columns_per_table: dict[str, tuple[str, ...]] | None = None
+    expected_tables: dict[str, dict] | None = None
 
     #: ``event_type_id`` to ``event_name``. Empty means the interface's own names are written.
     event_names: dict[str, str] = {}
@@ -1926,18 +1920,16 @@ class EventsInterfaceTestMixin(DataInterfaceTestMixin):
         event_types = events_metadata[self.interface.metadata_key]["event_types"]
         nwbfile = read_nwb(nwbfile_path)
 
-        assert (
-            self.expected_rows_per_table is not None
-        ), f"{type(self).__name__} must set `expected_rows_per_table` to the number of rows of each table it writes."
-        written_tables = {table_name: len(table) for table_name, table in nwbfile.events.items()}
-        assert written_tables == self.expected_rows_per_table
-
-        assert self.expected_columns_per_table is not None, (
-            f"{type(self).__name__} must set `expected_columns_per_table` to the column names of each table it "
-            "writes."
-        )
-        written_columns = {table_name: table.colnames for table_name, table in nwbfile.events.items()}
-        assert written_columns == self.expected_columns_per_table
+        assert self.expected_tables is not None, f"{type(self).__name__} must set `expected_tables`."
+        np.testing.assert_equal(set(nwbfile.events), set(self.expected_tables))
+        for table_name, expected in self.expected_tables.items():
+            table = nwbfile.events[table_name]
+            assert isinstance(table, EventsTable), f"{table_name} is a {type(table).__name__}, expected EventsTable."
+            np.testing.assert_equal(len(table), expected["row_count"], err_msg=f"{table_name} row count")
+            np.testing.assert_equal(table.colnames, expected["columns"], err_msg=f"{table_name} columns")
+            for row_index, expected_row in expected["rows"].items():
+                written_row = tuple(table[column][row_index] for column in table.colnames)
+                np.testing.assert_equal(written_row, expected_row, err_msg=f"{table_name} row {row_index}")
 
         for event_type_id in self.interface.get_event_type_ids():
             entry = event_types[event_type_id]

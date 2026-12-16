@@ -17,8 +17,13 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = MockEventsInterface
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
-    expected_rows_per_table = {"Events": 4}
-    expected_columns_per_table = {"Events": ("timestamp",)}
+    expected_tables = {
+        "Events": {
+            "row_count": 4,
+            "columns": ("timestamp",),
+            "rows": {0: (1 * 0.1,), 1: (2 * 0.1,), 2: (3 * 0.1,), 3: (4 * 0.1,)},
+        },
+    }
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -61,8 +66,6 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # describes it from event_description, which nothing here set: the table's description stays
         # empty rather than being generated from the source id.
         events = nwbfile.get_events_table("Events")
-        assert events.colnames == ("timestamp",)
-        assert len(events) == 4
         assert events.description == ""
 
     def test_event_type_with_no_events_writes_empty_table(self, tmp_path):

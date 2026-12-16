@@ -7,11 +7,8 @@ from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
-from pynwb import read_nwb
-from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import InscopixGpioEventsInterface
-from neuroconv.tools.nwb_helpers import configure_and_write_nwbfile
 from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
 
 try:
@@ -81,10 +78,30 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         "BNC Sync Output",
         "BNC Trigger Input",
     )
-    expected_rows_per_table = {"BncSyncOutput": 9, "Gpio2": 164}
-    expected_columns_per_table = {
-        "BncSyncOutput": ("timestamp", "line_change"),
-        "Gpio2": ("timestamp", "line_change", "duration"),
+    # The sync output gives frame clock rises. GPIO-2 gives the intervals above the lowest odor threshold.
+    expected_tables = {
+        "BncSyncOutput": {
+            "row_count": 9,
+            "columns": ("timestamp", "line_change"),
+            "rows": {
+                0: (0.171, "rising"),
+                1: (0.271, "rising"),
+                2: (0.371, "rising"),
+                3: (0.471, "rising"),
+                4: (0.571, "rising"),
+            },
+        },
+        "Gpio2": {
+            "row_count": 164,
+            "columns": ("timestamp", "line_change", "duration"),
+            "rows": {
+                0: (0.002, "rising", 0.003 - 0.002),
+                1: (0.005, "rising", 0.006 - 0.005),
+                2: (0.023, "rising", 0.024 - 0.023),
+                3: (0.028, "rising", 0.029 - 0.028),
+                4: (0.032, "rising", 0.033 - 0.032),
+            },
+        },
     }
 
     @pytest.fixture(autouse=True)
@@ -155,23 +172,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         )
 
         assert set(interface.get_metadata()["Events"]) == {"odor_session"}
-
-    def test_add_to_nwbfile(self, tmp_path):
-        """Only the two configured channels are written; the other 24 never appear."""
-        interface = InscopixGpioEventsInterface(
-            file_path=self.FILE_PATH, event_extraction_configuration=self.EVENT_EXTRACTION_CONFIGURATION
-        )
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        nwbfile_path = tmp_path / "test_inscopix_gpio_events.nwb"
-        configure_and_write_nwbfile(nwbfile=nwbfile, nwbfile_path=nwbfile_path, backend="hdf5")
-        read_nwbfile = read_nwb(path=nwbfile_path)
-
-        assert set(read_nwbfile.events) == {"BncSyncOutput", "Gpio2"}
-        # The frame clock is read at its rising edges, the odor code across its change points.
-        assert len(read_nwbfile.get_events_table("BncSyncOutput")) == 9
-        assert len(read_nwbfile.get_events_table("Gpio2")) == 164
 
     def test_unknown_channel_raises_at_construction(self):
         # The channel inventory is known at construction, so naming a channel the file does not have fails
