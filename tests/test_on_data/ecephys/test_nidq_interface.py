@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 
 import numpy as np
 import pytest
@@ -650,6 +651,7 @@ class TestSpikeGLXNIDQInterface(DataInterfaceTestMixin):
     """An analog group and the events derived from its channel, which one alignment of the board moves together."""
 
     data_interface_cls = SpikeGLXNIDQInterface
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"),
         analog_channel_groups={"lever": {"channels": ["XA3"]}},
