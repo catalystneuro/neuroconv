@@ -74,7 +74,7 @@ class TestAnalogDerivation:
             event_extraction_configuration={
                 "XA3": {
                     "event_source": "XA3",
-                    "signal_conditioning": {"binarize": counts_threshold},
+                    "signal_conditioning": {"binarize": {"stored_value": counts_threshold}},
                     "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
                 }
             },
@@ -105,7 +105,7 @@ class TestAnalogDerivation:
             event_extraction_configuration={
                 "XA3": {
                     "event_source": "XA3",
-                    "signal_conditioning": {"binarize": 550.0},
+                    "signal_conditioning": {"binarize": {"stored_value": 550.0}},
                     "event_detection": {"on_change": {"onset": "rising"}},
                 },
                 "XD0": {

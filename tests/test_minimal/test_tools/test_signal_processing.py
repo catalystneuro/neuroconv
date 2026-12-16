@@ -192,7 +192,7 @@ class TestConditionSignal:
     def test_a_given_cut_reads_an_analog_trace(self):
         """The other mode: a number, for a signal whose cut is a real experimental choice."""
         trace = np.array([0.1, 0.1, 2.0, 2.0, 4.0, 0.1])
-        assert_array_equal(_condition_signal(trace, {"binarize": 1.0}), np.array([0, 0, 1, 1, 1, 0]))
+        assert_array_equal(_condition_signal(trace, {"binarize": {"stored_value": 1.0}}), np.array([0, 0, 1, 1, 1, 0]))
 
     # A line at 48 and 64 carrying one sample at 55, between the levels. The slice keeps both levels, so
     # the midpoint derives the same cut from either while the mean does not, and the sample at 55 is
@@ -224,9 +224,9 @@ class TestConditionSignal:
         """
         trace = np.array([48.0, 56.0, 64.0])
 
-        assert_array_equal(_condition_signal(trace, {"binarize": 56.0}), np.array([0, 1, 1]))
+        assert_array_equal(_condition_signal(trace, {"binarize": {"stored_value": 56.0}}), np.array([0, 1, 1]))
         assert_array_equal(_condition_signal(trace, {"binarize": "midpoint"}), np.array([0, 1, 1]))
-        assert_array_equal(np.digitize(trace, [56.0]), _condition_signal(trace, {"binarize": 56.0}))
+        assert_array_equal(np.digitize(trace, [56.0]), _condition_signal(trace, {"binarize": {"stored_value": 56.0}}))
 
     def test_conditioning_returns_a_narrow_signed_integer(self):
         """The output is bounded and tiny while the arrays are whole recordings, so width is chosen.
@@ -239,7 +239,7 @@ class TestConditionSignal:
 
         assert _condition_signal(word, {"bits": [0]}).dtype == np.int8
         assert _condition_signal(word, {"bits": list(range(8))}).dtype == np.int16  # 255 needs two bytes
-        assert _condition_signal(word, {"binarize": 1.0}).dtype == np.int8
+        assert _condition_signal(word, {"binarize": {"stored_value": 1.0}}).dtype == np.int8
         assert _condition_signal(word, {"binarize": "midpoint"}).dtype == np.int8
 
     def test_a_derived_cut_does_not_overflow_the_signal_dtype(self):
@@ -269,7 +269,7 @@ class TestConditionSignal:
     def test_conditioning_preserves_length(self):
         """The contract detection depends on: sample indices must still address the caller's timestamps."""
         trace = np.array([0.1, 2.0, 4.0, 0.1, 2.0])
-        for conditioning in ({"binarize": 1.0}, {"binarize": "midpoint"}):
+        for conditioning in ({"binarize": {"stored_value": 1.0}}, {"binarize": "midpoint"}):
             assert _condition_signal(trace, conditioning).size == trace.size
         word = np.array([0, 1, 3, 2, 1], dtype="uint16")
         assert _condition_signal(word, {"bits": [0]}).size == word.size

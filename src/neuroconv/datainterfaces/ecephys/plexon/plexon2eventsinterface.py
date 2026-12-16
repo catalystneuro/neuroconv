@@ -30,7 +30,6 @@ class Plexon2EventsInterface(BaseEventsInterface):
             Path to the Plexon PL2 file.
         event_extraction_configuration : dict, optional
             Map an event type name to an entry with a native channel name under ``event_source``.
-            The source can be omitted if the file declares just one event channel.
             For a strobed-word channel, ``event_selection={"strobed_word": [65281]}`` keeps only the events
             with that word. Several words in the list keep events with any of them, and the entry is one event type
             named by its key; write one entry per word for several types. A word with no matches gives an

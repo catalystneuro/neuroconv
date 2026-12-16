@@ -621,14 +621,11 @@ class TestEventSourceResolution:
 
     def test_omitted_source_with_multiple_discovered_sources(self):
         configuration = {"requested": {}}
-        expected_error = (
-            "Event extraction entry 'requested' must specify 'event_source' because this recording has "
-            "multiple event sources. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']."
-        )
+        expected_error = "Invalid event_extraction_configuration['requested']: 'event_source' is a required property"
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
-    def test_omitted_source_uses_the_only_discovered_source(self):
+    def test_omitted_source_raises_when_only_one_source_is_discovered(self):
         class CameraRecording(MockEventsInterface):
             @classmethod
             def _get_event_source_info(cls, num_event_types):
@@ -636,11 +633,10 @@ class TestEventSourceResolution:
 
         configuration = {"requested": {}}
         schema = CameraRecording.get_source_schema()
-        assert Draft7Validator(schema).is_valid({"event_extraction_configuration": configuration})
-        expected_timestamps = CameraRecording().get_event_times("camera")
-        interface = CameraRecording(event_extraction_configuration=configuration)
-        np.testing.assert_array_equal(interface.get_event_times("requested"), expected_timestamps)
-        assert configuration == {"requested": {}}
+        assert not Draft7Validator(schema).is_valid({"event_extraction_configuration": configuration})
+        expected_error = "Invalid event_extraction_configuration['requested']: 'event_source' is a required property"
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            CameraRecording(event_extraction_configuration=configuration)
 
     def test_initialization_fails_when_input_has_no_event_sources(self):
         class MockInterfaceWithoutEventSources(MockEventsInterface):
@@ -727,7 +723,7 @@ class TestEventDetection:
         configuration = {
             "photodiode": {
                 "event_source": "analog",
-                "signal_conditioning": {"binarize": 2.5},
+                "signal_conditioning": {"binarize": {"stored_value": 2.5}},
                 "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         }
