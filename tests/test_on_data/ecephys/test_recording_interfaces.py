@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from platform import machine, python_version
 from sys import platform
 
@@ -70,6 +70,7 @@ class TestAlphaOmegaRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestAxonRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = AxonRecordingInterface
+    expected_session_start_time = datetime(2008, 4, 28, 14, 47, 33)
     expected_temporal_alignment_keys = ("axon_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "axon" / "File_axon_1.abf"))
     save_directory = OUTPUT_PATH
@@ -127,6 +128,7 @@ class TestAxonRecordingInterfaceExtracellular(RecordingExtractorInterfaceTestMix
     """Four lumbar ventral-root channels, the extracellular case the interface is for."""
 
     data_interface_cls = AxonRecordingInterface
+    expected_session_start_time = datetime(2024, 6, 6, 13, 34, 28)
     expected_temporal_alignment_keys = ("axon_recording_0",)
     interface_kwargs = dict(
         file_path=str(ECEPHY_DATA_PATH / "axon" / "extracellular_data" / "four_electrodes" / "24606005_SampleData.abf")
@@ -210,6 +212,7 @@ class TestBiocamRecordingInterface(RecordingExtractorInterfaceTestMixin):
 
 class TestBlackrockRecordingInterfaceNs5(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = BlackrockRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("blackrock_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns5"))
     save_directory = OUTPUT_PATH
@@ -224,6 +227,7 @@ class TestBlackrockRecordingInterfaceNs5(RecordingExtractorInterfaceTestMixin):
 
 class TestBlackrockRecordingInterfaceFileSpec2_3(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = BlackrockRecordingInterface
+    expected_session_start_time = datetime(2014, 1, 6, 20, 23, 5, 559000, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("blackrock_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "FileSpec2.3001.ns5"))
     save_directory = OUTPUT_PATH
@@ -235,15 +239,10 @@ class TestBlackrockRecordingInterfaceFileSpec2_3(RecordingExtractorInterfaceTest
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
 
-    def test_session_start_time_is_utc(self):
-        interface = BlackrockRecordingInterface(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "FileSpec2.3001.ns5"))
-        metadata = interface.get_metadata()
-
-        assert metadata["NWBFile"]["session_start_time"] == "2014-01-06T20:23:05.559000+00:00"
-
 
 class TestBlackrockRecordingInterfaceNs2(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = BlackrockRecordingInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("blackrock_recording_0",)
     interface_kwargs = dict(file_path=str(ECEPHY_DATA_PATH / "blackrock" / "blackrock_2_1" / "l101210-001.ns2"))
     save_directory = OUTPUT_PATH
@@ -1413,6 +1412,7 @@ class TestOpenEphysLegacyRecordingInterface(RecordingExtractorInterfaceTestMixin
 
 class TestOpenEphysRecordingInterfaceRouterLegacy(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysRecordingInterface
+    expected_session_start_time = datetime(2018, 10, 3, 13, 16, 50)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephys" / "OpenEphys_SampleData_1"))
     save_directory = OUTPUT_PATH
@@ -1426,6 +1426,7 @@ class TestOpenEphysRecordingInterfaceRouterLegacy(RecordingExtractorInterfaceTes
 
 class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_4_4(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysRecordingInterface
+    expected_session_start_time = datetime(2021, 2, 15, 17, 20, 4)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking"))
     save_directory = OUTPUT_PATH
@@ -1439,6 +1440,7 @@ class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_4_4(RecordingExtractor
 
 class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_5_3_Stream1(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 24, 15, 46, 56)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
@@ -1455,6 +1457,7 @@ class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_5_3_Stream1(RecordingE
 
 class TestOpenEphysRecordingInterfaceRouterBinaryVersion0_5_3_Stream2(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = OpenEphysRecordingInterface
+    expected_session_start_time = datetime(2020, 11, 24, 15, 46, 56)
     expected_temporal_alignment_keys = ("open_ephys_recording_0",)
     interface_kwargs = dict(
         folder_path=str(ECEPHY_DATA_PATH / "openephysbinary" / "v0.5.3_two_neuropixels_stream" / "Record_Node_107"),
