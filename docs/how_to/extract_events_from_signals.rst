@@ -465,31 +465,12 @@ edges to the other sample.
 Change-triggered events
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-When the hardware timestamps a line change or a strobe, NeuroConv uses the recorded time.
-Leave out ``signal_conditioning`` and ``timestamp_estimate`` for these digital events.
+Some acquisition systems record the time of each change on a digital line. If the source supports
+``on_change``, you can apply the same detection rules to these recorded changes as you would to a
+sampled line.
 
-With no operations, an entry on such a source writes one row per event. The ``line_changes`` source of
-the synthetic recording holds the changes of two lines:
-
-.. code-block:: python-console
-
-    >>> from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
-    >>> configuration = {"digital_input": {"event_source": "line_changes"}}
-    >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
-    >>> interface.create_nwbfile().events["DigitalInput"].to_dataframe().reset_index(drop=True)
-       timestamp  line_index line_change
-    0       0.05           1     falling
-    1       0.10           0      rising
-    2       0.15           0     falling
-    3       0.30           1      rising
-    4       0.40           0      rising
-    5       0.42           1     falling
-    6       0.45           0     falling
-    7       0.70           1      rising
-
-On sources that support ``on_change``, use ``lines`` to choose a line just as you would on a sampled
-port. With an ``end``, ``on_change`` pairs each onset with the next opposite change on that line
-within the same recording.
+Suppose line 1 goes high when a reward window opens and low when it closes. To get one event per
+reward window, pair each rise with the next fall on that line.
 
 .. code-block:: python-console
 
@@ -506,8 +487,12 @@ within the same recording.
     0        0.3           1      rising      0.12
     1        0.7           1      rising       NaN
 
-Line 1 falls at 0.05 s before any recorded rise. That change closes an event whose onset is not in
-the recording, and it is left out. Its last rise at 0.7 s has no fall after it and gets a ``NaN`` duration.
+In the synthetic recording, line 1 rises at 0.30 s and falls at 0.42 s. NeuroConv combines these
+two recorded changes into one reward window lasting 0.12 s. The window that opens at 0.70 s has
+no recorded end, so its duration is ``NaN``.
+
+Since the hardware already records the timestamps, ``signal_conditioning`` and
+``timestamp_estimate`` do not apply to these events.
 
 .. _events_selection:
 
