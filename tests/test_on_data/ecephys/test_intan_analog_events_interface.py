@@ -47,6 +47,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         }
     }
     data_interface_cls = IntanAnalogEventsInterface
+    expected_session_start_time = None
     expected_event_sources = (
         "ANALOG-IN-1",
         "ANALOG-IN-2",

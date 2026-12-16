@@ -16,6 +16,7 @@ TWO_TYPE_ROWS = [(1.0, "a"), (2.0, "b"), (3.0, "a"), (4.0, "b"), (5.0, "a")]
 
 class TestCSVEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = CSVEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("table",)
     expected_tables = {
         "Ttl": {"row_count": 4, "columns": ("timestamp",), "rows": {0: (1.5,), 1: (2.5,), 2: (3.5,), 3: (4.5,)}},

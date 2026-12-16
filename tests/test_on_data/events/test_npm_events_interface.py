@@ -22,6 +22,7 @@ NPM_EVENTS_PATH = OPHYS_DATA_PATH / "events_datasets" / "NPM"
 
 class TestNPMStringLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("table",)
     expected_tables = {
         "Pinknoise": {
@@ -82,6 +83,7 @@ class TestNPMStringLabels(EventsInterfaceTestMixin):
 
 class TestNPMNumericLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("table",)
     expected_tables = {
         "1": {
@@ -117,6 +119,7 @@ class TestNPMNumericLabels(EventsInterfaceTestMixin):
 
 class TestNPMBoolLabels(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("table",)
     expected_tables = {
         "False": {
@@ -156,6 +159,7 @@ class TestNPMBoolLabels(EventsInterfaceTestMixin):
 
 class TestNPMSingleEventType(EventsInterfaceTestMixin):
     data_interface_cls = NPMEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("table",)
     expected_tables = {
         "1": {

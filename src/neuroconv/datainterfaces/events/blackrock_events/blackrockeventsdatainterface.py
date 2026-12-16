@@ -268,7 +268,7 @@ class BlackrockEventsInterface(BaseEventsInterface):
         """
         metadata = super().get_metadata()
         if self._events.time_origin is not None:
-            metadata["NWBFile"]["session_start_time"] = self._events.time_origin.isoformat()
+            metadata["NWBFile"]["session_start_time"] = self._events.time_origin
         if self._events.comment:
             metadata["NWBFile"]["session_description"] = self._events.comment
 

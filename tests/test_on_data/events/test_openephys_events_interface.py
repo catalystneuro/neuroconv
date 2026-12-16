@@ -20,6 +20,9 @@ class TestDigitalLines(EventsInterfaceTestMixin):
     and one table of the pulses of line 0."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    # The computer clock of sync_messages.txt at the recording's start (06:41:36.435 UTC) minus the
+    # 727.8492 s the probe's count had reached, so the start is time zero of the event times.
+    expected_session_start_time = datetime(2023, 8, 31, 6, 29, 28, 585800, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
         event_extraction_configuration={
@@ -78,12 +81,6 @@ class TestDigitalLines(EventsInterfaceTestMixin):
         line_change_labels = columns["line_change"]["column_categories"]["labels"]
         assert line_change_labels == expected_line_change_labels
 
-        # The computer clock of sync_messages.txt at the recording's start (06:41:36.435 UTC) minus the
-        # 727.8492 s the probe's count had reached, so the start is time zero of the event times.
-        expected_session_start_time = datetime(2023, 8, 31, 6, 29, 28, 585800, tzinfo=timezone.utc)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
@@ -107,6 +104,9 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
     where such a line is lost."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    # Each recording writes its own sync_messages.txt, so the start time is experiment6's own, not
+    # experiment1's: its computer clock (18:25:28.909 UTC) minus the 8.5095 s the probe's count had reached.
+    expected_session_start_time = datetime(2022, 5, 3, 18, 25, 20, 399500, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephysbinary"
@@ -151,13 +151,6 @@ class TestUnclosedInterval(EventsInterfaceTestMixin):
         },
     }
 
-    def check_extracted_metadata(self, metadata: dict):
-        # Each recording writes its own sync_messages.txt, so the start time is experiment6's own, not
-        # experiment1's: its computer clock (18:25:28.909 UTC) minus the 8.5095 s the probe's count had reached.
-        expected_session_start_time = datetime(2022, 5, 3, 18, 25, 20, 399500, tzinfo=timezone.utc)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         super().check_read_nwb(nwbfile_path=nwbfile_path)
         nwbfile = read_nwb(nwbfile_path)
@@ -187,6 +180,7 @@ class TestDefaultEdgesFromTwoRecordings(EventsInterfaceTestMixin):
     """The default table includes every edge from both recordings of the probe stream."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    expected_session_start_time = datetime(2022, 2, 21, 22, 29, 52, 490933, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_without_sample_numbers",
     )
@@ -214,6 +208,7 @@ class TestLowIntervalsWithinEachRecording(EventsInterfaceTestMixin):
     """The last low interval of each recording stays open when recording stops before the next rise."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    expected_session_start_time = datetime(2022, 2, 21, 22, 29, 52, 490933, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_without_sample_numbers",
         event_extraction_configuration={
@@ -259,6 +254,7 @@ class TestMessages(EventsInterfaceTestMixin):
     """The Message Center stream: free text annotations, written as one table of messages."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    expected_session_start_time = datetime(2023, 8, 31, 6, 29, 28, 585800, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.6.x_neuropixels_with_sync",
         event_extraction_configuration={"messages": {"event_source": "MessageCenter"}},
@@ -306,6 +302,9 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
     timestamps in samples rather than seconds, and declares eight lines of which only line 7 fired."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    # Before v0.6, sync_messages.txt counts the computer clock in ticks without a date, so the start time
+    # is the date the GUI wrote in settings.xml, to the second and in local time.
+    expected_session_start_time = datetime(2021, 2, 15, 17, 20, 4)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH / "openephysbinary" / "v0.4.4.1_with_video_tracking",
         event_extraction_configuration={"rhythm_fpga": {"event_source": "Rhythm_FPGA-100.0/TTL_1"}},
@@ -336,13 +335,6 @@ class TestPreV06Layout(EventsInterfaceTestMixin):
         },
     }
 
-    def check_extracted_metadata(self, metadata: dict):
-        # Before v0.6, sync_messages.txt counts the computer clock in ticks without a date, so the start time
-        # is the date the GUI wrote in settings.xml, to the second and in local time.
-        expected_session_start_time = datetime(2021, 2, 15, 17, 20, 4)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
     def test_detected_changes_show_only_the_watched_line_in_the_pattern(self):
         # Line 7 is the highest of the eight declared lines, so it is the first character, and the other seven
         # are x. The first four changes of line 7 are the ones in check_read_nwb.
@@ -371,6 +363,7 @@ class TestUnsynchronizedStream(EventsInterfaceTestMixin):
     meaningless and only the sample numbers place them."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    expected_session_start_time = datetime(2024, 8, 7, 18, 4, 29, 790200, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephysbinary"
@@ -414,6 +407,7 @@ class TestDefaultSkipsAStreamWithNoEvents(EventsInterfaceTestMixin):
     table of the board's edges and no table for the Message Center."""
 
     data_interface_cls = OpenEphysBinaryEventsInterface
+    expected_session_start_time = datetime(2026, 11, 12, 20, 23, 3, 836950, tzinfo=timezone.utc)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephysbinary"

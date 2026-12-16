@@ -64,6 +64,7 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
     }
 
     data_interface_cls = InscopixGpioEventsInterface
+    expected_session_start_time = datetime(2025, 2, 27, 11, 25, 28, 935000, tzinfo=timezone.utc)
     interface_kwargs = dict(file_path=FILE_PATH, event_extraction_configuration=EVENT_EXTRACTION_CONFIGURATION)
     expected_temporal_alignment_keys = ("BNC Sync Output", "GPIO-2")
     expected_event_sources = (
@@ -153,10 +154,6 @@ class TestInscopixGpioOdorConcentrationStimulus(EventsInterfaceTestMixin):
         )
 
         metadata = interface.get_metadata()
-
-        assert metadata["NWBFile"]["session_start_time"] == datetime(
-            2025, 2, 27, 11, 25, 28, 935000, tzinfo=timezone.utc
-        )
 
         event_types = metadata["Events"]["inscopix_gpio_events"]["event_types"]
         assert set(event_types) == {"BNC Sync Output", "GPIO-2"}

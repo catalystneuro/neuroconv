@@ -28,6 +28,8 @@ class TestLineChangesOfDigitalWord(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = SpikeGLXNIDQEventsInterface
+    # fileCreateTime in the .meta of the stream.
+    expected_session_start_time = datetime(2024, 4, 11, 14, 40, 32)
     interface_kwargs = dict(folder_path=DIGITAL_ONLY_FOLDER)
     expected_temporal_alignment_keys = ("XD0_bit0",)
     expected_event_sources = ("XD0",)
@@ -48,11 +50,6 @@ class TestLineChangesOfDigitalWord(EventsInterfaceTestMixin):
     }
 
     def check_extracted_metadata(self, metadata: dict):
-        # fileCreateTime in the .meta of the stream.
-        expected_session_start_time = datetime(2024, 4, 11, 14, 40, 32)
-        session_start_time = metadata["NWBFile"]["session_start_time"]
-        assert session_start_time == expected_session_start_time
-
         expected_devices = {
             "spikeglx_nidq_device": {
                 "name": "NidqBoard",
@@ -89,6 +86,7 @@ class TestPeriodsAboveCutOfAnalogChannel(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = SpikeGLXNIDQEventsInterface
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
     interface_kwargs = dict(
         folder_path=BOTH_KINDS_FOLDER,
         event_extraction_configuration={

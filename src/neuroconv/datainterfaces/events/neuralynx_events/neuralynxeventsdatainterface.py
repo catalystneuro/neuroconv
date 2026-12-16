@@ -148,7 +148,7 @@ class NeuralynxEventsInterface(BaseEventsInterface):
         """
         metadata = super().get_metadata()
         if self._event_file.time_opened is not None:
-            metadata["NWBFile"]["session_start_time"] = self._event_file.time_opened.isoformat()
+            metadata["NWBFile"]["session_start_time"] = self._event_file.time_opened
         event_types = metadata["Events"][self.metadata_key]["event_types"]
         for event_type_id in self._get_events_data_dict():
             columns = {field: dict(column) for field, column in _COLUMNS.items()}

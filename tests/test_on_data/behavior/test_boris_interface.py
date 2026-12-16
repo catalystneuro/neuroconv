@@ -161,6 +161,7 @@ class TestBORISVersion1_6(BORISTestMixin):
     """Format 1.6: no `category` field on a behavior, and `modifiers` a flat comma-separated string."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2016, 1, 2, 9, 0)
     expected_event_sources = ("media observation", "live observation")
     # The media observation pairs forage at 2 and 11 seconds and rest at 11 and 24 seconds.
     expected_tables = {
@@ -206,7 +207,6 @@ class TestBORISVersion1_6(BORISTestMixin):
         assert bouts.bout_concurrency == "concurrent"
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2016, 1, 2, 9, 0, 0)
         # The observation's block sits under its own key, so several of them do not collide.
         assert metadata["Events"]["EventTables"]["boris_media_observation"] == {
             "table_name": "MediaObservation",
@@ -236,6 +236,7 @@ class TestBORISVersion4_0(BORISTestMixin):
     """Format 4.0: categories exist, modifiers are still a flat string, and times are in seconds."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2017, 1, 2, 8, 30)
     expected_event_sources = ("media observation", "live observation")
     # The media observation records three states for bird_one and two point events across both birds.
     expected_tables = {
@@ -273,7 +274,6 @@ class TestBORISVersion4_0(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="media observation")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2017, 1, 2, 8, 30, 0)
         assert metadata["Events"]["EventTables"]["boris_media_observation"] == {
             "table_name": "MediaObservation",
             "description": "Behaviors scored in BORIS observation 'media observation' (media).",
@@ -315,6 +315,7 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
     """The BORIS Android demo project: eleven behaviors, of which this observation scores a few."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2018, 5, 10, 15, 19)
     expected_event_sources = (
         "test1",
         "aaaa",
@@ -376,7 +377,6 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="test1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 5, 10, 15, 19, 0)
         assert metadata["Events"]["EventTables"]["boris_test1"] == {
             "table_name": "Test1",
             "description": "Behaviors scored in BORIS observation 'test1' (live).",
@@ -419,6 +419,7 @@ class TestBORISModifierSlots(BORISTestMixin):
     """All three modifier slot types. Every behavior scored here is a point behavior, so no bouts."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2024, 9, 18, 23, 53, 47)
     expected_event_sources = ("1", "paola", "aa")
     # Observation 1 records "1,2" in a single slot and "2|3" in two separate slots.
     expected_tables = {
@@ -468,7 +469,6 @@ class TestBORISModifierSlots(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 9, 18, 23, 53, 47)
         assert metadata["Events"]["EventTables"]["boris_1"] == {
             "table_name": "Observation1",
             "description": "Behaviors scored in BORIS observation '1' (live).",
@@ -549,6 +549,7 @@ class TestBORISMultiSubject(BORISTestMixin):
     """One observation carrying events from two named subjects, which is why subject is a column."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2016, 11, 27, 1, 57, 26)
     expected_event_sources = (
         "offset positif",
         "offset neg",
@@ -590,7 +591,6 @@ class TestBORISMultiSubject(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="observation #1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2016, 11, 27, 1, 57, 26)
         assert metadata["Events"]["EventTables"]["boris_observation_1"] == {
             "table_name": "Observation1",
             "description": "Behaviors scored in BORIS observation 'observation #1' (media).",
@@ -624,6 +624,7 @@ class TestBORISUntidyModifiers(BORISTestMixin):
     """Untidy declared values and the literal `None` token for a slot nobody answered."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2019, 2, 26, 10, 30, 23)
     expected_event_sources = ("test1 live",)
     # In test1 live, preserve the spaces in each answer and leave slots marked "None" empty.
     expected_tables = {
@@ -647,7 +648,6 @@ class TestBORISUntidyModifiers(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="test1 live")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2019, 2, 26, 10, 30, 23)
         assert metadata["Events"]["EventTables"]["boris_test1_live"] == {
             "table_name": "Test1Live",
             "description": "Behaviors scored in BORIS observation 'test1 live' (live).",
@@ -696,6 +696,7 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
     """
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2026, 1, 2, 10, 0)
     expected_event_sources = ("positive offset", "negative offset", "removed behaviors")
     # The positive offset is already in the stored times. Only Exploración has a declared state and a stop.
     expected_tables = {
@@ -754,7 +755,6 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
         assert len(behavior_module["PositiveOffsetBouts"].to_dataframe()) == 1
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2026, 1, 2, 10, 0, 0)
         # The only observation in the set whose coder wrote a description.
         assert metadata["NWBFile"]["session_description"] == "media starts 12.5 s after the observation clock"
         assert metadata["Events"]["EventTables"]["boris_positive_offset"] == {

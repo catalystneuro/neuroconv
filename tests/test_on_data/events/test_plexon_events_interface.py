@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import datetime, timezone
 from struct import pack, pack_into
 
 import numpy as np
@@ -16,6 +16,7 @@ TETRODE_PATH = PLX_PATH / "trode_layout" / "tetrode" / "spikes_wideband_field_po
 
 class TestPlexonEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = PlexonEventsInterface
+    expected_session_start_time = datetime(2013, 11, 20, 16, 4, 21)
     interface_kwargs = {"file_path": TETRODE_PATH}
     expected_temporal_alignment_keys = ("EVT01", "EVT02", "EVT03", "Strobed")
     expected_event_sources = ("EVT01", "EVT02", "EVT03", "Strobed")

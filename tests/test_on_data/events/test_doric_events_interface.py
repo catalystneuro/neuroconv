@@ -24,6 +24,8 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
     data_interface_cls = DoricEventsInterface
+    # Read from the file's "Created" HDF5 attribute.
+    expected_session_start_time = datetime(2024, 6, 24, 13, 58, 38)
     expected_event_sources = ("Camera1", "DigitalIO")
     # The six pulses on Camera1 each give a rise and a fall.
     expected_tables = {
@@ -41,16 +43,6 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
     }
     expected_temporal_alignment_keys = ("Camera1",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    @pytest.fixture
-    def interface(self):
-        return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self, interface):
-        metadata = interface.get_metadata()
-
-        # session_start_time is read from the file's "Created" HDF5 attribute.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
 
     def test_rising_detection_is_onset_only(self):
         """An onset with no end reads point events (onset timestamps only, no duration column)."""
@@ -103,6 +95,7 @@ class TestDoricEventsConfiguredIdleLine(EventsInterfaceTestMixin):
     # Camera1 is line 0 of its own source and carries six single-sample pulses.
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
     data_interface_cls = DoricEventsInterface
+    expected_session_start_time = datetime(2024, 6, 24, 13, 58, 38)
     expected_event_sources = ("Camera1", "DigitalIO")
     expected_tables = {
         "Camera1": {
@@ -145,6 +138,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "multi_line.doric"
     data_interface_cls = DoricEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("CAM1", "EXC1", "EXC2")
     # CAM1 and EXC1 start high. The first recorded transition on EXC2 is a rise.
     expected_tables = {
@@ -255,6 +249,8 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_traces" / "varied_intervals.doric"
     data_interface_cls = DoricEventsInterface
+    # Legacy files carry no root "Created" attribute.
+    expected_session_start_time = None
     expected_event_sources = ("DigitalIO",)
     # Five pulses on DI--O-1, using the shared Time(s) dataset.
     expected_tables = {
@@ -272,16 +268,6 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
     }
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    @pytest.fixture
-    def interface(self):
-        return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self, interface):
-        metadata = interface.get_metadata()
-
-        # Legacy files carry no root "Created" attribute, so session_start_time is not populated.
-        assert "session_start_time" not in metadata["NWBFile"]
 
     def test_unrecorded_line_raises(self):
         """``DI--O-1`` is line 0 of ``DigitalIO``, and the file records no other numbered line."""
