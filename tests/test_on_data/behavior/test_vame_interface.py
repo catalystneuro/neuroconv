@@ -55,6 +55,7 @@ class TestVameInterfaceMinimal(DataInterfaceTestMixin):
     """VameInterface with a single motif series and no optional inputs."""
 
     data_interface_cls = VameInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("vame_project",)
     interface_kwargs = dict(
         file_path=str(CONFIG_PATH),
@@ -89,6 +90,7 @@ class TestVameInterfaceFull(DataInterfaceTestMixin):
     """VameInterface with all optional inputs: latent vectors, community labels, config."""
 
     data_interface_cls = VameInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("vame_project",)
     interface_kwargs = dict(
         file_path=str(CONFIG_PATH),
@@ -134,6 +136,7 @@ class TestVameInterfaceWithStubTest(DataInterfaceTestMixin):
     """VameInterface with stub_test=True to verify frame truncation."""
 
     data_interface_cls = VameInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("vame_project",)
     interface_kwargs = dict(
         file_path=str(CONFIG_PATH),
@@ -165,6 +168,7 @@ class TestVameInterfaceMultipleAlgorithms(DataInterfaceTestMixin):
     """Single VameInterface with two MotifSeries (kmeans + hmm) in one VAMEProject."""
 
     data_interface_cls = VameInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("vame_project",)
     interface_kwargs = dict(
         file_path=str(CONFIG_PATH),
@@ -215,6 +219,7 @@ class TestVameInterfaceAutoDiscoverFilePaths(DataInterfaceTestMixin):
     """VameInterface with session_name auto-discovers all paths from the config."""
 
     data_interface_cls = VameInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("vame_project",)
     interface_kwargs = dict(
         file_path=str(CONFIG_PATH),

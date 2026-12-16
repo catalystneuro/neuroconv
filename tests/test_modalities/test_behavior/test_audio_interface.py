@@ -47,6 +47,7 @@ def create_audio_files(
 @pytest.mark.filterwarnings("ignore:`set_aligned_starting_time` is deprecated:FutureWarning")
 class TestAudioInterface(AudioInterfaceTestMixin):
     data_interface_cls = AudioInterface
+    expected_session_start_time = None
     conversion_options = dict(parent_container="acquisition")
     expected_temporal_alignment_keys = ("audio_test_audio_file_0",)
 

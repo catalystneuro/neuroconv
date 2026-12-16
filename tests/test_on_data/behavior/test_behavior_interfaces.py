@@ -35,6 +35,7 @@ except ImportError:
 
 class TestFicTracDataInterface(DataInterfaceTestMixin):
     data_interface_cls = FicTracDataInterface
+    expected_session_start_time = datetime(2023, 7, 24, 9, 30, 55, 440600, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "FicTrac" / "sample" / "sample-20230724_113055.dat"),
         configuration_file_path=str(BEHAVIOR_DATA_PATH / "FicTrac" / "sample" / "config.txt"),
@@ -42,10 +43,6 @@ class TestFicTracDataInterface(DataInterfaceTestMixin):
     expected_temporal_alignment_keys = ("fictrac",)
 
     save_directory = OUTPUT_PATH
-
-    def check_extracted_metadata(self, metadata: dict):
-        expected_session_start_time = datetime(2023, 7, 24, 9, 30, 55, 440600, tzinfo=timezone.utc)
-        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):  # This is currently structured to be file-specific
         configuration_metadata = (
@@ -105,16 +102,13 @@ class TestFicTracDataInterface(DataInterfaceTestMixin):
 
 class TestFicTracDataInterfaceWithRadius(DataInterfaceTestMixin):
     data_interface_cls = FicTracDataInterface
+    expected_session_start_time = datetime(2023, 7, 24, 9, 30, 55, 440600, tzinfo=timezone.utc)
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "FicTrac" / "sample" / "sample-20230724_113055.dat"), radius=1.0
     )
     expected_temporal_alignment_keys = ("fictrac",)
 
     save_directory = OUTPUT_PATH
-
-    def check_extracted_metadata(self, metadata: dict):
-        expected_session_start_time = datetime(2023, 7, 24, 9, 30, 55, 440600, tzinfo=timezone.utc)
-        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):  # This is currently structured to be file-specific
         configuration_metadata = (
@@ -182,6 +176,7 @@ class TestFicTracDataInterfaceTiming(TemporalAlignmentMixin):
 
 class TestMiniscopeInterface(DataInterfaceTestMixin):
     data_interface_cls = MiniscopeBehaviorInterface
+    expected_session_start_time = datetime(2021, 10, 7, 15, 3, 28, 635000)
     interface_kwargs = dict(folder_path=str(OPHYS_DATA_PATH / "imaging_datasets" / "Miniscope" / "C6-J588_Disc5"))
     save_directory = OUTPUT_PATH
 
@@ -204,7 +199,6 @@ class TestMiniscopeInterface(DataInterfaceTestMixin):
         cls.timestamps = _get_fused_timestamps(folder_path=str(folder_path), file_pattern="BehavCam*/timeStamps.csv")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 10, 7, 15, 3, 28, 635000)
         assert metadata["Behavior"]["Device"][0] == self.device_metadata
 
         image_series_metadata = metadata["Behavior"]["ImageSeries"][0]
@@ -250,6 +244,7 @@ class TestMiniscopeInterface(DataInterfaceTestMixin):
 
 class TestNeuralynxNvtInterface(DataInterfaceTestMixin):
     data_interface_cls = NeuralynxNvtInterface
+    expected_session_start_time = datetime(2023, 5, 15, 10, 35, 29)
     interface_kwargs = dict(file_path=str(BEHAVIOR_DATA_PATH / "neuralynx" / "test.nvt"))
     conversion_options = dict(add_angle=True)
     expected_temporal_alignment_keys = ("neuralynx_nvt",)
