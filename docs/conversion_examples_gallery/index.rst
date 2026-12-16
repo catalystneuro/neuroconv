@@ -162,6 +162,7 @@ Events
     Blackrock <events/blackrock_events>
     CSV <events/csv_events>
     Doric <events/doric_events>
+    EDF+ and BDF+ <events/edf_events>
     Inscopix GPIO <events/inscopix_gpio>
     Intan <events/intan_events>
     MedPC <events/medpc_events>
