@@ -197,3 +197,10 @@ Remember to group auxiliary channels by their unit types:
     # Convert all channel types to a single NWB file
     nwbfile_path = f"{path_to_save_nwbfile}"
     converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
+
+.. _edf_annotation_events:
+
+Annotation events
+^^^^^^^^^^^^^^^^^
+
+See how to :doc:`convert timestamped annotations <../events/edf_events>` from an EDF+ or BDF+ file.

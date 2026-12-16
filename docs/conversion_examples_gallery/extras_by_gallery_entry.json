@@ -76,6 +76,9 @@
   "events/doric_events.rst": {
     "extra": "doric_events"
   },
+  "events/edf_events.rst": {
+    "extra": null
+  },
   "events/inscopix_gpio.rst": {
     "extra": "inscopix"
   },
