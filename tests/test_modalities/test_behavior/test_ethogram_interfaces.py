@@ -67,8 +67,21 @@ class TestMockEthogramInterface(EthogramEventsInterfaceTestMixin):
     interface_kwargs = dict()
     expected_temporal_alignment_keys = ("Walking", "Grooming", "Glancing")
     expected_event_sources = ()
-    expected_rows_per_table = {"MockEthogramEvents": 7}
-    expected_columns_per_table = {"MockEthogramEvents": ("timestamp", "label", "duration")}
+    # Glances are point events. The last grooming bout never closes.
+    expected_tables = {
+        "MockEthogramEvents": {
+            "row_count": 7,
+            "columns": ("timestamp", "label", "duration"),
+            "rows": {
+                0: (0.5, "Glancing", np.nan),
+                1: (1.0, "Walking", 2.0),
+                2: (3.5, "Grooming", 1.0),
+                3: (4.0, "Glancing", np.nan),
+                4: (5.0, "Walking", 1.5),
+                6: (8.0, "Grooming", np.nan),
+            },
+        },
+    }
 
     def test_events_are_an_ethogram_record(self, setup_interface):
         nwbfile = mock_NWBFile()
@@ -79,9 +92,6 @@ class TestMockEthogramInterface(EthogramEventsInterfaceTestMixin):
         assert record.ethogram is nwbfile.processing["behavior"]["MockEthogram"]
         assert record.labeling_method == "manual"
         assert record.source_software == "MockScorer"
-        assert list(record["timestamp"][:]) == [0.5, 1.0, 3.5, 4.0, 5.0, 7.0, 8.0]
-        expected_labels = ["Glancing", "Walking", "Grooming", "Glancing", "Walking", "Glancing", "Grooming"]
-        assert list(record["label"][:]) == expected_labels
 
     def test_bouts_are_the_closed_states(self, setup_interface):
         nwbfile = mock_NWBFile()
