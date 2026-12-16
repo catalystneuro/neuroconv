@@ -319,7 +319,7 @@ class TestDefaultConversionSkipsEmptyEventVariables(EventsInterfaceTestMixin):
     }
 
 
-class TestTimestampBeyondSigned32BitRange(EventsInterfaceTestMixin):
+class TestEventTablePreservesTimestampFrom64BitTicks(EventsInterfaceTestMixin):
     """Write the full timestamp of an event beyond the signed 32-bit tick range."""
 
     data_interface_cls = NeuroExplorerEventsInterface
