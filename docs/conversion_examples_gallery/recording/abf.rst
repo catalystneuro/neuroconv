@@ -6,8 +6,6 @@ Convert intracellular electrophysiology recorded in Axon Binary Format (ABF) to 
 One interface instance corresponds to one channel: one electrode's recording in one ABF file. You tell it
 which recorded channel is the response and how it was clamped (the arguments are explained below). Combine
 several channels in a converter for a dual-patch or multi-file recording (see below).
-To include tags from the same recording, add one ``AxonEventsInterface`` per file, even when
-several electrodes share it. See :doc:`Axon tags <../events/axon_events>`.
 
 Install NeuroConv with the additional dependencies necessary for reading Axon Binary Format (ABF) data.
 
@@ -132,6 +130,12 @@ The example below combines two channels recorded in one file.
     >>>
     >>> nwbfile_path = f"{path_to_save_nwbfile}"  # This should be something like: "./saved_file.nwb"
     >>> converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
+
+Events
+~~~~~~
+
+To :doc:`convert tags <../events/axon_events>`, use one ``AxonEventsInterface`` per ABF file,
+even when several electrodes share the file.
 
 Legacy AbfInterface
 ~~~~~~~~~~~~~~~~~~~~
