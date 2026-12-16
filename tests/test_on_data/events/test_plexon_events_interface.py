@@ -84,7 +84,7 @@ def test_plexon_custom_header_name_and_timestamp_clock():
 
 def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path):
     file_path = tmp_path / "events.plx"
-    names = [(0, ""), (3, "0"), (4, "input"), (5, "input"), (6, "input_4"), (241, "card_two")]
+    names = [(0, ""), (3, "0"), (4, "input"), (5, "input"), (6, "input_4"), (257, "strobed")]
     header = bytearray(7504)
     header[:4] = b"PLEX"
     pack_into("<i", header, 4, 106)
@@ -92,31 +92,31 @@ def test_plexon_padded_events_repeated_words_and_native_name_collisions(tmp_path
     channel_headers = b"".join(pack("<32si260x", name.encode("ascii"), channel) for channel, name in names)
     blocks = b"".join(
         [
-            pack("<hHIhHhh8x", 4, 1, 11, 241, 65300, 1, 4),
-            pack("<hHIhHhh", 4, 1, 11, 241, 65281, 0, 0),
-            pack("<hHIhHhh", 4, 1, 11, 241, 65300, 0, 0),
+            pack("<hHIhHhh8x", 4, 1, 11, 257, 65300, 1, 4),
+            pack("<hHIhHhh", 4, 1, 11, 257, 65281, 0, 0),
+            pack("<hHIhHhh", 4, 1, 11, 257, 65300, 0, 0),
             pack("<hHIhHhh", 4, 1, 1000, 0, 0, 0, 0),
         ]
     )
     file_path.write_bytes(header + channel_headers + blocks)
 
     sources = PlexonEventsInterface.get_available_event_sources(file_path)
-    assert sources == ["0_0", "card_two"]
+    assert sources == ["0_0", "strobed"]
     interface = PlexonEventsInterface(file_path)
-    assert interface.get_event_type_ids() == ["0_0", "card_two"]
+    assert interface.get_event_type_ids() == ["0_0", "strobed"]
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile, metadata=interface.get_metadata())
     # Every timestamp is 2**32 + 11 ticks of the 1 MHz clock, past the 32-bit wrap.
     expected_timestamps = [4294.967307, 4294.967307, 4294.967307]
-    words = nwbfile.events["CardTwo"]
+    words = nwbfile.events["Strobed"]
     np.testing.assert_array_equal(words["timestamp"][:], expected_timestamps)
     np.testing.assert_array_equal(words["strobed_word"][:], [65300, 65281, 65300])
 
     interface = PlexonEventsInterface(
         file_path,
         event_extraction_configuration={
-            "strobes_65300": {"event_source": "card_two", "event_selection": {"strobed_word": [65300]}},
-            "strobes_65281": {"event_source": "card_two", "event_selection": {"strobed_word": [65281]}},
+            "strobes_65300": {"event_source": "strobed", "event_selection": {"strobed_word": [65300]}},
+            "strobes_65281": {"event_source": "strobed", "event_selection": {"strobed_word": [65281]}},
         },
     )
     assert interface.get_event_type_ids() == ["strobes_65300", "strobes_65281"]
