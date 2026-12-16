@@ -15,7 +15,7 @@ except ImportError:
 DATA_PATH = ECEPHY_DATA_PATH / "neuroexplorer"
 
 
-class TestPointEventsAndTextMarkers(EventsInterfaceTestMixin):
+class TestOneTablePerEventOrMarkerVariable(EventsInterfaceTestMixin):
     """Write one table per Event and Marker variable, retaining all four text marker fields."""
 
     data_interface_cls = NeuroExplorerEventsInterface
@@ -122,7 +122,7 @@ class TestPointEventsAndTextMarkers(EventsInterfaceTestMixin):
             assert interval_names == expected_interval_names
 
 
-class TestTextAndIntegerMarkerColumns(EventsInterfaceTestMixin):
+class TestMarkerColumnsPreserveTextAndIntegerTypes(EventsInterfaceTestMixin):
     """Write separate marker variables with their original text and integer fields."""
 
     data_interface_cls = NeuroExplorerEventsInterface
