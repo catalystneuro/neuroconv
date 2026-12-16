@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from neuroconv.datainterfaces import AxonEventsInterface
@@ -9,6 +11,8 @@ except ImportError:
     from setup_paths import ECEPHY_DATA_PATH
 
 TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
+# The text the writer library stored for the annotation tag of annotation_and_voice_uncompressed.abf.
+_ANNOTATION_TEXT = "Generated with abffio.dll: annotation text for tag 3"
 _TAG_COLUMNS = ("timestamp", "tag_type", "comment", "voice_tag_or_annotation_index", "annotation", "sweep_index")
 
 
@@ -19,8 +23,17 @@ class TestTimeAndCommentTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "time_and_comment.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 2}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    expected_tables = {
+        "Tags": {
+            "row_count": 2,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (3.357, "time", "", 0, "", 0),
+                1: (5.557, "comment", "clampex comment tag", 0, "", 0),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2026, 11, 7, 12, 45, 19, 384000)
 
 
 class TestABF1Tags(EventsInterfaceTestMixin):
@@ -30,8 +43,17 @@ class TestABF1Tags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "abf1.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 2}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    expected_tables = {
+        "Tags": {
+            "row_count": 2,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (173.9776, "comment", "+TGOT", 0, "", -1),
+                1: (294.8608, "comment", "-TGOT", 0, "", -1),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2016, 12, 5, 12, 40, 20, 701000)
 
 
 class TestABF2Tags(EventsInterfaceTestMixin):
@@ -41,8 +63,17 @@ class TestABF2Tags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "abf2.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 2}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    expected_tables = {
+        "Tags": {
+            "row_count": 2,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (173.9776, "comment", "+TGOT", 0, "", -1),
+                1: (294.8608, "comment", "-TGOT", 0, "", -1),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2016, 12, 5, 12, 40, 20, 701000)
 
 
 class TestExternalTags(EventsInterfaceTestMixin):
@@ -52,8 +83,18 @@ class TestExternalTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 16}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    # lTagTime 768694 and 15769166 at an fSynchTimeUnit of 10 µs.
+    expected_tables = {
+        "Tags": {
+            "row_count": 16,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (7.686940000000001, "external", "<External>", 0, "", -1),
+                15: (157.69166, "external", "<External>", 0, "", -1),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2019, 12, 12, 15, 13, 0, 720000)
 
 
 class TestVoiceCompressedTags(EventsInterfaceTestMixin):
@@ -63,8 +104,17 @@ class TestVoiceCompressedTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "voice_compressed.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 2}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    expected_tables = {
+        "Tags": {
+            "row_count": 2,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (3.137, "time", "", 0, "", 0),
+                1: (6.383, "voice", "<Voice Tag>", 0, "", 0),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2026, 11, 7, 12, 48, 6, 523000)
 
 
 class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
@@ -74,8 +124,19 @@ class TestAnnotationAndVoiceUncompressedTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 4}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    expected_tables = {
+        "Tags": {
+            "row_count": 4,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (0.5, "time", "", 0, "", 0),
+                1: (1.0, "comment", "comment tag", 0, "", 0),
+                2: (1.5, "voice", "<Voice Tag>", 0, "", 0),
+                3: (2.0, "annotation", "annotation tag", 0, _ANNOTATION_TEXT, 0),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2026, 11, 7, 12, 0)
 
 
 class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
@@ -85,8 +146,17 @@ class TestEpisodicInsideSweepTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 1}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    # lTagTime 144000 at an fSynchTimeUnit of 12.5 µs.
+    expected_tables = {
+        "Tags": {
+            "row_count": 1,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (1.7999999999999998, "comment", "C9, L3,  RMP -66.8 mv", 0, "", 0),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2019, 1, 22, 22, 22, 10, 750000)
 
 
 class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
@@ -96,8 +166,17 @@ class TestTimeInSamplesTwoChannelsTags(EventsInterfaceTestMixin):
     interface_kwargs = {"file_path": TAG_PATH / "time_in_samples_two_channels.abf"}
     expected_temporal_alignment_keys = ("tags",)
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"Tags": 1}
-    expected_columns_per_table = {"Tags": _TAG_COLUMNS}
+    # lTagTime 18432 counts samples of both channels at 10 kHz.
+    expected_tables = {
+        "Tags": {
+            "row_count": 1,
+            "columns": _TAG_COLUMNS,
+            "rows": {
+                0: (0.9216000000000001, "comment", "Digital Outputs => 00000001", 0, "", 0),
+            },
+        },
+    }
+    expected_session_start_time = datetime(2020, 7, 29, 17, 23, 23, 987000)
 
 
 class TestTagsSelectedByType(EventsInterfaceTestMixin):
@@ -115,13 +194,21 @@ class TestTagsSelectedByType(EventsInterfaceTestMixin):
     }
     expected_temporal_alignment_keys = ("time_tags", "comment_tags", "voice_tags", "annotation_tags")
     expected_event_sources = ("tags",)
-    expected_rows_per_table = {"TimeTags": 1, "CommentTags": 1, "VoiceTags": 1, "AnnotationTags": 1}
-    expected_columns_per_table = {
-        "TimeTags": _TAG_COLUMNS,
-        "CommentTags": _TAG_COLUMNS,
-        "VoiceTags": _TAG_COLUMNS,
-        "AnnotationTags": _TAG_COLUMNS,
+    expected_tables = {
+        "TimeTags": {"row_count": 1, "columns": _TAG_COLUMNS, "rows": {0: (0.5, "time", "", 0, "", 0)}},
+        "CommentTags": {
+            "row_count": 1,
+            "columns": _TAG_COLUMNS,
+            "rows": {0: (1.0, "comment", "comment tag", 0, "", 0)},
+        },
+        "VoiceTags": {"row_count": 1, "columns": _TAG_COLUMNS, "rows": {0: (1.5, "voice", "<Voice Tag>", 0, "", 0)}},
+        "AnnotationTags": {
+            "row_count": 1,
+            "columns": _TAG_COLUMNS,
+            "rows": {0: (2.0, "annotation", "annotation tag", 0, _ANNOTATION_TEXT, 0)},
+        },
     }
+    expected_session_start_time = datetime(2026, 11, 7, 12, 0)
 
 
 def test_untagged_file_raises():
