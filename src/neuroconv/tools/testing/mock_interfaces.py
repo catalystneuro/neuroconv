@@ -82,7 +82,7 @@ class MockInterface(BaseDataInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["NWBFile"]["session_start_time"] = session_start_time
         return metadata
 
@@ -152,7 +152,7 @@ class MockTimeSeriesInterface(BaseDataInterface):
             The metadata dictionary containing NWBFile and TimeSeries metadata.
         """
         metadata = super().get_metadata()
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["NWBFile"]["session_start_time"] = session_start_time
 
         # Add TimeSeries metadata using the metadata_key
@@ -398,7 +398,7 @@ class MockEventsInterface(BaseEventsInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
         for event_type_id in self.get_event_type_ids():
             # One branch per source, spelled out in full rather than composed from shared pieces:
@@ -870,7 +870,7 @@ class _MockSignalEncodedEventsInterface(BaseEventsInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         # Derived from the configuration, so metadata costs no signal generation, does not depend on a
         # plan existing, and lists exactly what will be written, including a line that never fired.
         for event_type_id in self.get_event_type_ids():
@@ -978,7 +978,7 @@ class MockBehavioralSegmentationInterface(BaseBehavioralSegmentationInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["Behavior"]["Ethograms"][self.metadata_key] = dict(
             name="MockEthogram",
             description="Mock behavior catalogue: one row per behavior id present in the labels.",
@@ -1052,7 +1052,7 @@ class MockEthogramInterface(BaseEthogramEventsInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["Behavior"]["Ethograms"][self.metadata_key] = dict(
             name="MockEthogram",
             description="Mock coding scheme.",
@@ -1362,7 +1362,7 @@ class MockRecordingInterface(BaseRecordingExtractorInterface):
             The metadata dictionary containing NWBFile metadata with session start time.
         """
         metadata = super().get_metadata(use_new_metadata_format=use_new_metadata_format)
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["NWBFile"]["session_start_time"] = session_start_time
         return metadata
 
@@ -1429,7 +1429,7 @@ class MockSortingInterface(BaseSortingExtractorInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata["NWBFile"]["session_start_time"] = session_start_time
         return metadata
 
@@ -1508,7 +1508,7 @@ class MockImagingInterface(BaseImagingExtractorInterface):
         self.photon_series_type = photon_series_type
 
     def get_metadata(self, *, use_new_metadata_format: bool = True) -> DeepDict:
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
         metadata = super().get_metadata(use_new_metadata_format=use_new_metadata_format)
         metadata["NWBFile"]["session_start_time"] = session_start_time
         if use_new_metadata_format:
@@ -1653,7 +1653,7 @@ class MockSegmentationInterface(BaseSegmentationExtractorInterface):
         )
 
     def get_metadata(self, *, use_new_metadata_format: bool = True) -> DeepDict:
-        session_start_time = datetime.now().astimezone()
+        session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
         if use_new_metadata_format:
             metadata = super().get_metadata(use_new_metadata_format=True)
@@ -1824,7 +1824,7 @@ class MockPoseEstimationInterface(BasePoseEstimationInterface):
     def get_metadata(self) -> DeepDict:
         """Name the objects after this interface's key and add what the mock pretends its source records."""
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
         container_name = self.metadata_key
         metadata["Pose"]["Skeletons"][self.metadata_key].update(
@@ -1937,7 +1937,7 @@ class MockMultiCameraPoseEstimationInterface(BaseMultiCameraPoseEstimationInterf
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         container_metadata = metadata["Pose"]["MultiCameraPoseEstimations"][self.metadata_key]
         container_metadata.update(
             description="Mock 3D keypoints triangulated from calibrated cameras.",
@@ -2015,7 +2015,7 @@ class MockExternalVideoInterface(ExternalVideoInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         return metadata
 
     def get_header_frame_counts(self) -> list[int]:
@@ -2083,7 +2083,7 @@ class MockAudioInterface(AudioInterface):
 
     def get_metadata(self) -> DeepDict:
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
         return metadata
 
     def _read_acoustic_series(self, file_path) -> tuple[float, np.ndarray]:
@@ -2227,7 +2227,7 @@ class MockIcephysInterface(BaseIcephysInterface):
             ``metadata_key`` and cross-linked the way a real icephys interface links them.
         """
         metadata = super().get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now().astimezone()
+        metadata["NWBFile"]["session_start_time"] = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
         name_suffix = to_camel_case(self.metadata_key)
         # The device identifies the amplifier, which runs share, so every instance meets at one registry entry

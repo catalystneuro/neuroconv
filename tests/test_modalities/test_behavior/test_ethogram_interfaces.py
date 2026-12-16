@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 
 import numpy as np
 import pytest
@@ -17,6 +18,7 @@ from neuroconv.tools.testing.data_interface_mixins import (
 
 class TestMockBehavioralSegmentationInterface(EthogramInterfaceTestMixin):
     data_interface_cls = MockBehavioralSegmentationInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict(num_samples=300, num_behaviors=4, seed=0)
     expected_temporal_alignment_keys = ("mock_behavioral_segmentation",)
 
@@ -64,6 +66,7 @@ class TestMockBehavioralSegmentationInterface(EthogramInterfaceTestMixin):
 
 class TestMockEthogramInterface(EthogramEventsInterfaceTestMixin):
     data_interface_cls = MockEthogramInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict()
     expected_temporal_alignment_keys = ("Walking", "Grooming", "Glancing")
     expected_event_sources = ()

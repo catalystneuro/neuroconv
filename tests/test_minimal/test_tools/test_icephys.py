@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 """Data-free tests of the shared icephys tools, driven by ``MockIcephysInterface``.
 
 These cover the format-independent machinery in ``neuroconv.tools.icephys``: the sweep ``TimeIntervals``
@@ -60,6 +62,7 @@ class TestMockIcephysInterfaceWithALongerStimulus(DataInterfaceTestMixin):
     stimulus has times of its own, so the shared alignment tests replace and remap them as well."""
 
     data_interface_cls = MockIcephysInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict(
         num_sweeps=2, sweep_duration=1.0, sampling_frequency=10.0, inter_sweep_interval=9.0, stimulus_duration=1.2
     )
@@ -76,6 +79,7 @@ class TestMockIcephysInterfaceWithAStimulusTemplate(DataInterfaceTestMixin):
     """A template's times are relative to its own start, so the shared alignment tests leave it where it is."""
 
     data_interface_cls = MockIcephysInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict(num_sweeps=2, sampling_frequency=10.0, stimulus_template_duration=1.0)
     expected_temporal_alignment_keys = ("mock",)
 

@@ -1212,6 +1212,7 @@ class TestDeepLabCutInterfaceFromMultiAnimalCSV(PoseEstimationInterfaceTestMixin
     """A multi-animal project writes a fourth header row, ``individuals``, between ``scorer`` and ``bodyparts``."""
 
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_metadata_key",)
     interface_kwargs = dict(
         file_path=str(
