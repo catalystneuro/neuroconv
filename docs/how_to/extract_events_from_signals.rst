@@ -5,9 +5,12 @@ How to Configure Event Extraction
 
 An events interface reads the events of a recording and writes each event type as a table in the NWB
 file. ``event_extraction_configuration`` is the argument that says which event types are written and how
-each one is obtained from the recording. This guide explains that argument on a synthetic recording. The
-page of each format in the :ref:`conversion gallery <conversion_gallery>` names the sources of that
-format and shows a conversion of real data.
+each one is obtained from the recording.
+
+We use ``MockEventsInterface`` so you can try the different configurations on a single recording
+that includes all four ways of storing events described below. Your own recording may support only
+some of these configurations. The page for your format in the :ref:`conversion gallery <conversion_gallery>`
+lists the available event sources and shows how to convert a real recording.
 
 This guide explains how to extract events from the sources in a recording. To learn how to name,
 describe, and organize those events into tables in the NWB file, see :ref:`annotate_events_metadata`.
@@ -15,26 +18,32 @@ describe, and organize those events into tables in the NWB file, see :ref:`annot
 How acquisition systems store events
 ------------------------------------
 
-An experiment cares about certain kinds of things that happen: a lever press, a reward delivery, the
-exposure of a camera frame. Each kind is an :dfn:`event type`, and each time it happens is an
-:dfn:`event`. An event has a timestamp, an optional duration and a payload. The payload is what was
-captured at that moment, and it can be empty. A :dfn:`payload field` is a named property of the events,
-and each event has a value for it. For example, ``outcome`` is a payload field and ``0`` is its value
-for one trial. The events of one event type differ only in their time, their duration and the values of
-the same payload fields.
+At its simplest, an :dfn:`event` is a point in time that has meaning in the context of an experiment.
+Think of the times a rat licks a spout, the times a reward is delivered, the onset of aggregation in
+a group of flies, the moment a rat presses a lever, and so on.
 
-These things reach the acquisition system through its inputs. A lever, a photodiode or the pulse of a
-camera is wired to one of them, and the program that runs the task writes messages of its own. An
-:dfn:`event source` is one input of the recording that holds events, under the name the format gives
-it: a digital port, an analog channel, a message stream.
+Licks, reward deliveries, aggregation onsets and lever presses are examples of :dfn:`event types`.
+If the rat licks the spout 20 times, you have 20 events of the same type, each with its own timestamp.
+To represent those licks, all you need is the set of timestamps and a description of what they
+mean in your experiment.
 
-Acquisition systems do not all write the same thing for an event source. Some store the signal of the
-input and leave the events to be found in it, and others write the events themselves. There are four
-storage forms. The picture after each one shows what the file holds, with the terms of this section in
-blue pointing at what they name.
+An event can also have a duration, such as the time the rat held the lever down. The acquisition
+system may record additional values with each event, such as which spout the rat licked or how much
+water it received as a reward. We call these values the :dfn:`payload` of the event. For example,
+if the rat can lick either of two spouts, ``side`` might be a :dfn:`payload field` with possible
+values ``"left"`` and ``"right"``.
 
-With :dfn:`analog signals`, the system stores the voltage of an analog channel at every sample. A lever
-press is a stretch where the voltage is high, and nothing in the file marks where it starts or ends.
+Where do you find those timestamps in a recording? One acquisition system might record the time of
+each lever press directly. Another might record the voltage across a switch on the lever, leaving
+you to work out when the rat pressed it.
+
+An :dfn:`event source` is an input or data stream from which you extract events. For example, if
+the lever is connected to analog channel 3, channel 3 is the event source and a lever press is the
+event type. In practice, acquisition systems store this information in four common ways.
+
+With :dfn:`analog signals`, the system stores the voltage of an analog channel at every sample. In
+the example below, the voltage is high while the rat holds the lever down. You can tell when the
+rat pressed and released the lever from the changes in voltage.
 
 .. image:: ../_static/images/events_storage_form_analog_signals.png
    :width: 760px
@@ -86,17 +95,25 @@ with its time and its values: a message, a comment, an array written by a behavi
          the column side as a payload field. The caption says that the task program wrote each event
          itself, with its time and the values that go with it.
 
-An acquisition system does not know what its inputs mean. It tells events apart by the event source
-they arrive on, by a value of a payload field, or by a change in a signal. The configuration is where
-you say which of those is an event type. It has one :dfn:`entry` per event type: a key and its
-settings. The key is the :dfn:`event type id`, the string that refers to that event type in the rest
-of NeuroConv.
+Even when the task program gives you a timestamp for every trial, you still have to decide which
+trials belong to the same event type. Take the highlighted trial at 0.2 s in the figure above.
+If you group trials by ``side``, it belongs with the trial at 0.1 s because both were on the left.
+If you group them by ``outcome``, it belongs with the trial at 0.4 s because both had an outcome
+of ``1``.
+
+With a digital port, you also need to know how the experiment was set up. Depending on how the
+lever was wired, a press might correspond to a rising or a falling edge on one line. In another
+setup, the task program might send a code for a lever press on several lines at once.
+
+Use ``event_extraction_configuration`` to tell NeuroConv how to extract the event types you want
+to track from the recorded data.
 
 The shape of a configuration
 ----------------------------
 
-A configuration is a dictionary with one entry per event type. The key is the event type id, and the
-entry says where the event type is read and which operations produce it:
+A configuration is a dictionary with one :dfn:`entry` per event type. The key you choose for each
+entry is the :dfn:`event type id`. Each entry must name the source in ``event_source``. The
+operations you specify depend on what the source stores and what you want to extract.
 
 .. code-block:: python
 
@@ -111,10 +128,7 @@ entry says where the event type is read and which operations produce it:
         # more event types
     }
 
-:ref:`A configuration replaces the defaults <events_complete_configuration>`, so list every event
-type you want to track, even if you expect zero matches.
-
-The three operations are applied in this order:
+NeuroConv applies the operations you specify in the following order.
 
 - ``signal_conditioning`` turns an analog trace into a line.
 - ``event_detection`` turns lines into events.
@@ -162,9 +176,27 @@ Find the example that best matches what your file stores, then follow the link t
      - :ref:`Selection <events_selection>`
 
 The operations and detection methods available depend on the source and how it was recorded.
-See the :ref:`conversion gallery <conversion_gallery>` for examples with real recordings.
 If an entry requests an unsupported operation, the interface raises an error at construction
 and lists the operations the source supports.
+
+What happens without a configuration?
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For some formats, you can omit ``event_extraction_configuration``. In that case, NeuroConv tries
+to follow the vendor's reader in deciding what counts as an event and how to group events. If there
+is no official reader, NeuroConv follows the way the file stores the events. The output may differ
+to accommodate the NWB format or to avoid costly reads. See the
+:ref:`conversion gallery <conversion_gallery>` for the defaults of each format.
+
+For example, suppose you connected the lever to a sampled digital line. By default, NeuroConv
+reports both rising and falling edges because it cannot tell which one means the rat pressed the
+lever. If the line never changes during the session, you get no table for that line. NeuroConv
+omits empty event tables by default.
+
+For reproducible extraction across sessions, use the same configuration to specify the sources,
+event type keys and rules for detecting and selecting events. Your configuration replaces the
+defaults, so list every event type you want to track, even if you expect zero matches. See
+:ref:`why an empty table and a missing table mean different things <events_complete_configuration>`.
 
 Choose an event source
 ----------------------
@@ -215,9 +247,6 @@ gives ``unused_input`` an empty table.
     >>> interface = MockEventsInterface(event_extraction_configuration=configuration)
     >>> interface.get_event_times("unused_input").size
     0
-
-The default is usually one table per source that has events. Some interfaces require a configuration.
-The gallery page for each format describes its default.
 
 Without a configuration, an interface may need to read the recording to determine which sources have
 events. This can be slow on long recordings. With an explicit configuration, NeuroConv attempts to
@@ -670,9 +699,8 @@ Limitations and gotchas
 
 .. _events_complete_configuration:
 
-A configuration is the complete list of event types
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
+Empty and missing event tables
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 When you supply ``event_extraction_configuration``, NeuroConv writes only the event types you list.
 It gives no warning about sources you leave out.
 
