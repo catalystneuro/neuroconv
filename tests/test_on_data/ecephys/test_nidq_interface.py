@@ -17,6 +17,17 @@ if not ECEPHY_DATA_PATH.exists():
     pytest.fail(f"No folder found in location: {ECEPHY_DATA_PATH}!")
 
 
+def test_nidq_interface_is_deprecated():
+    folder_path = ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"
+
+    expected_warning = (
+        "SpikeGLXNIDQInterface is deprecated and will be removed in v0.13.0. Use SpikeGLXNIDQAnalogInterface for "
+        "the analog channels of the board and SpikeGLXNIDQEventsInterface for its events."
+    )
+    with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
+        SpikeGLXNIDQInterface(folder_path=folder_path)
+
+
 def test_nidq_digital_data(tmp_path):
     """The default digital path derives every line of the XD0 word into its own EventsTable.
 

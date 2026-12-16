@@ -9,6 +9,10 @@ from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv import ConverterPipe, NWBConverter
 from neuroconv.converters import SortedSpikeGLXConverter, SpikeGLXConverterPipe
+from neuroconv.datainterfaces import (
+    SpikeGLXNIDQAnalogInterface,
+    SpikeGLXNIDQEventsInterface,
+)
 from neuroconv.tools.testing.mock_interfaces import MockSortingInterface
 from neuroconv.utils import load_dict_from_file
 
@@ -60,13 +64,13 @@ def assert_single_probe_nwb_structure(nwbfile_path: Path, expected_session_start
 
         assert "ElectricalSeriesImec0AP" in nwbfile.acquisition
         assert "ElectricalSeriesImec0LF" in nwbfile.acquisition
-        assert "TimeSeriesNIDQ" in nwbfile.acquisition
+        assert "TimeSeriesNidqAnalog" in nwbfile.acquisition
 
         # Sync channels are included by default (one per probe)
         assert len(nwbfile.acquisition) == 4
 
         assert "NeuropixelsImec0" in nwbfile.devices
-        assert "NIDQBoard" in nwbfile.devices
+        assert "NidqBoard" in nwbfile.devices
         assert len(nwbfile.devices) == 2
 
         assert "NeuropixelsImec0" in nwbfile.electrode_groups
@@ -123,7 +127,7 @@ class TestSingleProbeSpikeGLXConverter:
                 "device_model_metadata_key": "imec_PRB_1_4_0480_1",
             },
             "spikeglx_nidq_device": {
-                "name": "NIDQBoard",
+                "name": "NidqBoard",
                 "description": "A NIDQ board used in conjunction with SpikeGLX.",
             },
         }
@@ -392,6 +396,33 @@ def test_sync_line_events_of_each_probe():
     expected_imec2_timestamps = [(22 + 18) / 30_000]
     imec2_timestamps = list(nwbfile.events["Imec2Sync"]["timestamp"][:])
     assert imec2_timestamps == expected_imec2_timestamps
+
+
+def test_nidq_board_is_read_by_an_analog_and_an_events_interface():
+    """The converter reads the analog channels of the board under the key `nidq` and its events under `nidq_events`."""
+    converter = SpikeGLXConverterPipe(folder_path=SPIKEGLX_PATH / "Noise4Sam_g0", streams=["nidq"])
+
+    assert list(converter.data_interface_objects) == ["nidq", "nidq_events"]
+    assert isinstance(converter.data_interface_objects["nidq"], SpikeGLXNIDQAnalogInterface)
+    assert isinstance(converter.data_interface_objects["nidq_events"], SpikeGLXNIDQEventsInterface)
+
+    nwbfile = converter.create_nwbfile(conversion_options=dict(nidq=dict(stub_test=True)))
+
+    # The digital word of this recording never changes, so it has no events table
+    assert list(nwbfile.acquisition) == ["TimeSeriesNidqAnalog"]
+    assert list(nwbfile.devices) == ["NidqBoard"]
+
+
+def test_nidq_board_without_analog_channels_has_only_the_events_interface():
+    converter = SpikeGLXConverterPipe(folder_path=SPIKEGLX_PATH / "DigitalChannelTest_g0")
+
+    assert list(converter.data_interface_objects) == ["nidq_events"]
+
+    nwbfile = converter.create_nwbfile()
+
+    assert list(nwbfile.events) == ["NidqXD0Bit0"]
+    assert len(nwbfile.events["NidqXD0Bit0"]) == 326
+    assert list(nwbfile.devices) == ["NidqBoard"]
 
 
 def test_electrode_table_writing(tmp_path):

@@ -55,7 +55,7 @@ class TestLineChangesOfDigitalWord(EventsInterfaceTestMixin):
 
         expected_devices = {
             "spikeglx_nidq_device": {
-                "name": "NIDQBoard",
+                "name": "NidqBoard",
                 "description": "A NIDQ board used in conjunction with SpikeGLX.",
             },
         }
@@ -306,7 +306,7 @@ def test_board_is_written_as_a_device_from_its_metadata_entry():
 
     nwbfile = mock_NWBFile()
     interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-    assert set(nwbfile.devices) == {"NIDQBoard"}
+    assert set(nwbfile.devices) == {"NidqBoard"}
 
     metadata_without_device = interface.get_metadata()
     del metadata_without_device["Devices"]["spikeglx_nidq_device"]

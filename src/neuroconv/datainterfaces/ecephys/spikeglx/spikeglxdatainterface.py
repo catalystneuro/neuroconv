@@ -84,7 +84,8 @@ class SpikeGLXRecordingInterface(BaseRecordingExtractorInterface):
 
         if stream_id == "nidq":
             raise ValueError(
-                "SpikeGLXRecordingInterface is not designed to handle nidq files. Use SpikeGLXNIDQInterface instead"
+                "SpikeGLXRecordingInterface is not designed to handle nidq files. Use SpikeGLXNIDQAnalogInterface for "
+                "the analog channels and SpikeGLXNIDQEventsInterface for the events instead"
             )
 
         if "SYNC" in stream_id:
