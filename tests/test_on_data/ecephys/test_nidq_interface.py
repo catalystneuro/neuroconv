@@ -642,7 +642,7 @@ class TestSpikeGLXNIDQInterface(DataInterfaceTestMixin):
         event_extraction_configuration={
             "XA3": {
                 "event_source": "XA3",
-                "signal_conditioning": {"binarize": 550.0},
+                "signal_conditioning": {"binarize": {"stored_value": 550.0}},
                 "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         },
@@ -680,7 +680,7 @@ def test_event_type_with_the_temporal_alignment_key_of_an_analog_group_raises():
     event_extraction_configuration = {
         "spikeglx_nidq_nidq_analog_0": {
             "event_source": "XA3",
-            "signal_conditioning": {"binarize": 550.0},
+            "signal_conditioning": {"binarize": {"stored_value": 550.0}},
             "event_detection": {"on_change": {"onset": "rising"}},
         }
     }
@@ -708,7 +708,7 @@ def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
     )
     with pytest.warns(FutureWarning, match=re.escape(expected_warning)):
         interface = SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration=detection_configuration)
-    assert interface._events_interface.get_event_type_source_ids() == ["XD0_bit0_rising", "camera_exposure"]
+    assert interface._events_interface.get_event_type_ids() == ["XD0_bit0_rising", "camera_exposure"]
 
     from pynwb.testing.mock.file import mock_NWBFile
 
@@ -720,6 +720,30 @@ def test_nidq_detection_configuration_is_deprecated_and_keeps_its_identifiers():
     assert len(nwbfile.events["XD0Bit0Rising"]) == 163
     assert nwbfile.events["CameraExposure"].colnames == ("timestamp", "line_index", "line_change", "duration")
     assert len(nwbfile.events["CameraExposure"]) == 163
+
+
+def test_nidq_detection_configuration_keeps_a_numeric_cut_on_the_stored_values():
+    """The released shape gives a cut as a bare number, which reads the same as ``{"stored_value": 550.0}``."""
+    folder_path = ECEPHY_DATA_PATH / "spikeglx" / "Noise4Sam_g0"
+    detection_configuration = {
+        "XA3": [{"signal_conditioning": {"binarize": 550.0}, "detection": "high_period", "event_name": "lever"}]
+    }
+    with pytest.warns(FutureWarning, match="'detection_configuration' is deprecated"):
+        interface = SpikeGLXNIDQInterface(folder_path=folder_path, detection_configuration=detection_configuration)
+
+    from pynwb.testing.mock.file import mock_NWBFile
+
+    nwbfile = mock_NWBFile()
+    interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
+    table = nwbfile.events["Lever"]
+
+    # XA3 is noise with exactly one sample at or above 550, at 11.1225312 s on the recording's clock
+    expected_timestamps = [11.1225312]
+    assert table["timestamp"][:] == pytest.approx(expected_timestamps)
+
+    # One sample wide at the board's sampling rate
+    expected_durations = [1 / interface.recording_extractor.get_sampling_frequency()]
+    assert table["duration"][:] == pytest.approx(expected_durations)
 
 
 def test_nidq_unrecorded_line_raises():

@@ -107,10 +107,10 @@ class TestTagsSelectedByType(EventsInterfaceTestMixin):
     interface_kwargs = {
         "file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf",
         "event_extraction_configuration": {
-            "time_tags": {"event_selection": {"tag_type": ["time"]}},
-            "comment_tags": {"event_selection": {"tag_type": ["comment"]}},
-            "voice_tags": {"event_selection": {"tag_type": ["voice"]}},
-            "annotation_tags": {"event_selection": {"tag_type": ["annotation"]}},
+            "time_tags": {"event_source": "tags", "event_selection": {"tag_type": ["time"]}},
+            "comment_tags": {"event_source": "tags", "event_selection": {"tag_type": ["comment"]}},
+            "voice_tags": {"event_source": "tags", "event_selection": {"tag_type": ["voice"]}},
+            "annotation_tags": {"event_source": "tags", "event_selection": {"tag_type": ["annotation"]}},
         },
     }
     expected_temporal_alignment_keys = ("time_tags", "comment_tags", "voice_tags", "annotation_tags")

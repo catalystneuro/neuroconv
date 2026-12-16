@@ -11,7 +11,7 @@ recorded during acquisition, including tags between sweeps. All tags go in one e
     >>> from neuroconv.datainterfaces import AxonEventsInterface
     >>> file_path = f"{ECEPHY_DATA_PATH}/axon/intracellular_data/tags/time_and_comment.abf"
     >>> interface = AxonEventsInterface(file_path=file_path)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['tags']
     >>> interface.run_conversion(nwbfile_path=f"{path_to_save_nwbfile}")
 
@@ -20,7 +20,7 @@ selected type with no matching tags produces an empty table.
 
 .. code-block:: python
 
-    >>> configuration = {"comment_tags": {"event_selection": {"tag_type": ["comment"]}}}
+    >>> configuration = {"comment_tags": {"event_source": "tags", "event_selection": {"tag_type": ["comment"]}}}
     >>> interface = AxonEventsInterface(file_path=file_path, event_extraction_configuration=configuration)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['comment_tags']

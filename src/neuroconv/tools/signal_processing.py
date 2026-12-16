@@ -93,9 +93,9 @@ def _condition_signal(trace: np.ndarray, signal_conditioning: dict) -> np.ndarra
         - ``{"bits": [i]}`` selects a bit position out of a packed integer word, giving that wire's
           ``0``/``1`` line. Several positions are read together, least-significant first, as one coded
           value; the configuration grammar defers that reading pending its strobe guard.
-        - ``{"binarize": c}`` cuts at the number you give, and ``{"binarize": "midpoint"}`` at
-          ``(min + max) / 2``, derived from the data. Bands are half-open, so a sample sitting exactly on
-          the cut belongs above it, which is ``np.digitize``'s convention.
+        - ``{"binarize": {"stored_value": c}}`` cuts at ``c`` on the scale of the stored samples, and
+          ``{"binarize": "midpoint"}`` at ``(min + max) / 2``, derived from the data. Bands are half-open,
+          so a sample sitting exactly on the cut belongs above it, which is ``np.digitize``'s convention.
 
         Required. A signal that is already a line takes ``{"binarize": "midpoint"}``, which cuts strictly
         between its two levels whatever they are, so the caller need not know them.
@@ -191,6 +191,8 @@ def _binarize(trace: np.ndarray, cut) -> np.ndarray:
         # where `min + max` in the native dtype would wrap (a uint8 line at 128 and 224 would cut at 48,
         # putting every sample high and finding nothing).
         cut = (trace.min().item() + trace.max().item()) / 2
+    else:
+        cut = cut["stored_value"]
     # At or above, not above, which is np.digitize's convention for a bin edge.
     #
     # int8 rather than the bare boolean: np.diff on a boolean array computes `!=`, so every transition

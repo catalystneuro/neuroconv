@@ -167,7 +167,7 @@ as the recording interface is not shifted, and that is the usual arrangement: on
 because everything else is wired into it, and every other stream is expressed in its clock. If you do shift
 the recording, shift it before you read the pulses, so they come back with the shift included.
 
-What goes in ``detection_configuration`` is :ref:`how a signal becomes a line <events_conditioning>` and
+What goes in ``event_extraction_configuration`` is :ref:`how a signal becomes a line <events_conditioning>` and
 :ref:`how a line becomes events <events_detection>`.
 
 A free-running camera

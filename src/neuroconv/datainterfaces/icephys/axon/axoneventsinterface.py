@@ -36,7 +36,7 @@ class AxonEventsInterface(BaseEventsInterface):
         file_path : FilePath
             Axon Binary Format file containing the tags.
         event_extraction_configuration : dict, optional
-            Named extraction entries. Each reads the file-wide source ``tags``, which may be omitted.
+            Named extraction entries. Each entry must set ``event_source`` to ``"tags"``.
             Use ``event_selection`` to keep only the tags with some payload value, for example
             ``{"tag_type": ["comment"]}``. One entry is one event type.
         metadata_key : str, optional
@@ -76,10 +76,10 @@ class AxonEventsInterface(BaseEventsInterface):
         }
         configuration = self._configuration
         if configuration is None:
-            configuration = {"tags": {}}
+            configuration = {"tags": {"event_source": "tags"}}
         events_by_entry = {
             entry_name: _EventsData(
-                event_type_source_id=entry_name,
+                event_type_id=entry_name,
                 timestamps=tags["time_in_seconds"],
                 payload=payload,
                 missing_values=_MISSING_VALUES,
@@ -102,7 +102,7 @@ class AxonEventsInterface(BaseEventsInterface):
             "sweep_index": "Index of the sweep containing the tag, or -1 outside recorded sweeps.",
         }
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for identifier in self.get_event_type_source_ids():
+        for identifier in self.get_event_type_ids():
             columns = {field: {"column_name": field, "description": text} for field, text in descriptions.items()}
             event_types[identifier] = {
                 "event_name": identifier,

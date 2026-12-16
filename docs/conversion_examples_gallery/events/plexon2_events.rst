@@ -21,7 +21,7 @@ also keeps every captured value in the ``strobed_word`` column.
     ...     / "spikes_wideband_field_potentials_auxiliary_and_events.pl2"
     ... )
     >>> interface = Plexon2EventsInterface(file_path=file_path)
-    >>> interface.get_event_type_source_ids()
+    >>> interface.get_event_type_ids()
     ['EVT01', 'EVT02', 'EVT03', 'Strobed']
 
     >>> metadata = interface.get_metadata()

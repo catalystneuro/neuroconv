@@ -79,12 +79,12 @@ is how many of them are open, so nothing is lost.
     ...     # An odor-concentration stimulus, cut at two boundaries worth telling apart.
     ...     "odor_low": {
     ...         "event_source": "GPIO-2",
-    ...         "signal_conditioning": {"binarize": 136},
+    ...         "signal_conditioning": {"binarize": {"stored_value": 136}},
     ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ...     "odor_high": {
     ...         "event_source": "GPIO-2",
-    ...         "signal_conditioning": {"binarize": 192},
+    ...         "signal_conditioning": {"binarize": {"stored_value": 192}},
     ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
     ...     },
     ... }

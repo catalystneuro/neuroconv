@@ -776,13 +776,14 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
         }
 
 
-def test_time_offset_is_read_and_applied():
-    """The observation's declared shift reaches the written times, and nothing else is mistaken for it.
+def test_stored_times_already_include_the_time_offset():
+    """The stored event times are written as they are, since BORIS already added the observation's offset.
 
-    BORIS has two unrelated offsets. An observation's ``time offset`` shifts the whole observation, which
-    is what an alignment offset is. The per-player offsets in ``media_info`` align two simultaneous
-    players against each other and shift nothing, so ``offset positif``, which declares a +20 there and
-    no ``time offset``, must come out at zero despite its name.
+    BORIS adds an observation's ``time offset`` to the media position before it stores an event, so an
+    event 1.0 s into the media of an observation with an offset of 12.5 s is stored at 13.5 s, and adding
+    the offset again would write it at 26.0 s. The per-player offsets in ``media_info`` are unrelated: they
+    align two simultaneous players against each other and shift nothing, so ``offset positif``, which
+    declares a +20 there and no ``time offset``, must come out at zero despite its name.
     """
     forward = BORISInterface(
         file_path=TestBORISTimeOffsetAndUndeclaredCodes.file_path, observation_name="positive offset"
@@ -795,7 +796,7 @@ def test_time_offset_is_read_and_applied():
     media_offsets_only = BORISInterface(file_path=TestBORISMultiSubject.file_path, observation_name="offset positif")
     assert media_offsets_only._observation.time_offset == 0.0
 
-    # The observation's source offset is included in the native event times.
+    # The stored times reach the written table as they are.
     nwbfile = mock_NWBFile()
     forward.add_to_nwbfile(nwbfile=nwbfile)
     table = nwbfile.get_events_table("PositiveOffset").to_dataframe()
