@@ -27,13 +27,6 @@ user supplies an ``event_extraction_configuration``, each key in that dictionary
 Design Principles
 -----------------
 
-.. TODO
-   Explain why default extraction omits quiet inputs and an explicit request preserves a type
-   with zero matches. An unused connector and a monitored sensor with no detections can look
-   identical. Only the experimenter knows which zeros matter. Show what separate and shared
-   tables preserve and why a missing table alone cannot distinguish observed absence from
-   absence of observation.
-
 The events metadata system follows the same core principles as every modality (see
 :ref:`metadata_principles`), specialized to discrete events:
 
