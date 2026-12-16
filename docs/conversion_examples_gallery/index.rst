@@ -168,6 +168,7 @@ Events
     Intan <events/intan_events>
     MedPC <events/medpc_events>
     Neuralynx <events/neuralynx_events>
+    NeuroExplorer <events/neuroexplorer_events>
     NPM <events/npm_events>
     OpenEphys Binary <events/openephys_events>
     Plexon <events/plexon_events>
