@@ -60,6 +60,7 @@ class TestBSOiDUmap(EthogramInterfaceTestMixin):
     """bsoid_umap leaves the label of the two DeepLabCut header rows blank, so the first label is on the first frame."""
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(
         BSOID_PATH
         / "bsoid_umap"
@@ -102,6 +103,7 @@ class TestBSOiDAppVersion14(EthogramInterfaceTestMixin):
     """The app of version 1.4 leaves the header rows blank as bsoid_umap does."""
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(APP_1_4_FOLDER / "BSOID" / f"labels_pose_60Hz_20261116_1454_{POSE_FILE_STEM}.csv")
     interface_kwargs = dict(file_path=file_path)
     label_rows = slice(2, 902)
@@ -138,6 +140,7 @@ class TestBSOiDAppVersion15DeepLabCutCsv(EthogramInterfaceTestMixin):
     """The app of version 1.5 labels the two header rows, so each label sits two rows before its frame."""
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(APP_1_5_FOLDER / "deeplabcut_csv" / "BSOID" / f"Jan-01-2024labels_pose_60Hz{POSE_FILE_STEM}.csv")
     interface_kwargs = dict(file_path=file_path)
     label_rows = slice(0, 900)
@@ -174,6 +177,7 @@ class TestBSOiDAppVersion15DeepLabCutH5(EthogramInterfaceTestMixin):
     """From a DeepLabCut `.h5` the file has no header rows and the unnamed index holds the frame index."""
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(APP_1_5_FOLDER / "deeplabcut_h5" / "BSOID" / f"Jan-01-2024labels_pose_60Hz{POSE_FILE_STEM}.csv")
     interface_kwargs = dict(file_path=file_path)
     label_rows = slice(0, 900)
@@ -210,6 +214,7 @@ class TestBSOiDAppVersion15SleapAnalysisH5(EthogramInterfaceTestMixin):
     """From a SLEAP analysis `.h5`, with a free-text prefix and frames without pose that still carry a label."""
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(
         APP_1_5_FOLDER / "sleap_analysis_h5" / "BSOID" / "epm_sleap_labels_pose_30HzSLEAP_single-mouse_EPM.analysis.csv"
     )
@@ -251,6 +256,7 @@ class TestBSOiDFrameIndexFrom300(EthogramInterfaceTestMixin):
     """
 
     data_interface_cls = BSOiDInterface
+    expected_session_start_time = None
     file_path = str(
         BSOID_PATH
         / "app"

@@ -61,6 +61,7 @@ class TestOptiTrackInterfaceRigidBody(_OptiTrackInterfaceTestMixin):
     """A take with one rigid body, with YXZ Euler angles."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2023, 3, 15, 8, 25, 25, 277000)
     interface_kwargs = dict(
         file_path=str(
             OPTITRACK_DATA_PATH / "version_1_23" / "euler_angles_yxz_meters" / "Take 2023-03-15 08.25.25 AM.csv"
@@ -69,8 +70,6 @@ class TestOptiTrackInterfaceRigidBody(_OptiTrackInterfaceTestMixin):
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 3, 15, 8, 25, 25, 277000)
-
         position_entry = metadata["SpatialSeries"]["optitrack_rigid_body"]
         assert position_entry["name"] == "PositionRigidBody"
         assert position_entry["unit"] == "meters"
@@ -111,6 +110,7 @@ class TestOptiTrackInterfaceRigidBodiesWithMarkers(_OptiTrackInterfaceTestMixin)
     """A take with two rigid bodies, quaternions, their marker constraints, labeled and unlabeled markers."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2024, 8, 3, 13, 30, 7, 76000)
     interface_kwargs = dict(file_path=str(OPTITRACK_DATA_PATH / "version_1_23" / "quaternions_meters" / "block 2.csv"))
     save_directory = OUTPUT_PATH
 
@@ -168,6 +168,7 @@ class TestOptiTrackInterfaceSkeleton(_OptiTrackInterfaceTestMixin):
     """A take with one skeleton, its bones and its labeled markers."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2024, 12, 5, 13, 10, 32, 180000)
     interface_kwargs = dict(
         file_path=str(OPTITRACK_DATA_PATH / "version_1_24" / "euler_angles_xyz_meters" / "PID 5 LIGHT EXPECTED.csv")
     )
@@ -213,6 +214,7 @@ class TestOptiTrackInterfaceMarkerSets(_OptiTrackInterfaceTestMixin):
     """A take with six marker sets: a cellist, their bow and cello, a clapperboard, a stand and a table."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(OPTITRACK_DATA_PATH / "version_1_23" / "euler_angles_xyz_meters" / "P1_1.csv")
     )
@@ -236,13 +238,13 @@ class TestOptiTrackInterfaceFormat1_1RigidBody(_OptiTrackInterfaceTestMixin):
     """A take in format version 1.1, which records no length units, with one rigid body."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2016, 2, 4, 19, 20, 44, 718000)
     interface_kwargs = dict(
         file_path=str(OPTITRACK_DATA_PATH / "version_1_1" / "quaternions_rigid_body" / "test_data.csv")
     )
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2016, 2, 4, 19, 20, 44, 718000)
         # No length units in the export, so no `unit` in the metadata; it is filled where the series is built.
         assert "unit" not in metadata["SpatialSeries"]["optitrack_rigid_body_1"]
         assert metadata["TimeSeries"]["optitrack_rigid_body_1_orientation"]["unit"] == "n.a."
@@ -264,6 +266,7 @@ class TestOptiTrackInterfaceFormat1_1MarkersOnly(_OptiTrackInterfaceTestMixin):
     """A take in format version 1.1 with one labeled marker that belongs to no skeleton or marker set."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2016, 4, 6, 20, 6, 7, 168000)
     interface_kwargs = dict(
         file_path=str(
             OPTITRACK_DATA_PATH / "version_1_1" / "quaternions_markers_only" / "Take 2016-04-06 08.06.07 PM.csv"
@@ -293,13 +296,13 @@ class TestOptiTrackInterfaceFormat1_2Markers(_OptiTrackInterfaceTestMixin):
     """A take in format version 1.2 with 20 labeled markers, named by number, that belong to no marker set."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2021, 11, 30, 16, 42, 0, 269000)
     interface_kwargs = dict(
         file_path=str(OPTITRACK_DATA_PATH / "version_1_2" / "quaternions_meters" / "choque mesa algodon.csv")
     )
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 11, 30, 16, 42, 0, 269000)
         containers_metadata = metadata["Pose"]["MultiCameraPoseEstimations"]
         assert list(containers_metadata) == ["optitrack_markers"]
         nodes = metadata["Pose"]["Skeletons"]["optitrack_markers"]["nodes"]
@@ -320,6 +323,7 @@ class TestOptiTrackInterfaceCentimeters(_OptiTrackInterfaceTestMixin):
     """A take in centimeters with two rigid bodies, with XYZ Euler angles."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2023, 6, 14, 14, 4, 57, 740000)
     interface_kwargs = dict(
         file_path=str(
             OPTITRACK_DATA_PATH / "version_1_23" / "euler_angles_xyz_centimeters" / "Take 2023-06-14 02.04.57 PM.csv"
@@ -328,7 +332,6 @@ class TestOptiTrackInterfaceCentimeters(_OptiTrackInterfaceTestMixin):
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 6, 14, 14, 4, 57, 740000)
         assert list(metadata["SpatialSeries"]) == ["optitrack_spm", "optitrack_cf"]
         assert metadata["SpatialSeries"]["optitrack_cf"]["unit"] == "centimeters"
         assert not metadata["Pose"]["MultiCameraPoseEstimations"]
@@ -346,6 +349,7 @@ class TestOptiTrackInterfaceFormat1_25(_OptiTrackInterfaceTestMixin):
     """A take in format version 1.25, whose asset header has a sixth row, `Parent`, with five rigid bodies."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2025, 7, 16, 15, 7, 32, 261000)
     interface_kwargs = dict(
         file_path=str(
             OPTITRACK_DATA_PATH / "version_1_25" / "quaternions_millimeters" / "Take 2025-07-16 03.07.31 PM.csv"
@@ -354,7 +358,6 @@ class TestOptiTrackInterfaceFormat1_25(_OptiTrackInterfaceTestMixin):
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 7, 16, 15, 7, 32, 261000)
         # `C1`, `C2` and `C3` are never tracked.
         assert list(metadata["SpatialSeries"]) == ["optitrack_huge_tri1", "optitrack_h1"]
         # The measured markers of `H1`; its `Rigid Body Marker` columns and the unlabeled markers are left out.
@@ -376,6 +379,7 @@ class TestOptiTrackInterfaceRowsWithExtraEmptyFields(_OptiTrackInterfaceTestMixi
     """A skeleton take where Motive wrote an untracked frame, 12140, with 137 fields where the axis row has 128."""
 
     data_interface_cls = OptiTrackInterface
+    expected_session_start_time = datetime(2024, 12, 5, 13, 10, 32, 180000)
     interface_kwargs = dict(
         file_path=str(OPTITRACK_DATA_PATH / "edge_cases" / "rows_with_extra_empty_fields" / "PID 5 LIGHT EXPECTED.csv")
     )
