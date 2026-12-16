@@ -207,7 +207,7 @@ The following example uses the :ref:`example data <example_data>` available from
 
     # Make any modifications to the configuration in this step, for example...
     dataset_configurations = backend_configuration.dataset_configurations
-    dataset_configuration = dataset_configurations["acquisition/ElectricalSeriesAP/data"]
+    dataset_configuration = dataset_configurations["acquisition/ElectricalSeriesImec0AP/data"]
     dataset_configuration.compressors = ["Blosc"]
 
     # Configure and write the NWB file

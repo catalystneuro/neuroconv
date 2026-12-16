@@ -1412,7 +1412,7 @@ class TestSpikeGLXRecordingInterface(RecordingExtractorInterfaceTestMixin):
                 device_metadata_key="neuropixels_18194809281",
             )
         }
-        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesAP")}
+        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesImec0AP")}
         expected_electrode_column_names = [
             "group_name",
             "electrode_name",
@@ -1449,7 +1449,7 @@ class TestSpikeGLXRecordingInterfaceLF(RecordingExtractorInterfaceTestMixin):
     def check_extracted_metadata(self, metadata: dict):
         # The LF stream is written to acquisition like the AP stream, not to processing/ecephys/LFP.
         expected_metadata_key = "spikeglx_imec0_lf"
-        expected_electrical_series = {"spikeglx_imec0_lf": dict(name="ElectricalSeriesLF")}
+        expected_electrical_series = {"spikeglx_imec0_lf": dict(name="ElectricalSeriesImec0LF")}
 
         assert self.interface.metadata_key == expected_metadata_key
         assert metadata["Ecephys"]["ElectricalSeries"] == expected_electrical_series
@@ -1489,7 +1489,7 @@ class TestSpikeGLXRecordingInterfaceLongNHP(RecordingExtractorInterfaceTestMixin
                 device_metadata_key="neuropixels_22327214192",
             )
         }
-        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesAP")}
+        expected_electrical_series = {"spikeglx_imec0_ap": dict(name="ElectricalSeriesImec0AP")}
         expected_electrode_column_names = [
             "group_name",
             "electrode_name",
