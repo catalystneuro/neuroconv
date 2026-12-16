@@ -4,7 +4,8 @@ from pathlib import Path
 from pydantic import DirectoryPath, validate_call
 
 from .spikeglxdatainterface import SpikeGLXRecordingInterface
-from .spikeglxnidqinterface import SpikeGLXNIDQInterface
+from .spikeglxnidqanaloginterface import SpikeGLXNIDQAnalogInterface
+from .spikeglxnidqeventsinterface import SpikeGLXNIDQEventsInterface
 from .spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
 from .spikeglxsynceventsinterface import SpikeGLXSyncEventsInterface
 from ....nwbconverter import ConverterPipe
@@ -20,11 +21,14 @@ class SpikeGLXConverterPipe(ConverterPipe):
 
     display_name = "SpikeGLX Converter"
     keywords = (
-        SpikeGLXRecordingInterface.keywords + SpikeGLXNIDQInterface.keywords + SpikeGLXSyncChannelInterface.keywords
+        SpikeGLXRecordingInterface.keywords
+        + SpikeGLXNIDQAnalogInterface.keywords
+        + SpikeGLXNIDQEventsInterface.keywords
+        + SpikeGLXSyncChannelInterface.keywords
     )
     associated_suffixes = (
         SpikeGLXRecordingInterface.associated_suffixes
-        + SpikeGLXNIDQInterface.associated_suffixes
+        + SpikeGLXNIDQAnalogInterface.associated_suffixes
         + SpikeGLXSyncChannelInterface.associated_suffixes
     )
     info = "Converter for multi-stream SpikeGLX recording data."
@@ -79,7 +83,8 @@ class SpikeGLXConverterPipe(ConverterPipe):
         This can include...
             (a) single-probe but multi-band such as AP+LF streams
             (b) multi-probe with multi-band
-            (c) with or without the associated NIDQ channels
+            (c) with or without the NIDQ board, its analog channels as a ``TimeSeries`` and the changes of its
+                digital lines as events
             (d) the sync line of each Neuropixel probe as events (one stream per probe, preferring AP over LF)
 
         Parameters
@@ -93,7 +98,9 @@ class SpikeGLXConverterPipe(ConverterPipe):
             stream is written twice: the changes of its sync line as events, under the key of the stream followed
             by ``_events`` (for example ``"imec0.ap-SYNC_events"``), and its SY word as a ``TimeSeries``, under
             the key of the stream. The ``TimeSeries`` is deprecated and will no longer be written in v0.13.0.
-            To exclude both, explicitly pass a list of streams without the '-SYNC' streams.
+            To exclude both, explicitly pass a list of streams without the '-SYNC' streams. The ``"nidq"`` stream
+            is also written by two interfaces: its analog channels under the key ``"nidq"`` and the events of its
+            digital lines under the key ``"nidq_events"``.
         verbose : bool, default: False
             Whether to output verbose text.
         """
@@ -115,9 +122,14 @@ class SpikeGLXConverterPipe(ConverterPipe):
         for stream_id in neural_streams:
             data_interfaces[stream_id] = SpikeGLXRecordingInterface(folder_path=folder_path, stream_id=stream_id)
 
-        # Add NIDQ interface
+        # Add the interfaces of the NIDQ board, one for its analog channels and one for the events of its digital
+        # lines. Each one is left out when the board did not record its kind of signal.
         for stream_id in nidq_streams:
-            data_interfaces[stream_id] = SpikeGLXNIDQInterface(folder_path=folder_path)
+            board_signal_names = SpikeGLXNIDQEventsInterface.get_available_event_sources(folder_path=folder_path)
+            if any(name.startswith(("XA", "MA")) for name in board_signal_names):
+                data_interfaces[stream_id] = SpikeGLXNIDQAnalogInterface(folder_path=folder_path)
+            if any(name.startswith("XD") for name in board_signal_names):
+                data_interfaces[f"{stream_id}_events"] = SpikeGLXNIDQEventsInterface(folder_path=folder_path)
 
         # Add sync channel interfaces (one per probe, preferring AP over LF)
         # Group sync streams by probe device (e.g., "imec0", "imec1")

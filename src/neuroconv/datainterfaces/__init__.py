@@ -92,6 +92,7 @@ from .ecephys.spikegadgets.spikegadgetsdatainterface import (
     SpikeGadgetsRecordingInterface,
 )
 from .ecephys.spikeglx.spikeglxdatainterface import SpikeGLXRecordingInterface
+from .ecephys.spikeglx.spikeglxnidqanaloginterface import SpikeGLXNIDQAnalogInterface
 from .ecephys.spikeglx.spikeglxnidqeventsinterface import SpikeGLXNIDQEventsInterface
 from .ecephys.spikeglx.spikeglxnidqinterface import SpikeGLXNIDQInterface
 from .ecephys.spikeglx.spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
@@ -189,6 +190,7 @@ interface_list = [
     NeuroScopeLFPInterface,
     Spike2RecordingInterface,
     SpikeGLXRecordingInterface,
+    SpikeGLXNIDQAnalogInterface,
     SpikeGLXNIDQEventsInterface,
     SpikeGLXNIDQInterface,
     SpikeGLXSyncChannelInterface,
@@ -346,6 +348,7 @@ interfaces_by_category = dict(
         OpenEphysLegacyAnalog=OpenEphysLegacyAnalogInterface,
         AxonAnalog=AxonAnalogInterface,
         SpikeGLXNIDQ=SpikeGLXNIDQInterface,
+        SpikeGLXNIDQAnalog=SpikeGLXNIDQAnalogInterface,
         SpikeGLXSync=SpikeGLXSyncChannelInterface,
         IntanAnalog=IntanAnalogInterface,
         IntanDigital=IntanDigitalInterface,

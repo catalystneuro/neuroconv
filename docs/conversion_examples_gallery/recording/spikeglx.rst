@@ -41,6 +41,9 @@ It writes the changes of the sync line of each probe as events, and the ``SY`` w
 The ``TimeSeries`` is deprecated and will no longer be written in v0.13.0.
 To exclude both, explicitly pass a ``streams`` argument with a list of streams without the '-SYNC' streams.
 
+The converter reads the NIDQ board with two interfaces: its analog channels under the key ``"nidq"`` and the events of
+its digital lines under the key ``"nidq_events"``. Each one is left out when the board did not record its kind of signal.
+
 Single-stream
 ~~~~~~~~~~~~~
 
@@ -77,19 +80,19 @@ NIDQ Board
 ~~~~~~~~~~
 
 In SpikeGLX, the NIDQ stream is used to record both analog and digital (usually non-neural) signals.
-The :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqinterface.SpikeGLXNIDQInterface` interface
-can be used to convert these streams to NWB.
+The :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqanaloginterface.SpikeGLXNIDQAnalogInterface`
+interface converts the analog channels (XA and MA channels) to NWB as a ``TimeSeries``.
 
 .. code-block:: python
 
     >>> from datetime import datetime
     >>> from zoneinfo import ZoneInfo
     >>> from pathlib import Path
-    >>> from neuroconv.datainterfaces import SpikeGLXNIDQInterface
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface
     >>>
     >>> # For this interface we need to pass the folder containing the .nidq files
     >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
-    >>> interface = SpikeGLXNIDQInterface(folder_path=folder_path, verbose=False)
+    >>> interface = SpikeGLXNIDQAnalogInterface(folder_path=folder_path, verbose=False)
     >>>
     >>> # Extract what metadata we can from the source files
     >>> metadata = interface.get_metadata()
@@ -119,7 +122,7 @@ different signal types (e.g., audio, sensors, accelerometers).
 
 .. code-block:: python
 
-    >>> from neuroconv.datainterfaces import SpikeGLXNIDQInterface
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface
     >>>
     >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
     >>> metadata_key = "my_custom_metadata_key"
@@ -133,7 +136,7 @@ different signal types (e.g., audio, sensors, accelerometers).
     ...         "channels": ["XA3", "XA4", "XA5"],  # Group 3 channels for accelerometer
     ...     },
     ... }
-    >>> interface = SpikeGLXNIDQInterface(
+    >>> interface = SpikeGLXNIDQAnalogInterface(
     ...     folder_path=folder_path,
     ...     metadata_key=metadata_key,
     ...     analog_channel_groups=analog_channel_groups,
@@ -160,8 +163,44 @@ different signal types (e.g., audio, sensors, accelerometers).
 
 Note: If ``analog_channel_groups`` is ``None`` (default), all analog channels are written
 to a single TimeSeries. If ``analog_channel_groups`` is specified, only channels included
-in a group will be written and the rest will be ignored. Use an empty dict ``{}`` to exclude
-all analog channels from the conversion.
+in a group will be written and the rest will be ignored.
+
+Aligning the analog channels and the events
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The analog channels and the events of the board are read by two interfaces from the same clock, so
+both take the same correction. Join them in a ``ConverterPipe`` and move them together.
+
+.. code-block:: python
+
+    >>> from neuroconv import ConverterPipe
+    >>> from neuroconv.datainterfaces import SpikeGLXNIDQAnalogInterface, SpikeGLXNIDQEventsInterface
+    >>>
+    >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
+    >>> analog_interface = SpikeGLXNIDQAnalogInterface(folder_path=folder_path)
+    >>> event_extraction_configuration = {
+    ...     "lever_press": {
+    ...         "event_source": "XA3",
+    ...         "signal_conditioning": {"binarize": {"stored_value": 550.0}},
+    ...         "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
+    ...     },
+    ... }
+    >>> events_interface = SpikeGLXNIDQEventsInterface(
+    ...     folder_path=folder_path,
+    ...     event_extraction_configuration=event_extraction_configuration,
+    ... )
+    >>>
+    >>> converter = ConverterPipe(data_interfaces=dict(nidq=analog_interface, nidq_events=events_interface))
+    >>> # The first sample of the board goes to 0 and the events move by the same amount
+    >>> converter.temporal_alignment.move_earliest_observation_to(0.0)
+
+Calling ``move_earliest_observation_to`` on each interface separately would put the first sample and the
+first event at the same time, and the time between them would be lost.
+
+.. note::
+
+    ``SpikeGLXNIDQInterface``, which converts the analog channels and the events of the board together, is
+    deprecated and will be removed in v0.13.0.
 
 
 Synchronization Channel

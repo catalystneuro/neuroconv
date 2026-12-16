@@ -35,7 +35,7 @@ word name (for example, ``XD0``) as the ``event_source`` and its zero-based bit 
 channels of a recording.
 
 The analog channels are written as continuous signals by
-:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqinterface.SpikeGLXNIDQInterface`,
+:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqanaloginterface.SpikeGLXNIDQAnalogInterface`,
 see :doc:`the SpikeGLX recording page <../recording/spikeglx>`.
 
 See :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
@@ -43,9 +43,9 @@ See :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
 .. note::
 
     ``SpikeGLXNIDQInterface`` also writes events, the high periods of every digital line
-    by default. Its ``digital_channel_groups`` and ``detection_configuration`` arguments are
-    deprecated and will be removed in v0.13.0. Use ``SpikeGLXNIDQEventsInterface`` with
-    ``event_extraction_configuration`` instead.
+    by default. The interface is deprecated and will be removed in v0.13.0, together with its
+    ``digital_channel_groups`` and ``detection_configuration`` arguments. Use
+    ``SpikeGLXNIDQEventsInterface`` with ``event_extraction_configuration`` instead.
 
 Sync line of a probe or a OneBox
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

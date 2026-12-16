@@ -262,7 +262,7 @@ class SpikeGLXNIDQEventsInterface(BaseEventsInterface):
             metadata["NWBFile"]["session_start_time"] = datetime.fromisoformat(session_start_time)
 
         metadata["Devices"][_DEVICE_METADATA_KEY] = dict(
-            name="NIDQBoard",
+            name="NidqBoard",
             description="A NIDQ board used in conjunction with SpikeGLX.",
         )
 

@@ -37,7 +37,15 @@ _NEO_ADDRESSING_DEPRECATION = (
 
 
 class SpikeGLXNIDQInterface(BaseDataInterface):
-    """Primary data interface class for converting the high-pass (ap) SpikeGLX format."""
+    """Data interface for converting the analog channels and the digital lines of the SpikeGLX NIDQ board.
+
+    .. deprecated:: 0.11.0
+        This interface will be removed in v0.13.0. Use
+        :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqanaloginterface.SpikeGLXNIDQAnalogInterface`
+        for the analog channels and
+        :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqeventsinterface.SpikeGLXNIDQEventsInterface`
+        for the events.
+    """
 
     display_name = "NIDQ Recording"
     keywords = ("Neuropixels", "nidq", "NIDQ", "SpikeGLX")
@@ -171,6 +179,13 @@ class SpikeGLXNIDQInterface(BaseDataInterface):
             Mutually exclusive with the deprecated ``digital_channel_groups``.
 
         """
+
+        warnings.warn(
+            "SpikeGLXNIDQInterface is deprecated and will be removed in v0.13.0. Use SpikeGLXNIDQAnalogInterface for "
+            "the analog channels of the board and SpikeGLXNIDQEventsInterface for its events.",
+            FutureWarning,
+            stacklevel=4,
+        )
 
         self.folder_path = Path(folder_path)
 
