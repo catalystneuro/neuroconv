@@ -162,6 +162,12 @@ class _MedPCEventsInterface(BaseEventsInterface):
         ValueError
             If an array does not hold one timestamp per event of its type.
         """
+        warnings.warn(
+            "`set_aligned_timestamps` is deprecated and will be removed in v0.13.0. "
+            "Use `interface.temporal_alignment[event_type_id].set_times(times)` for each event type instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
         events_data_dict = self._get_events_data_dict()
         for event_type_id, aligned_timestamps in aligned_timestamps_dict.items():
             if event_type_id not in events_data_dict:
