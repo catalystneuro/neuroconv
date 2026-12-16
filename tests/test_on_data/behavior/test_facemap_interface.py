@@ -25,6 +25,7 @@ class TestFacemapInterfaceHDF5Container(DataInterfaceTestMixin):
         video_file_path=str(folder_path / "11222019_grabAM05_spont.avi"),
     )
     data_interface_cls = FacemapInterface
+    expected_session_start_time = None
     conversion_options = dict(first_n_components=FIRST_N_COMPONENTS)
     expected_temporal_alignment_keys = ("facemap",)
     save_directory = OUTPUT_PATH
@@ -105,6 +106,7 @@ class TestFacemapInterfaceMatlab5Container(DataInterfaceTestMixin):
         video_file_path=str(folder_path / "11222019_grabAM05_spont.avi"),
     )
     data_interface_cls = FacemapInterface
+    expected_session_start_time = None
     conversion_options = dict(first_n_components=FIRST_N_COMPONENTS)
     expected_temporal_alignment_keys = ("facemap",)
     save_directory = OUTPUT_PATH
@@ -185,6 +187,7 @@ class TestFacemapInterfaceWholeFrameOnly(DataInterfaceTestMixin):
         video_file_path=str(folder_path / "face_video.avi"),
     )
     data_interface_cls = FacemapInterface
+    expected_session_start_time = None
     conversion_options = dict(first_n_components=FIRST_N_COMPONENTS)
     expected_temporal_alignment_keys = ("facemap",)
     save_directory = OUTPUT_PATH
@@ -264,6 +267,7 @@ class TestFacemapInterfacePupilOnly(DataInterfaceTestMixin):
         ),
     )
     data_interface_cls = FacemapInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("facemap",)
     save_directory = OUTPUT_PATH
 

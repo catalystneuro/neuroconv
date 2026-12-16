@@ -64,6 +64,7 @@ class TestDANNCEConverterSingleSubject(DataInterfaceTestMixin):
     50 fps 'sampling_rate'."""
 
     data_interface_cls = DANNCEConverter
+    expected_session_start_time = None
     run_path = SDANNCE_DATA_PATH / "single_subject"
     interface_kwargs = dict(
         file_paths=str(run_path / "SDANNCE" / "bsl0.5_FM" / "save_data_AVG0.mat"),
@@ -167,6 +168,7 @@ class TestDANNCEConverterClassicDannceNoFrametimes(DataInterfaceTestMixin):
     headers, and the pose is timed through the sync table and 'sampling_rate'."""
 
     data_interface_cls = DANNCEConverter
+    expected_session_start_time = None
     run_path = DANNCE_DATA_PATH / "chunked_videos"
     interface_kwargs = dict(
         file_paths=str(run_path / "DANNCE" / "predict_results" / "save_data_AVG.mat"),
@@ -227,6 +229,7 @@ class TestDANNCEConverterPredictionsSplitAcrossJobs(DataInterfaceTestMixin):
     files in the same run folder (frames 0-24 and 25-49) -- exercises 'file_paths' concatenation."""
 
     data_interface_cls = DANNCEConverter
+    expected_session_start_time = None
     run_path = SDANNCE_DATA_PATH / "predictions_split_across_jobs"
     interface_kwargs = dict(
         file_paths=[
@@ -597,6 +600,7 @@ class TestDANNCEConverterSyncLongerThanVideo(DataInterfaceTestMixin):
     auto-default-to-0 behavior end-to-end on real data."""
 
     data_interface_cls = DANNCEConverter
+    expected_session_start_time = None
     run_path = SDANNCE_DATA_PATH / "sync_longer_than_video"
     interface_kwargs = dict(
         file_paths=str(run_path / "SDANNCE" / "predict00" / "save_data_AVG0.mat"),
@@ -699,6 +703,7 @@ class TestDANNCEConverterSdannceChunkedVideosWithFrametimes(DataInterfaceTestMix
     their headers."""
 
     data_interface_cls = DANNCEConverter
+    expected_session_start_time = None
     run_path = SDANNCE_DATA_PATH / "chunked_videos"
     interface_kwargs = dict(
         file_paths=str(run_path / "SDANNCE" / "predict00" / "save_data_AVG0.mat"),
