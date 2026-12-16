@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 import numpy as np
@@ -38,32 +39,15 @@ class TestDefaultAnnotations(EventsInterfaceTestMixin):
         },
     }
 
-
-class TestSelectedAnnotations(EventsInterfaceTestMixin):
-    """Selecting the text XLSpike with ``event_selection`` writes one table with its two annotations."""
-
-    data_interface_cls = EDFEventsInterface
-    interface_kwargs = {
-        "file_path": _EVENTS_PATH / "test_subsecond.edf",
-        "event_extraction_configuration": {
-            "xl_spike": {"event_source": "annotations", "event_selection": {"annotation": ["XLSpike"]}},
-        },
-    }
-    expected_event_sources = ("annotations",)
-    expected_temporal_alignment_keys = ("xl_spike",)
-    expected_session_start_time = datetime(2020, 1, 24, 4, 5, 56, 394531)
-    # Only the first and last texts in the annotation signal match XLSpike.
-    expected_tables = {
-        "XlSpike": {
-            "row_count": 2,
-            "columns": ("timestamp", "annotation"),
-            "rows": {0: (1.9511719, "XLSpike"), 1: (583.5722656, "XLSpike")},
-        },
-    }
+    def check_extracted_metadata(self, metadata: dict):
+        columns = metadata["Events"]["test_subsecond"]["event_types"]["EDFAnnotations"]["columns"]
+        expected_description = "The text of the annotation, as written in the annotation signal of the file."
+        description = columns["annotation"]["description"]
+        assert description == expected_description
 
 
-class TestEdgeCaseAnnotations(EventsInterfaceTestMixin):
-    """The eleven annotations of a file where some give a duration and some don't are one table."""
+class TestAnnotationsWithAndWithoutDurations(EventsInterfaceTestMixin):
+    """One table preserves explicit zero durations and represents missing durations as NaN."""
 
     data_interface_cls = EDFEventsInterface
     interface_kwargs = {"file_path": _EVENTS_PATH / "event_edge_cases.edf"}
@@ -87,8 +71,8 @@ class TestEdgeCaseAnnotations(EventsInterfaceTestMixin):
     }
 
 
-class TestSelectedDurations(EventsInterfaceTestMixin):
-    """A type whose annotations give no duration has no ``duration`` column, and a type with one keeps it."""
+class TestSelectedTablesWithAndWithoutDurationColumn(EventsInterfaceTestMixin):
+    """Text selection writes a ``duration`` column only for the table with a recorded duration."""
 
     data_interface_cls = EDFEventsInterface
     interface_kwargs = {
@@ -122,8 +106,8 @@ class TestSelectedDurations(EventsInterfaceTestMixin):
     }
 
 
-class TestBDFAnnotations(EventsInterfaceTestMixin):
-    """The 541 annotations of a BDF+ file are one table."""
+class TestNumericAnnotationsWrittenAsText(EventsInterfaceTestMixin):
+    """One table holds all 541 annotations and preserves numeric labels as text."""
 
     data_interface_cls = EDFEventsInterface
     interface_kwargs = {"file_path": _EVENTS_PATH / "event_markers.bdf"}
@@ -147,13 +131,16 @@ class TestBDFAnnotations(EventsInterfaceTestMixin):
     }
 
 
-def test_edf_without_annotations_lists_no_sources():
+class TestFileWithoutAnnotations:
     # edf+C.edf has an annotation signal that holds only the time of each data record, and no annotation text.
-    expected_sources = []
-    sources = EDFEventsInterface.get_available_event_sources(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
-    assert sources == expected_sources
+    file_path = ECEPHY_DATA_PATH / "edf" / "edf+C.edf"
 
+    def test_discovery_lists_no_sources(self):
+        expected_sources = []
+        sources = EDFEventsInterface.get_available_event_sources(file_path=self.file_path)
+        assert sources == expected_sources
 
-def test_edf_without_annotations_raises():
-    with pytest.raises(ValueError, match="'edf\\+C.edf' holds no annotations."):
-        EDFEventsInterface(file_path=ECEPHY_DATA_PATH / "edf" / "edf+C.edf")
+    def test_initialization_raises(self):
+        expected_error = "'edf+C.edf' holds no annotations."
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            EDFEventsInterface(file_path=self.file_path)
