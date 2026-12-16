@@ -37,6 +37,10 @@ OpenEphys Binary Events
 -----------------------
 .. automodule:: neuroconv.datainterfaces.events.openephys_events.openephysbinaryeventsdatainterface
 
+SpikeGLX NIDQ Events
+--------------------
+.. automodule:: neuroconv.datainterfaces.ecephys.spikeglx.spikeglxnidqeventsinterface
+
 pyPhotometry Events
 -------------------
 .. autoclass:: neuroconv.datainterfaces.events.pyphotometry_events.pyphotometryeventsdatainterface.PyPhotometryEventsInterface
