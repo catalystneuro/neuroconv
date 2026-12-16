@@ -37,7 +37,7 @@ class TestTDTFiberPhotometryInterface(TestCase, TDTFiberPhotometryInterfaceMixin
     )
     conversion_options = dict(t2=1.0)
     save_directory = OUTPUT_PATH
-    expected_session_start_time = datetime(2020, 7, 21, 17, 2, 24, 999999, tzinfo=timezone.utc).isoformat()
+    expected_session_start_time = datetime(2020, 7, 21, 17, 2, 24, 999999, tzinfo=timezone.utc)
     expected_devices = [
         {
             "name": "optical_fiber",
@@ -692,6 +692,8 @@ class TestTDTFiberPhotometryInterfaceSingleSeries(FiberPhotometryInterfaceTestMi
     """Tests the new single-series TDTFiberPhotometryInterface (one FiberPhotometryResponseSeries)."""
 
     data_interface_cls = TDTFiberPhotometryInterface
+    # TDT-specific idiosyncrasy: the session start time is read from the tank header.
+    expected_session_start_time = datetime(2020, 7, 21, 17, 2, 24, 999999, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("Signal",)
     interface_kwargs = dict(
         folder_path=str(OPHYS_DATA_PATH / "fiber_photometry_datasets" / "TDT" / "Photo_249_391-200721-120136_stubbed"),
@@ -707,10 +709,6 @@ class TestTDTFiberPhotometryInterfaceSingleSeries(FiberPhotometryInterfaceTestMi
     )
     expected_starting_time = 0.0
     expected_rate = 1017.2526245117188
-
-    def check_extracted_metadata(self, metadata: dict):
-        # TDT-specific idiosyncrasy: the session start time is read from the tank header.
-        assert "session_start_time" in metadata["NWBFile"]
 
     def test_get_available_streams(self):
         streams = self.data_interface_cls.get_available_streams(folder_path=self.interface_kwargs["folder_path"])
@@ -737,6 +735,8 @@ class TestDoricFiberPhotometryInterface(FiberPhotometryInterfaceTestMixin):
     """Tests the single-series DoricFiberPhotometryInterface (one FiberPhotometryResponseSeries)."""
 
     data_interface_cls = DoricFiberPhotometryInterface
+    # Doric-specific idiosyncrasy: the session start time is read from the file's 'Created' attribute.
+    expected_session_start_time = datetime(2024, 6, 24, 13, 58, 38)
     expected_temporal_alignment_keys = ("Signal",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "fiber_photometry_datasets" / "doric" / "BBC300_Acq_0093_stub.doric"),
@@ -751,10 +751,6 @@ class TestDoricFiberPhotometryInterface(FiberPhotometryInterfaceTestMixin):
         [33097.410530260444, 32641.454000374742, 32420.17912685029, 32356.823683717445, 32344.640059958776]
     )
     expected_timestamps = np.array([0.001, 0.035, 0.068, 0.101, 0.134])
-
-    def check_extracted_metadata(self, metadata: dict):
-        # Doric-specific idiosyncrasy: the session start time is read from the file's 'Created' attribute.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
 
     def test_get_available_streams(self):
         streams = self.data_interface_cls.get_available_streams(file_path=self.interface_kwargs["file_path"])
@@ -774,6 +770,7 @@ class TestDoricFiberPhotometryInterfaceCSV(FiberPhotometryInterfaceTestMixin):
     """Tests the CSV variant of DoricFiberPhotometryInterface (DoricStudio CSV export)."""
 
     data_interface_cls = DoricFiberPhotometryInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("Signal",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "fiber_photometry_datasets" / "doric" / "oft_2024-03-01T10_16_32_signal.csv"),
@@ -804,6 +801,7 @@ class TestDoricFiberPhotometryInterfaceCSVGroupedHeader(FiberPhotometryInterface
     """
 
     data_interface_cls = DoricFiberPhotometryInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("Signal",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "fiber_photometry_datasets" / "doric" / "12282020-cfc-pppda7_0000.csv"),
@@ -832,6 +830,7 @@ class TestDoricFiberPhotometryInterfaceLegacyHDF5(FiberPhotometryInterfaceTestMi
     """
 
     data_interface_cls = DoricFiberPhotometryInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("Signal",)
     interface_kwargs = dict(
         file_path=str(OPHYS_DATA_PATH / "fiber_photometry_datasets" / "doric" / "D2-EPConsole_0039_stub.doric"),
