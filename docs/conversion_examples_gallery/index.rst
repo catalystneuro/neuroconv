@@ -156,8 +156,6 @@ Behavior
 Events
 ------
 
-For events recorded in a Plexon PLX file, see :ref:`plexon_recorded_events`.
-
 .. toctree::
     :maxdepth: 1
 
@@ -165,12 +163,15 @@ For events recorded in a Plexon PLX file, see :ref:`plexon_recorded_events`.
     CSV <events/csv_events>
     Doric <events/doric_events>
     Inscopix GPIO <events/inscopix_gpio>
+    Intan <events/intan_events>
     MedPC <events/medpc_events>
     Neuralynx <events/neuralynx_events>
     NPM <events/npm_events>
     OpenEphys Binary <events/openephys_events>
+    Plexon <events/plexon_events>
     Plexon2 <events/plexon2_events>
     pyPhotometry <events/pyphotometry_events>
+    SpikeGLX <events/spikeglx_events>
     TDT <events/tdt_events>
 
 

@@ -145,3 +145,8 @@ the meaning of the values, or a semantically meaningful description of the data.
 this extra metadata, which makes the data more useful for future users and for the community as a whole.
 Its :ref:`section on templates <how_to_annotate_from_a_template>` starts from scratch, and the
 :ref:`reference template <fiber_photometry_metadata_template>` lists every element the metadata accepts.
+
+Events
+~~~~~~
+
+If your CSV file has one row per event, see how to :doc:`convert timestamps, event types and optional durations <../events/csv_events>`.

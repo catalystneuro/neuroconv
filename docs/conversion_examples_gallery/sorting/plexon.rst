@@ -32,3 +32,8 @@ Convert Plexon spiking data (.plx) to NWB using :py:class:`~.neuroconv.datainter
     >>> # Choose a path for saving the nwb file and run the conversion
     >>> nwbfile_path = f"{path_to_save_nwbfile}"
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+
+Events
+~~~~~~
+
+See how to :doc:`convert digital inputs and strobed words <../events/plexon_events>` from a PLX file.

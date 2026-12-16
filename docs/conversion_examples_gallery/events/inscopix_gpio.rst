@@ -48,27 +48,22 @@ Digital and coded channels as events
 
 Derive discrete events from the digital and coded channels with
 :py:class:`~neuroconv.datainterfaces.events.inscopix_gpio_events.inscopixgpioeventsdatainterface.InscopixGpioEventsInterface`,
-which writes each derived event type as a ``pynwb.event.EventsTable`` into ``nwbfile.events``. Selection
-is explicit: give ``event_extraction_configuration`` one entry per event type you want, naming the channel
-it reads in ``event_source``. The digital inputs and outputs (``Digital GPI 0`` to ``7`` and ``Digital GPO 0``
-to ``7``) are not supported as event sources yet. See :ref:`extract_events_from_signals` for that argument, and
-:ref:`annotate_events_metadata` for naming the resulting event types and grouping them into tables.
+which requires an ``event_extraction_configuration``. Use
+``InscopixGpioEventsInterface.get_available_channels(file_path)`` to inspect the values
+recorded on each channel. The channels named ``Digital GPI 0`` through ``7`` and
+``Digital GPO 0`` through ``7`` are currently unsupported as event sources.
 
-**Start from the inventory**, since the file itself says nothing about what a channel is:
-``InscopixGpioEventsInterface.get_available_channels(file_path)`` reports each channel's sample count
-and value set, which is what tells you whether a channel is a two-valued line, a graded stimulus level,
-or flat for the whole session, and it is where the cut points below come from.
+Here the frame clock has two levels, so the midpoint separates them. The odor stimulus has
+several levels. Each threshold defines an interval during which the signal is at or above
+that level.
 
-A channel that is already two-valued takes ``{"binarize": "midpoint"}``, so a ``0``/``1`` line and a
-line at 48 and 64 both read correctly without you knowing either. A graded channel is cut once per
-boundary worth telling apart, each cut in an entry of its own, as below: each cut becomes a
-durative event type with real start and stop times, and the level the channel occupies at any instant
-is how many of them are open, so nothing is lost.
+See :ref:`extract_events_from_signals` and :ref:`annotate_events_metadata`.
 
 .. code-block:: python
 
     >>> from neuroconv.datainterfaces import InscopixGpioEventsInterface
     >>>
+    >>> file_path = OPHYS_DATA_PATH / "analog_datasets" / "inscopix" / "gpio" / "odor_concentration_stimulus.gpio"
     >>> event_extraction_configuration = {
     ...     # A 0/1 frame clock: the derived cut lands between its two levels.
     ...     "frames": {

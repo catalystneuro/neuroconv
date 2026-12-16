@@ -30,3 +30,9 @@ Convert Blackrock data to NWB using
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
 
 Ripple Neuro records data in this format as well.
+
+Events
+~~~~~~
+
+See how to :doc:`convert digital and serial inputs, comments and recording events <../events/blackrock_events>`
+from a Blackrock ``.nev`` file.
