@@ -547,8 +547,8 @@ the events were looked for and not found. In ``event_selection``:
 - Several fields keep the events that have a listed value in every one of them, as in
   ``{"outcome": [0], "side": ["left"]}``.
 - ``None`` in a list keeps the events that have no value in the field.
-- A value is compared with the values of the field as they are stored. ``"7"`` in a field of whole
-  numbers matches no event and gives an empty table.
+- Use the same type as the stored values. For example, if ``outcome`` stores integers, use ``[0]`` to
+  select trials with outcome ``0``.
 
 Detected and change-triggered events
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
