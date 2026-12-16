@@ -663,7 +663,17 @@ class RecordingExtractorInterfaceTestMixin(DataInterfaceTestMixin, TemporalAlign
             # The NwbRecordingExtractor on spikeinterface experiences an issue when duplicated channel_ids
             # are specified, which occurs during check_recordings_equal when there is only one channel
             if nwb_recording.get_channel_ids()[0] != nwb_recording.get_channel_ids()[-1]:
-                check_recordings_equal(RX1=recording, RX2=nwb_recording, return_in_uV=False)
+                # Only a file written as digital counts holds the raw samples; one written in physical units
+                # holds them scaled, so it is compared on the scaled traces alone.
+                data_representation_parameter = inspect.signature(self.interface.add_to_nwbfile).parameters.get(
+                    "data_representation"
+                )
+                default_data_representation = (
+                    data_representation_parameter.default if data_representation_parameter else "digital_counts"
+                )
+                data_representation = self.conversion_options.get("data_representation", default_data_representation)
+                if data_representation == "digital_counts":
+                    check_recordings_equal(RX1=recording, RX2=nwb_recording, return_in_uV=False)
 
                 # This was added to test probe, we should just compare the probes
                 for property_name in ["rel_x", "rel_y", "rel_z"]:

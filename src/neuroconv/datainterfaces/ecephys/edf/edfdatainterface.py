@@ -1,6 +1,8 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import FilePath
+from pynwb import NWBFile
 
 from ..baserecordingextractorinterface import BaseRecordingExtractorInterface
 from ....tools import get_package
@@ -262,3 +264,59 @@ class EDFRecordingInterface(BaseRecordingExtractorInterface):
             metadata["Subject"].update(subject_metadata)
 
         return metadata
+
+    def add_to_nwbfile(
+        self,
+        nwbfile: NWBFile,
+        metadata: dict | None = None,
+        *,
+        stub_test: bool = False,
+        parent_container: Literal["acquisition", "processing/LFP", "processing/FilteredEphys"] = "acquisition",
+        write_as: Literal["raw", "lfp", "processed"] | None = None,
+        data_representation: Literal["digital_counts", "physical_units"] = "physical_units",
+        write_electrical_series: bool = True,
+        iterator_type: str | None = "v2",
+        iterator_options: dict | None = None,
+        always_write_timestamps: bool = False,
+    ):
+        """
+        Add the EDF electrode channels to an NWB file as an ElectricalSeries.
+
+        Parameters
+        ----------
+        nwbfile : NWBFile
+            NWBFile to which the recording information is to be added.
+        metadata : dict, optional
+            Metadata info for constructing the NWB file.
+        stub_test : bool, default: False
+            If True, will truncate the data to run the conversion faster and take up less memory.
+        parent_container : {'acquisition', 'processing/LFP', 'processing/FilteredEphys'}, default: 'acquisition'
+            Which NWB container to write the trace data to.
+        write_as : {'raw', 'processed', 'lfp'}, optional
+            Deprecated. Use ``parent_container`` instead. Will be removed in v0.12.0.
+        data_representation : {'digital_counts', 'physical_units'}, default='physical_units'
+            How the trace values are stored. EDF gives every channel its own gain and offset, and an
+            ElectricalSeries holds a single offset, so the default stores float physical values with each
+            channel's gain and offset applied. 'digital_counts' stores the raw integer samples and works only
+            when every channel shares one offset.
+        write_electrical_series : bool, default: True
+            If False, only the device, electrode groups and electrodes are written.
+        iterator_type : {'v2', None}, default: 'v2'
+            The type of iterator for chunked data writing.
+        iterator_options : dict, optional
+            Options for controlling iterative write when iterator_type='v2'.
+        always_write_timestamps : bool, default: False
+            Set to True to always write timestamps instead of a starting time and a rate.
+        """
+        super().add_to_nwbfile(
+            nwbfile=nwbfile,
+            metadata=metadata,
+            stub_test=stub_test,
+            parent_container=parent_container,
+            write_as=write_as,
+            data_representation=data_representation,
+            write_electrical_series=write_electrical_series,
+            iterator_type=iterator_type,
+            iterator_options=iterator_options,
+            always_write_timestamps=always_write_timestamps,
+        )
