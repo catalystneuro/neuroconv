@@ -36,8 +36,10 @@ We can easily convert all data stored in the native SpikeGLX folder structure to
     >>> nwbfile_path = output_folder / "my_spikeglx_converter_session.nwb"
     >>> converter.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
 
-Note that by default, the converter includes synchronization channels from Neuropixel probes (one per probe, preferring AP over LF).
-To exclude sync channels, explicitly pass a ``streams`` argument with a list of streams without the '-SYNC' streams.
+Note that by default, the converter includes the sync streams of the Neuropixel probes (one per probe, preferring AP over LF).
+It writes the changes of the sync line of each probe as events, and the ``SY`` word of the stream as a ``TimeSeries``.
+The ``TimeSeries`` is deprecated and will no longer be written in v0.13.0.
+To exclude both, explicitly pass a ``streams`` argument with a list of streams without the '-SYNC' streams.
 
 Single-stream
 ~~~~~~~~~~~~~
@@ -165,28 +167,12 @@ all analog channels from the conversion.
 Synchronization Channel
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-By default, the :py:class:`~neuroconv.converters.SpikeGLXConverterPipe` includes sync channels (one per probe,
-preferring AP over LF when both are available). For more control over the addition of the sync channels, you can use
-:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsyncchannelinterface.SpikeGLXSyncChannelInterface` directly.
+By default, the :py:class:`~neuroconv.converters.SpikeGLXConverterPipe` includes the sync streams (one per probe,
+preferring AP over LF when both are available). To convert the sync line of a stream on its own, use
+:py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsynceventsinterface.SpikeGLXSyncEventsInterface`,
+which writes its changes as events. See :doc:`the SpikeGLX events page <../events/spikeglx_events>` for an example.
 
-.. code-block:: python
+.. note::
 
-    >>> from datetime import datetime
-    >>> from zoneinfo import ZoneInfo
-    >>> from pathlib import Path
-    >>> from neuroconv.datainterfaces import SpikeGLXSyncChannelInterface
-    >>>
-    >>> # For this interface we need to specify the sync stream ID
-    >>> folder_path = f"{ECEPHY_DATA_PATH}/spikeglx/Noise4Sam_g0"
-    >>> # Options for sync streams: "imec0.ap-SYNC", "imec0.lf-SYNC", "imec1.ap-SYNC", etc.
-    >>> interface = SpikeGLXSyncChannelInterface(folder_path=folder_path, stream_id="imec0.ap-SYNC", verbose=False)
-    >>>
-    >>> # Extract what metadata we can from the source files
-    >>> metadata = interface.get_metadata()
-    >>> # For data provenance we add the time zone information to the conversion
-    >>> session_start_time = metadata["NWBFile"]["session_start_time"].replace(tzinfo=ZoneInfo("Asia/Tokyo"))
-    >>> metadata["NWBFile"].update(session_start_time=session_start_time)
-    >>>
-    >>> # Choose a path for saving the nwb file and run the conversion
-    >>> nwbfile_path = output_folder / "my_spikeglx_sync.nwb"
-    >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+    :py:class:`~neuroconv.datainterfaces.ecephys.spikeglx.spikeglxsyncchannelinterface.SpikeGLXSyncChannelInterface`,
+    which writes the ``SY`` word of a stream as a ``TimeSeries``, is deprecated and will be removed in v0.13.0.
