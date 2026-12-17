@@ -25,6 +25,7 @@ class TestAniposeInterfaceOptimizationReflectedAxes(MultiCameraPoseEstimationInt
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH / "triangulation" / "optimization_reflected_axes" / "Fly 1_0" / "pose-3d" / FLY_FILE_NAME
@@ -159,6 +160,7 @@ class TestAniposeInterfaceOptimizationWithoutAxes(MultiCameraPoseEstimationInter
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH
@@ -237,6 +239,7 @@ class TestAniposeInterfaceRansacNonOrthogonalAxes(MultiCameraPoseEstimationInter
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH
@@ -380,6 +383,7 @@ class TestAniposeInterfaceHyphenatedNamesMissingPoints(MultiCameraPoseEstimation
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(MOUSE_SESSION_PATH / "pose-3d" / MOUSE_FILE_NAME),
         calibration_file_path=str(MOUSE_SESSION_PATH / "calibration" / "calibration.toml"),
@@ -444,6 +448,7 @@ class TestAniposeInterfaceWithoutTransformColumns(MultiCameraPoseEstimationInter
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH
@@ -512,6 +517,7 @@ class TestAniposeInterfaceParenthesizedKeypointNames(MultiCameraPoseEstimationIn
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH
@@ -588,6 +594,7 @@ class TestAniposeInterfaceFisheyeCamerasWithFarOffPoints(MultiCameraPoseEstimati
     """
 
     data_interface_cls = AniposeInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(
             ANIPOSE_DATA_PATH

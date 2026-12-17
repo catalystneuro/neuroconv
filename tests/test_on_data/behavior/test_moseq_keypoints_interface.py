@@ -42,6 +42,7 @@ class TestMoseqKeyPointsInterfaceTwoDimensional(EthogramInterfaceTestMixin):
     sampling_frequency_hz = 30.0
 
     data_interface_cls = MoseqKeyPointsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=file_path,
         recording_name=recording_name,
@@ -91,6 +92,7 @@ class TestMoseqKeyPointsInterfaceThreeDimensional(EthogramInterfaceTestMixin):
     sampling_frequency_hz = 30.0
 
     data_interface_cls = MoseqKeyPointsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=file_path,
         recording_name=recording_name,

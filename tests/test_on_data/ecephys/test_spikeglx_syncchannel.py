@@ -36,6 +36,7 @@ class TestSpikeGLXSyncChannelInterface(TimeSeriesInterfaceTestMixin):
 
     test_folder = SPIKEGLX_PATH / "Noise4Sam_g0"
     data_interface_cls = SpikeGLXSyncChannelInterface
+    expected_session_start_time = datetime(2020, 11, 3, 10, 35, 10)
     interface_kwargs = dict(folder_path=test_folder, stream_id="imec0.ap-SYNC")
     expected_time_series_names = ("TimeSeriesImec0Sync",)
     expected_temporal_alignment_keys = ("spikeglx_sync_0",)
@@ -76,12 +77,6 @@ class TestSpikeGLXSyncChannelInterface(TimeSeriesInterfaceTestMixin):
         assert "TimeSeries" in metadata
         assert metadata_key in metadata["TimeSeries"]
         assert metadata["TimeSeries"][metadata_key] == expected_timeseries
-
-        # Check session start time matches the expected value from test data
-        expected_session_start_time = datetime.fromisoformat("2020-11-03T10:35:10")
-        assert "NWBFile" in metadata
-        assert "session_start_time" in metadata["NWBFile"]
-        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
 
     def test_run_conversion(self, tmp_path):
         """Test that sync channel data is added to NWB file correctly."""

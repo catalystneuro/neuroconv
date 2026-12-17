@@ -23,6 +23,7 @@ trials_with_response_time_csv_path = os.path.join(os.path.dirname(__file__), "tr
 
 class TestCsvTimeIntervalsInterface(DataInterfaceTestMixin):
     data_interface_cls = CsvTimeIntervalsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=trials_with_response_time_csv_path, start_time_column="begin", stop_time_column="end"
     )
@@ -40,6 +41,7 @@ class TestCsvTimeIntervalsInterface(DataInterfaceTestMixin):
 
 class TestCsvTimeIntervalsInterfaceWithStopsFromTheNextStart(DataInterfaceTestMixin):
     data_interface_cls = CsvTimeIntervalsInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=trials_csv_path2, start_time_column="start", stop_time_from_next_start=True)
     expected_temporal_alignment_keys = ("start_time",)
 

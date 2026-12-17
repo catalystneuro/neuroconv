@@ -21,12 +21,12 @@ AUX_WITHOUT_ADC_FOLDER_PATH = (
 
 class TestOpenEphysLegacyAnalogInterfaceADC(TimeSeriesInterfaceTestMixin):
     data_interface_cls = OpenEphysLegacyAnalogInterface
+    expected_session_start_time = datetime(2023, 4, 21)
     interface_kwargs = dict(folder_path=AUX_AND_ADC_FOLDER_PATH)
     expected_time_series_names = ("TimeSeriesOpenEphysLegacyADC",)
     expected_temporal_alignment_keys = ("open_ephys_legacy_adc_0",)
 
     def check_extracted_metadata(self, metadata):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 4, 21)
         assert metadata["TimeSeries"] == {
             "open_ephys_legacy_adc": dict(
                 name="TimeSeriesOpenEphysLegacyADC",
@@ -42,6 +42,7 @@ class TestOpenEphysLegacyAnalogInterfaceRecordNode(TimeSeriesInterfaceTestMixin)
     """The legacy engine of GUI 0.6, which writes into a Record Node folder, with only the analog inputs."""
 
     data_interface_cls = OpenEphysLegacyAnalogInterface
+    expected_session_start_time = datetime(2025, 10, 20)
     interface_kwargs = dict(
         folder_path=ECEPHY_DATA_PATH
         / "openephys"

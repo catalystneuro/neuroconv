@@ -15,6 +15,7 @@ class TestAxonAnalogInterfaceTemperature(TimeSeriesInterfaceTestMixin):
     """The temperature probe of a 16-channel gap-free file, next to cells and spare inputs of other units."""
 
     data_interface_cls = AxonAnalogInterface
+    expected_session_start_time = datetime(2021, 7, 15, 13, 10, 31)
     interface_kwargs = dict(
         file_path=AXON_DATA_PATH / "abf2_gapfree_max_channels.abf",
         channels_to_include=["Tmp"],
@@ -23,7 +24,6 @@ class TestAxonAnalogInterfaceTemperature(TimeSeriesInterfaceTestMixin):
     expected_temporal_alignment_keys = ("axon_analog_0",)
 
     def check_extracted_metadata(self, metadata):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2021, 7, 15, 13, 10, 31)
         assert metadata["TimeSeries"] == {
             "axon_analog": dict(
                 name="TimeSeriesAxonAnalog",
@@ -36,6 +36,7 @@ class TestAxonAnalogInterfaceOpticalChannels(TimeSeriesInterfaceTestMixin):
     """The two optical channels of an episodic FRET recording, one series per sweep."""
 
     data_interface_cls = AxonAnalogInterface
+    expected_session_start_time = datetime(2017, 11, 17, 12, 54, 27)
     interface_kwargs = dict(
         file_path=AXON_DATA_PATH / "abf2_optical_fret_channels.abf",
         channels_to_include=["YFP", "CFP"],
@@ -76,6 +77,7 @@ class TestAxonAnalogInterfaceStimulusMonitor(TimeSeriesInterfaceTestMixin):
     """The stimulus channel of a spinal cord file that records a cell, a ventral root and the stimulus."""
 
     data_interface_cls = AxonAnalogInterface
+    expected_session_start_time = datetime(2024, 1, 2, 11, 9, 59)
     interface_kwargs = dict(
         file_path=AXON_DATA_PATH / "spinal_cord_clamp_examples" / "24102012_Current_Clamp.abf",
         channels_to_include=["stim"],

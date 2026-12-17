@@ -308,6 +308,9 @@ def _scoring_events_from_rows(
     events: list[EthoVisionScoringEvent] = []
     open_bouts: dict[tuple[str, str], float] = {}
     for row in data_rows:
+        # A sheet can carry empty rows after its last event.
+        if all(value is None for value in row):
+            continue
         subject, behavior, event = row[subject_index], row[behavior_index], str(row[event_index]).lower()
         onset = float(row[trial_time_index])
         key = (subject, behavior)

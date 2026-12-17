@@ -146,6 +146,14 @@ class MultiFileCSVFiberPhotometryInterface(CSVFiberPhotometryInterface):
                 ),
             )
 
+    def _get_stream_timestamps(self, *, stream_name: str) -> np.ndarray:
+        # A secondary file without a timestamps column is on the first file's time axis, which
+        # ``_assert_files_aligned`` checked by row count at construction.
+        timestamps_column = self.source_data["timestamps_column"]
+        if stream_name != self._file_paths[0] and not self._file_has_column(stream_name, timestamps_column):
+            stream_name = self._file_paths[0]
+        return super()._get_stream_timestamps(stream_name=stream_name)
+
     def _file_has_column(self, file_path: str, column: str | int) -> bool:
         """Whether a CSV file contains the given column (by header name, or by 0-based position)."""
         if isinstance(column, int):

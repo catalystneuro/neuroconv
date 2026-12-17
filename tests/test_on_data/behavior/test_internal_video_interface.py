@@ -15,6 +15,7 @@ VIDEO_FOLDER_PATH = BEHAVIOR_DATA_PATH / "videos" / "CFR"
 
 class TestInternalVideoInterface(DataInterfaceTestMixin):
     data_interface_cls = InternalVideoInterface
+    expected_session_start_time = None
     save_directory = OUTPUT_PATH
     # Stated so the key does not depend on the file stem of each format
     expected_temporal_alignment_keys = ("behavior_camera",)

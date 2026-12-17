@@ -16,6 +16,7 @@ class TestIntanAnalogInterface(TimeSeriesInterfaceTestMixin):
     """Test suite for IntanAnalogInterface."""
 
     data_interface_cls = IntanAnalogInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs",
         stream_name="USB board ADC input channel",

@@ -171,6 +171,9 @@ from .events.medpc_events.medpceventsdatainterface import (
 from .events.neuralynx_events.neuralynxeventsdatainterface import (
     NeuralynxEventsInterface,
 )
+from .events.neuroexplorer_events.neuroexplorereventsdatainterface import (
+    NeuroExplorerEventsInterface,
+)
 from .events.npm_events.npmeventsdatainterface import NPMEventsInterface
 from .events.openephys_events.openephysbinaryeventsdatainterface import (
     OpenEphysBinaryEventsInterface,
@@ -307,6 +310,7 @@ interface_list = [
     MedPCArrayEventsInterface,
     MedPCPackedEventsInterface,
     NeuralynxEventsInterface,
+    NeuroExplorerEventsInterface,
     NPMEventsInterface,
     OpenEphysBinaryEventsInterface,
     PlexonEventsInterface,
@@ -399,6 +403,7 @@ interfaces_by_category = dict(
         MedPCArrayEvents=MedPCArrayEventsInterface,
         MedPCPackedEvents=MedPCPackedEventsInterface,
         NeuralynxEvents=NeuralynxEventsInterface,
+        NeuroExplorerEvents=NeuroExplorerEventsInterface,
         NPMEvents=NPMEventsInterface,
         OpenEphysBinaryEvents=OpenEphysBinaryEventsInterface,
         PlexonEvents=PlexonEventsInterface,

@@ -14,6 +14,7 @@ AXONA_PATH = ECEPHY_DATA_PATH / "axona"
 
 class TestAxonaPositionPosFile(DataInterfaceTestMixin):
     data_interface_cls = AxonaPositionDataInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=str(AXONA_PATH / "dataset_unit_spikes" / "20140815-180secs.pos"))
 
     expected_number_of_samples = 9000
@@ -32,6 +33,7 @@ class TestAxonaPositionPosFile(DataInterfaceTestMixin):
 
 class TestAxonaPositionMultiModalPosFile(DataInterfaceTestMixin):
     data_interface_cls = AxonaPositionDataInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=str(AXONA_PATH / "dataset_multi_modal" / "axona_sample.pos"))
 
     expected_number_of_samples = 100
@@ -50,6 +52,7 @@ class TestAxonaPositionMultiModalPosFile(DataInterfaceTestMixin):
 
 class TestAxonaPositionBinFile(DataInterfaceTestMixin):
     data_interface_cls = AxonaPositionDataInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=str(AXONA_PATH / "dataset_multi_modal" / "axona_sample.bin"))
 
     expected_number_of_samples = 61

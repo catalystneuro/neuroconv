@@ -88,16 +88,14 @@ class TestBrukerCurrentClamp(DataInterfaceTestMixin):
     step from 200 to 700 ms in the cycle's ``VoltageOutput`` protocol, is written as the stimulus."""
 
     data_interface_cls = BrukerVoltageRecordingInterface
+    # The cycle's own DateTime, which carries the rig's UTC offset, so no timezone is guessed.
+    expected_session_start_time = datetime(2017, 2, 2, 15, 39, 33, 108257, tzinfo=timezone(timedelta(hours=-6)))
     expected_temporal_alignment_keys = ("cell1-001_Primary", "cell1-001_Primary_stimulus")
     file_path = cycle_csv_path("current_clamp/divisor_0_01")
     interface_kwargs = dict(file_paths=[file_path], stimulus_command="700B")
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        # The cycle's own DateTime, which carries the rig's UTC offset, so no timezone is guessed.
-        expected_start_time = datetime(2017, 2, 2, 15, 39, 33, 108257, tzinfo=timezone(timedelta(hours=-6)))
-        assert metadata["NWBFile"]["session_start_time"] == expected_start_time
-
         # Default identity: the series key is the acquisition stem the cycles share (PrairieView writes it into
         # `DataFile`) plus the signal, and the device key is the amplifier, which runs share. The files record no
         # electrode identity, so the electrode entry, keyed by the amplifier too, only states the link to it.
@@ -171,6 +169,7 @@ class TestBrukerVoltageClamp(DataInterfaceTestMixin):
     (-0.25 V at 20 mV/V) 920 ms in, where the protocol ends, is written as the stimulus."""
 
     data_interface_cls = BrukerVoltageRecordingInterface
+    expected_session_start_time = datetime(2023, 4, 6, 14, 7, 23, 414408, tzinfo=timezone(timedelta(hours=-5)))
     expected_temporal_alignment_keys = ("cell1_LED12-018_Primary", "cell1_LED12-018_Primary_stimulus")
     file_path = cycle_csv_path("voltage_clamp/device_name_without_channel")
     interface_kwargs = dict(file_paths=[file_path], stimulus_command="700B")
@@ -215,9 +214,6 @@ class TestBrukerPVScanXml(DataInterfaceTestMixin):
 
     expected_session_start_time = datetime(2016, 5, 27, 18, 43, 47, 805118, tzinfo=timezone(timedelta(hours=-5)))
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         assert nwbfile.session_start_time == self.expected_session_start_time
@@ -231,6 +227,7 @@ class TestBrukerThreeComponentCommand(DataInterfaceTestMixin):
     1040 ms, when the cell fires in the full recording."""
 
     data_interface_cls = BrukerVoltageRecordingInterface
+    expected_session_start_time = datetime(2017, 7, 7, 17, 30, 10, 721236, tzinfo=timezone(timedelta(hours=-5)))
     expected_temporal_alignment_keys = (
         "07072017_Cell2_dist2_trio-001_Primary",
         "07072017_Cell2_dist2_trio-001_Primary_stimulus",

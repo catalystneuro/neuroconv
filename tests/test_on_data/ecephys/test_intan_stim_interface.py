@@ -16,6 +16,7 @@ class TestIntanStimInterfaceSingleFile(TimeSeriesInterfaceTestMixin):
 
     file_path = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanStimInterface
+    expected_session_start_time = None
     interface_kwargs = dict(file_path=file_path)
     expected_time_series_names = ("TimeSeriesIntanStim",)
     expected_temporal_alignment_keys = ("intan_stim_0",)

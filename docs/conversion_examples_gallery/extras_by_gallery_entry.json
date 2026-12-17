@@ -91,6 +91,9 @@
   "events/neuralynx_events.rst": {
     "extra": "neuralynx_events"
   },
+  "events/neuroexplorer_events.rst": {
+    "extra": null
+  },
   "events/npm_events.rst": {
     "extra": "npm_events"
   },
