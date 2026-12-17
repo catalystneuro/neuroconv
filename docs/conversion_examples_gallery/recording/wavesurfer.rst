@@ -4,8 +4,7 @@ WaveSurfer data conversion
 Convert intracellular electrophysiology recorded with `WaveSurfer <https://wavesurfer.janelia.org>`_ to NWB using
 :py:class:`~neuroconv.datainterfaces.icephys.wavesurfer.wavesurferintracellularinterface.WaveSurferIntracellularInterface`.
 WaveSurfer writes one ``.h5`` file per run of a protocol, holding one or more sweeps. One interface instance
-corresponds to one electrode in one file. Only files written by WaveSurfer 0.945 are supported; other versions raise
-an error.
+corresponds to one electrode in one file. Files written by WaveSurfer 0.9 and later are supported.
 
 .. code-block:: python
 
@@ -28,10 +27,12 @@ an error.
 
 What the interface reads from the file header:
 
-- The **clamp mode** and the **response channel** come from the electrode's settings in WaveSurfer: its mode
-  (voltage clamp, current clamp or I=0) and its monitor channel. For an electrode of type ``Axon Multiclamp`` or
-  ``Heka EPC``, WaveSurfer reads the mode from the amplifier before each run. For a ``Manual`` electrode it records
-  the mode the user set. If a file has more than one electrode, name the one to convert with ``electrode_name``.
+- The **clamp mode**, the **response channel** and the **command channel**. Files written by WaveSurfer up to 0.947
+  record them in the electrode's settings: its mode (voltage clamp, current clamp or I=0), its monitor channel and
+  its command channel. For an electrode of type ``Axon Multiclamp`` or ``Heka EPC``, WaveSurfer reads the mode from
+  the amplifier before each run. For a ``Manual`` electrode it records the mode the user set. If a file has more
+  than one electrode, choose one by its monitor channel with ``response_channel_name``. Files written by WaveSurfer
+  0.95 and later do not record electrodes; see below.
 - The **scaling** comes from the acquisition card's calibration and the channel's scale. The samples are stored as
   the raw int16 counts WaveSurfer wrote, with the conversion in the series' ``conversion`` and ``offset``. The
   calibration is a cubic polynomial, and NWB stores a linear conversion, so a file whose quadratic and cubic terms
@@ -42,7 +43,8 @@ Two stimulus series can be written, and either or both can be requested:
 
 - ``reconstruct_stimulus=True`` rebuilds the command the stimulus library specified for the electrode's command
   channel, sweep by sweep, and writes it as the **stimulus template**. Square pulses, square pulse trains, two square
-  pulses, ramps, sines and chirps are supported, in maps or sequences; ``Expression`` and ``File`` stimuli raise.
+  pulses, square pulse ladders, ramps, sines and chirps are supported, in maps or sequences; ``Expression`` and
+  ``File`` stimuli raise.
   Each distinct command is stored once, with times starting at 0.0, and each sweep's row points at the command it
   played.
 - ``stimulus_channel_name`` names an analog input that recorded the delivered command, and writes it as the
@@ -61,6 +63,31 @@ table. A sweep's samples can be read back through its row:
 
 The upper icephys hierarchy tables and the per-sweep time intervals are written only once the full set of runs is
 known. If this interface is your whole conversion, wrap it in the converter below with that one interface.
+
+Files written by WaveSurfer 0.95 and later
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+From version 0.95 WaveSurfer no longer records the electrodes in the file, so the interface cannot read the clamp
+mode, the response channel or the command channel. Pass the clamp mode with ``clamp_mode``. The response channel
+defaults to the only active analog input, and the command channel to the only analog output the run plays stimuli
+on; pass ``response_channel_name`` or ``command_channel_name`` when there are several. The analog inputs of a file
+are listed by ``WaveSurferIntracellularInterface.get_channel_names(file_path)``.
+
+.. code-block:: python
+
+    >>> file_path = f"{ECEPHY_DATA_PATH}/wavesurfer/version_1_0_6/stimulus/selected_sequence/cell11_0003-0006.h5"
+    >>> interface = WaveSurferIntracellularInterface(
+    ...     file_path=file_path,
+    ...     clamp_mode="current_clamp",
+    ...     command_channel_name="AO0",
+    ...     reconstruct_stimulus=True,
+    ... )
+    >>> metadata = interface.get_metadata()
+    >>> metadata["NWBFile"]["session_start_time"] = metadata["NWBFile"]["session_start_time"].replace(
+    ...     tzinfo=ZoneInfo("US/Eastern")
+    ... )
+    >>> metadata["Subject"] = dict(subject_id="subject1", species="Mus musculus", sex="M", age="P30D")
+    >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
 
 Combining runs with the converter
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
