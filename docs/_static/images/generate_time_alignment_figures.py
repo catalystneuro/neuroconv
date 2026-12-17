@@ -4,10 +4,11 @@ Run from the repository root::
 
     python docs/_static/images/generate_time_alignment_figures.py
 
-Produces seven figures:
+Produces nine figures:
 
 - ``time_alignment_gross_vs_fine.png``   - the concept figure: a constant offset (gross) beside a growing drift (fine).
 - ``time_alignment_concatenate.png``     - gross alignment: separate trial files tiled onto one session clock.
+- ``time_alignment_retime.png``          - fine alignment: camera frames re-timed onto the recording's clock.
 - ``time_alignment_interpolation.png``   - fine alignment: sample timestamps remapped onto the reference clock via shared pulses.
 - ``time_alignment_coarse.png``          - one time-bearing object moved by ``shift_times`` and by
   ``move_earliest_observation_to``.
@@ -16,6 +17,8 @@ Produces seven figures:
 - ``time_alignment_remap_together.png`` - one pulse mapping applied to every video file in an interface.
 - ``time_alignment_converter_remap.png`` - ``remap_times`` called on interfaces of a converter: one call remaps
   every object its interface holds.
+- ``time_alignment_camera_converter.png`` - one call on a converter that groups video and pose estimates
+  remaps both, and the recording next to it keeps its times.
 """
 
 from pathlib import Path
@@ -149,6 +152,69 @@ def build_concatenate():
 
     fig.tight_layout(w_pad=2.5)
     fig.savefig(OUTDIR / "time_alignment_concatenate.png", dpi=200, bbox_inches="tight")
+
+
+def build_retime():
+    """How fine alignment looks for a camera next to a recording: frames re-timed through shared pulses.
+
+    The camera stamps its frames on its own clock, so as loaded the synchronization pulses both systems recorded
+    sit at different times on each. Re-timing places every pulse where the recording saw it and the frames between
+    two pulses follow, so the spacing between frames changes.
+    """
+    pulses_recording = np.array([1.6, 4.0, 6.2, 8.8])  # the shared pulses, on the recording's clock
+    pulses_camera = np.array([1.0, 3.0, 5.0, 7.0])  # the same pulses, on the camera's clock
+    frames = np.arange(1.25, 7.0, 0.5)  # frame times as loaded, on the camera's clock
+    retimed = np.interp(frames, pulses_camera, pulses_recording)
+
+    y_recording, y_camera = 1.3, 0.0
+    pulse_h = 0.34
+    recording_end = pulses_recording[-1] + 0.6
+    shared_xlim = (-2.6, recording_end + 1.3)  # both panels share a scale, so the change in frame spacing is visible
+    shared_ylim = (-1.4, 2.0)
+
+    def panel(ax, *, frame_times, camera_pulses, note, title):
+        ax.hlines(y_recording, 0, recording_end, color=BLACK, lw=3)
+        ax.vlines(pulses_recording, y_recording, y_recording + pulse_h, color=RED, lw=2.4)
+        ax.text(-0.3, y_recording + TICK_H / 2, "recording", ha="right", va="center", fontsize=12, color=BLACK)
+        ax.text(recording_end + 0.2, y_recording, "time", ha="left", va="center", fontsize=9, style="italic")
+
+        ax.hlines(y_camera, camera_pulses[0] - 0.4, camera_pulses[-1] + 0.4, color=REF, lw=3)
+        ax.vlines(frame_times, y_camera, y_camera + TICK_H, color=REF, lw=1.5)
+        ax.vlines(camera_pulses, y_camera, y_camera + pulse_h, color=RED, lw=2.4)
+        ax.text(-0.3, y_camera + TICK_H / 2, "camera", ha="right", va="center", fontsize=12, color=REF)
+
+        # each pulse is one physical event: a dashed line joins its mark on the two clocks
+        for on_recording, on_camera in zip(pulses_recording, camera_pulses):
+            ax.plot(
+                [on_recording, on_camera],
+                [y_recording - 0.08, y_camera + pulse_h + 0.08],
+                color=RED,
+                lw=1.0,
+                linestyle=(0, (3, 3)),
+                alpha=0.7,
+            )
+        ax.text(recording_end / 2, y_camera - 0.72, note, ha="center", va="center", fontsize=12, color="0.35")
+        clean(ax, xlim=shared_xlim, ylim=shared_ylim, title=title)
+
+    fig, (axl, axr) = plt.subplots(1, 2, figsize=(11, 3.0))
+
+    panel(
+        axl,
+        frame_times=frames,
+        camera_pulses=pulses_camera,
+        note="red marks: pulses both systems recorded,\nat a different time on each clock",
+        title="As loaded: frames timed by the camera's own clock",
+    )
+    panel(
+        axr,
+        frame_times=retimed,
+        camera_pulses=pulses_recording,
+        note="each pulse sits where the recording saw it,\nand the frames between pulses follow",
+        title="Aligned: each frame re-timed onto the recording's clock",
+    )
+
+    fig.tight_layout(w_pad=2.5)
+    fig.savefig(OUTDIR / "time_alignment_retime.png", dpi=200, bbox_inches="tight")
 
 
 def build_interpolation():
@@ -655,19 +721,142 @@ def build_converter_remap():
     plt.close(fig)
 
 
+def build_camera_converter():
+    """One call on a converter that groups video and pose estimates, which share the camera clock.
+
+    A faint outline stands for the session converter. It holds the neural recording, which is the reference and
+    gets no call, and a shaded ``video_and_pose`` converter with the call printed inside it. The frame at peak paw
+    height carries the same landmark in both panels, so the reader sees it land on the recording's time.
+    """
+    camera_pulses = np.array([0.0, 1200.0])
+    recording_pulses = np.array([0.0, 1200.12])
+    frames = 600 + np.arange(-4, 5) / 30
+    aligned = np.interp(frames, camera_pulses, recording_pulses)
+    paw_height = np.array([0.05, 0.08, 0.27, 0.74, 1.0, 0.94, 0.62, 0.24, 0.08])
+    peak = paw_height.argmax()
+    reference_time = aligned[peak]
+    lag_ms = (reference_time - frames[peak]) * 1000
+
+    times = np.linspace(599.83, 600.23, 650)
+    signal = 0.035 * np.random.default_rng(1).standard_normal(times.size)
+    for spike in [599.85, 599.93, 599.98, 600.04, 600.07, 600.09, 600.15, 600.20]:
+        dt = (times - spike) * 1000
+        signal += 0.14 * np.exp(-(dt**2) / 2.5**2) - 0.47 * np.exp(-(dt**2))
+
+    group_fill = "#eef5fa"
+    label_x = 0.045
+
+    fig = plt.figure(figsize=(9.6, 5.65))
+    fig.suptitle("Three data streams, two clocks, one session timeline", fontsize=17, weight="bold", y=0.975)
+    fig.text(
+        0.5,
+        0.895,
+        f"The clocks start together. At peak paw height, the camera clock lags by {lag_ms:.0f} ms.",
+        ha="center",
+        fontsize=12.5,
+        color="0.25",
+    )
+
+    # the session converter: a faint outline around everything the conversion holds
+    fig.add_artist(
+        mpatches.FancyBboxPatch(
+            (0.022, 0.085),
+            0.956,
+            0.765,
+            boxstyle="round,pad=0,rounding_size=0.012",
+            transform=fig.transFigure,
+            facecolor="none",
+            edgecolor="0.72",
+            lw=1.2,
+            zorder=-2,
+        )
+    )
+    fig.text(label_x, 0.812, "session converter", fontsize=11, color="0.45", va="center")
+
+    fig.text(label_x, 0.705, "Neural recording", fontsize=13, va="center")
+    fig.text(label_x, 0.658, "reference clock, unchanged", fontsize=10.5, color="0.35", va="center")
+
+    # the converter that groups the two streams on the camera clock, with the call that remaps both
+    fig.add_artist(
+        mpatches.Rectangle(
+            (0.034, 0.105), 0.932, 0.465, transform=fig.transFigure, facecolor=group_fill, edgecolor=REF, lw=1.0, zorder=-1
+        )
+    )
+    fig.text(label_x, 0.533, "video_and_pose", fontsize=12, weight="bold", color=REF, va="center", family="DejaVu Sans Mono")
+    fig.text(label_x, 0.490, "converter, camera clock", fontsize=10.5, color="0.35", va="center")
+    fig.text(label_x, 0.415, "Video frames", fontsize=13, color=REF, va="center")
+    fig.text(label_x, 0.305, "Pose estimates", fontsize=13, color=REF, va="center")
+    fig.text(label_x, 0.258, "paw height", fontsize=10.5, color="0.35", va="center")
+    fig.text(
+        0.5,
+        0.148,
+        "video_and_pose.temporal_alignment.remap_times(...)",
+        ha="center",
+        va="center",
+        color=REF,
+        fontsize=13,
+        family="DejaVu Sans Mono",
+    )
+
+    for left, title, frame_times in [(0.268, "As loaded", frames), (0.640, "After remapping", aligned)]:
+        ax = fig.add_axes([left, 0.205, 0.315, 0.580])
+        ax.set(xlim=(times[0], times[-1]), ylim=(0, 3.18))
+        ax.axis("off")
+        ax.set_title(title, fontsize=14, weight="bold", pad=4)
+        ax.plot(times, 2.63 + signal, color=BLACK, lw=0.95)
+        frame_time = frame_times[peak]
+        ax.plot(
+            [reference_time, reference_time, frame_time, frame_time],
+            [2.95, 2.23, 1.86, 0.80],
+            color=RED,
+            zorder=1.5,
+            ls=(0, (3, 2)),
+            lw=1.5,
+        )
+        ax.text(reference_time, 3.02, f"{reference_time:.2f} s", color=RED, fontsize=12, ha="center")
+        ax.text(
+            frame_time,
+            1.68,
+            f"{frame_time:.2f} s",
+            color=RED,
+            fontsize=12,
+            ha="center",
+            bbox=dict(facecolor=group_fill, edgecolor="none", pad=1.5),
+        )
+        for index, (time, height) in enumerate(zip(frame_times, paw_height)):
+            color = RED if index == peak else REF
+            ax.add_patch(mpatches.Rectangle((time - 0.014, 1.10), 0.028, 0.4, ec=color, fc="white", lw=1.4, zorder=2))
+            ax.plot(time, 1.18 + height * 0.24, "o", color=color, ms=4, zorder=3)
+        ax.plot(frame_times, 0.24 + 0.56 * paw_height, "o-", color=REF, lw=1.8, ms=5)
+        ax.plot(frame_time, 0.80, "o", color=RED, ms=8)
+
+    fig.text(
+        0.5,
+        0.038,
+        "Video and pose share the camera clock, so one call remaps both. The recording keeps its times.",
+        ha="center",
+        fontsize=11.5,
+    )
+    fig.savefig(OUTDIR / "time_alignment_camera_converter.png", dpi=200, facecolor="white")
+    plt.close(fig)
+
+
 def main():
     """Generate all temporal-alignment figures into this directory."""
     build_gross_vs_fine()
     build_concatenate()
+    build_retime()
     build_interpolation()
     build_coarse()
     build_moves_together()
     build_remap_together()
     build_converter_remap()
+    build_camera_converter()
     print(
-        "wrote time_alignment_gross_vs_fine.png, time_alignment_interpolation.png, "
-        "time_alignment_coarse.png, time_alignment_moves_together.png, time_alignment_remap_together.png "
-        "and time_alignment_converter_remap.png"
+        "wrote time_alignment_gross_vs_fine.png, time_alignment_concatenate.png, time_alignment_retime.png, "
+        "time_alignment_interpolation.png, time_alignment_coarse.png, time_alignment_moves_together.png, "
+        "time_alignment_remap_together.png, time_alignment_converter_remap.png and "
+        "time_alignment_camera_converter.png"
     )
 
 

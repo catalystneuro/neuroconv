@@ -55,8 +55,22 @@ Now put a camera next to the electrophysiology. It keeps its own clock, and beca
 different rates its frame times slide away from the recording, tens of milliseconds by the end of a long session, so
 no single shift fixes both the first frame and the last. Two acquisition systems logging in parallel do the same, each
 free-running on its own oscillator at a nominally identical rate: they drift apart as the session runs on. This is
-**fine alignment**: the streams live on different clocks that drift, so the times themselves have to be rewritten,
-usually by interpolating each stream onto the reference clock through synchronization pulses the systems share.
+**fine alignment**: the streams live on different clocks and the offset between them changes over the session, so no
+rigid shift places one on the other and the time of each sample has to be rewritten, usually by interpolating each
+stream onto the reference clock through synchronization pulses the systems share. Drift is one way two clocks
+disagree, and the same holds when one varies irregularly against the other.
+
+.. image:: ../_static/images/time_alignment_retime.png
+   :width: 600px
+   :align: center
+   :alt: Two panels. On the left, the camera's frames sit on the camera's own clock, and the synchronization pulses
+         both systems recorded fall at different times on the camera and on the recording. On the right, each
+         frame is re-timed onto the recording's clock, so every pulse coincides on the two and the spacing between
+         frames has changed.
+
+An operational way to think about this is to ask whether one rigid shift could ever be right: it is gross alignment
+if sliding the stream as a whole lines it up, and fine alignment if no slide does, as when sliding makes the beginning
+line up but leaves the end wrong because the gap grows as the session runs on.
 
 .. image:: ../_static/images/time_alignment_gross_vs_fine.png
    :width: 600px
@@ -65,9 +79,8 @@ usually by interpolating each stream onto the reference clock through synchroniz
          every recording instant, so one rigid shift lines it up. On the right, the gap to each recording instant
          grows across the session as the clocks drift, so no single shift works and the times must be rewritten.
 
-An operational way to think about this is to ask whether one rigid shift could ever be right: it is gross alignment
-if sliding the stream as a whole lines it up, and fine alignment if sliding makes the beginning line up but leaves
-the end wrong, because the gap itself grows as the session runs on.
+The two kinds combine in one conversion: a behavior stream can be shifted by its start delay while the camera is
+re-timed against the recording, and an object whose times were rewritten can still be shifted afterwards.
 
 Aligning one object
 -------------------
@@ -419,25 +432,49 @@ you pass. Interfaces on different clocks each get their own call, with their own
    its three files together, the call on ``converter.temporal_alignment["Behavior"]`` remaps its one object, and
    the recording, which gets no call, keeps its times.
 
-``remap_times`` on the converter itself, or on a nested converter inside it, applies one set of pulse pairs to every
-interface under it. Use it where all of those interfaces were recorded on one clock, for example a nested converter
-that holds the interfaces of a single acquisition system:
+``remap_times`` on a converter applies one set of pulse pairs to every interface it holds. Use it where all of those
+interfaces were recorded on one clock. A camera is a common case. In this example each pose estimate carries the time
+of the video frame it came from, so the video and the pose both run on the camera's clock. Group the two in a
+converter of their own and one call remaps both:
 
 .. code-block:: python
 
-    converter = ConverterPipe(data_interfaces=dict(Rig=rig_converter, Video=video_interface))
+    video_and_pose = ConverterPipe(data_interfaces=dict(Video=video_interface, Pose=pose_interface))
 
-    # Right: every interface under "Rig" runs on the rig's clock.
-    converter.temporal_alignment["Rig"].remap_times(
-        local_sync_times=rig_pulses,
-        reference_sync_times=reference_pulses,
+    # Right: both interfaces under video_and_pose run on the camera's clock.
+    video_and_pose.temporal_alignment.remap_times(
+        local_sync_times=camera_pulses_local,
+        reference_sync_times=camera_pulses_reference,
     )
 
-    # Wrong: the video runs on the camera's clock and is remapped with the rig's pulses.
+    # The session converter holds the recording next to them. The recording gets no call and keeps its times.
+    converter = ConverterPipe(data_interfaces=dict(Recording=recording_interface, VideoAndPose=video_and_pose))
+
+.. figure:: ../_static/images/time_alignment_camera_converter.png
+   :width: 600px
+   :align: center
+   :alt: Two panels, as loaded and after remapping, inside an outline labelled session converter. At the top of
+         each panel is a neural recording on the reference clock. Below it a shaded box labelled video_and_pose,
+         a converter on the camera clock, holds a row of video frames and a trace of paw height from the pose
+         estimates, with the call video_and_pose.temporal_alignment.remap_times printed inside the box. As loaded,
+         the frame where the paw peaks is stamped 600.00 seconds while the recording at that instant reads 600.06
+         seconds. After remapping, that frame and its pose sample both sit at 600.06 seconds, and the recording
+         is unchanged.
+
+   The call is made on ``video_and_pose``, so it reaches the video and the pose estimates and nothing else. The
+   recording, which is the reference, keeps its times.
+
+Once the group is part of the session converter it is also reachable there, as
+``converter.temporal_alignment["VideoAndPose"]``. The same call on the session converter itself would apply the
+camera's pulse pairs to the recording as well:
+
+.. code-block:: python
+
+    # Wrong: the recording runs on its own clock and is remapped with the camera's pulses.
     converter.temporal_alignment.remap_times(
-        local_sync_times=rig_pulses,
-        reference_sync_times=reference_pulses,
+        local_sync_times=camera_pulses_local,
+        reference_sync_times=camera_pulses_reference,
     )
 
-NeuroConv does not know which clock an interface runs on, so the second call raises no error and writes wrong video
+NeuroConv does not know which clock an interface runs on, so this call raises no error and writes wrong recording
 times.
