@@ -1,5 +1,6 @@
 import re
 import sys
+from datetime import datetime, timezone
 from platform import processor
 from platform import python_version as get_python_version
 
@@ -31,6 +32,7 @@ from neuroconv.tools.testing.data_interface_mixins import (
 class TestSortingInterface(SortingExtractorInterfaceTestMixin):
 
     data_interface_cls = MockSortingInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("mock_sorting_0",)
     interface_kwargs = dict(num_units=4, durations=[0.100])
 
@@ -505,6 +507,7 @@ class TestSortingInterface(SortingExtractorInterfaceTestMixin):
 
 class TestRecordingInterface(RecordingExtractorInterfaceTestMixin):
     data_interface_cls = MockRecordingInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict(num_channels=4, durations=[0.100], calibration="uniform")
     expected_temporal_alignment_keys = ("ElectricalSeries_0",)
 

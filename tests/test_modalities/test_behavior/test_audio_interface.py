@@ -1,7 +1,7 @@
 import re
 import tempfile
 from copy import deepcopy
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import jsonschema
@@ -354,6 +354,7 @@ class TestMockAudioInterface(AudioInterfaceTestMixin):
     """Whether the mock stands in for ``AudioInterface`` with no file behind its path."""
 
     data_interface_cls = MockAudioInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     interface_kwargs = dict()
     conversion_options = dict(parent_container="acquisition")
     expected_temporal_alignment_keys = ("audio_mock_audio",)

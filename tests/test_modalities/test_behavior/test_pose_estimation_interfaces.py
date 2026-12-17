@@ -19,6 +19,7 @@ from neuroconv.tools.testing.mock_interfaces import (
 
 class TestMockPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
     data_interface_cls = MockPoseEstimationInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("mock_pose_key",)
     interface_kwargs = dict(num_samples=100, num_nodes=3, seed=42, metadata_key="mock_pose_key")
 
@@ -58,6 +59,7 @@ class TestMockPoseEstimationInterface(PoseEstimationInterfaceTestMixin):
 
 class TestMockMultiCameraPoseEstimationInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     data_interface_cls = MockMultiCameraPoseEstimationInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("mock_multi_camera_key",)
     interface_kwargs = dict(num_samples=100, num_cameras=2, metadata_key="mock_multi_camera_key")
 

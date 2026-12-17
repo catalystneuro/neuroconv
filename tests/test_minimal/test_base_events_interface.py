@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 """Data-free tests of the shared events writer, driven by ``MockEventsInterface``."""
 
 import re
@@ -15,6 +17,7 @@ from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
 
 class TestMockEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = MockEventsInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("events",)
     expected_event_sources = (
         "events",
