@@ -161,11 +161,10 @@ that port in ``lines``, counted from 0. Use the line the camera's cable is plugg
 the file does not hold throws an error that lists the ones it does, and so does a line the file did not
 record.
 
-The pulses are on the clock of the system that recorded them. Times read from an Intan digital line are on
-the Intan clock, so the frames you give them to land on that clock too. That is the session clock as long
-as the recording interface is not shifted, and that is the usual arrangement: one system is the master
-because everything else is wired into it, and every other stream is expressed in its clock. If you do shift
-the recording, shift it before you read the pulses, so they come back with the shift included.
+The pulses are on the Intan clock. If that is your session clock, you can use the pulse times directly.
+Shifting ``recording_interface`` alone leaves the pulse times unchanged. If you call
+``recording_interface.temporal_alignment.shift_times(offset)``, also call
+``digital_interface.temporal_alignment.shift_times(offset)`` before reading the pulses with ``get_event_times``.
 
 What goes in ``event_extraction_configuration`` is :ref:`how a signal becomes a line <events_conditioning>` and
 :ref:`how a line becomes events <events_detection>`.
@@ -246,12 +245,22 @@ timestamped each frame directly. This is accurate and corrects drift. Prefer it 
 
     video_interface.temporal_alignment["session"].set_times(frame_pulse_times)
 
-You do not have to count them first. The interface throws an error when the number of times does not match
-the number of frames and says by how much. Many more pulses than frames usually means the line was running
-before the camera started, so you want the tail of the pulses. A few pulses short means dropped frames. Do
-not trim the pulses to fit. Most recorders stamp each frame with its index instead of its time, so a
-dropped frame closes the gap instead of leaving one, and every later frame is written early. The pulses are
-the only record of where the missing frames were.
+.. image:: ../_static/images/time_alignment_retime.png
+   :width: 720px
+   :align: center
+   :alt: Two panels. On the left, the camera's frames sit on the camera's own clock, and the pulses both systems
+         recorded fall at different times on the camera and on the recording. On the right, each frame is
+         re-timed onto the recording's clock, so every pulse coincides on the two and the spacing between frames
+         has changed.
+
+When you write the file, the interface checks the number of pulse times against the frame count in the
+video header, if available. More pulses than saved frames can mean that the pulse train started before
+the video or that the recorder dropped frames. The counts alone cannot tell you which pulses to keep.
+
+In the example below, the camera sent ten pulses, but the recorder dropped frame 4 and saved nine frames.
+If you trim the pulse train to the first nine pulses, frame 5 lands on pulse 4 and every later frame is
+one pulse early. Use a frame counter or an acquisition log to identify which frame was lost before
+removing its pulse.
 
 .. image:: ../_static/images/video_dropped_frame.png
    :width: 720px
@@ -337,19 +346,25 @@ passed twice, raises at construction.
     for segment_key, onset in zip(segment_keys, trial_onsets):
         video_interface.temporal_alignment[segment_key].move_earliest_observation_to(onset)
 
+.. image:: ../_static/images/time_alignment_concatenate.png
+   :width: 720px
+   :align: center
+   :alt: Two panels. On the left, three trial files each start near zero, piled at the start of the axis. On the
+         right, each trial is moved to its own start so the three sit one after another along one session clock,
+         the samples inside each trial untouched.
+
 Each file is placed where its trigger fired. Within a file the frame times come from the nominal frame
 rate, so the drift caveat from the known-offset case applies again, per trial instead of once for the
-session. That is usually fine. A trial is short and a camera does not drift far in ten seconds.
+session.
 
 ``move_earliest_observation_to`` states where a file begins instead of how far to move it. Running the loop twice leaves the
 files where it says instead of moving them twice. A ``shift_times`` on the interface afterwards moves every
 file together.
 
-Within a trial the frame times depend entirely on the rate the container declares, and a header can be
-wrong without the file saying so. An IBL Brain Wide Map camera declares exactly 150 fps while the
-hardware-measured rate is 150.4083. That is 11.5 seconds of error by the end of a session, on frames that
-are evenly spaced. Over a ten-second trial the error is a millisecond and does not matter. Over a long
-trial, or a session written as one file, use the pulses below instead.
+In one IBL Brain Wide Map recording, the video header reports 150 fps, but the hardware measured
+150.4083 fps. Using the header rate places frames about 27 milliseconds late after ten seconds.
+By the last of the 638,787 frames, the error reaches 11.56 seconds. If your analysis needs more
+precise timing, use a pulse per frame when available, as shown below.
 
 .. _video_triggered_pulse_per_frame:
 
