@@ -644,13 +644,13 @@ class TestWaveSurferCurrentClampSteps(DataInterfaceTestMixin):
     """Current-clamp steps of 20*(i-1) pA from 0.5 s to 1 s, with the delivered command recorded on a second input."""
 
     data_interface_cls = WaveSurferIntracellularInterface
+    expected_session_start_time = datetime(2025, 3, 10, 13, 9, 43, 49000)
     file_path = WAVESURFER_DATA_PATH / "stimulus" / "amplitude_expression_of_sweep_index" / "m114_0279-0281.h5"
     interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Current Injection", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0279-0281_Electrode_1", "m114_0279-0281_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 3, 10, 13, 9, 43, 49000)
         assert metadata["Devices"]["axon_multiclamp"]["name"] == "AxonMulticlamp"
 
     def test_template_steps(self):
@@ -679,13 +679,11 @@ class TestWaveSurferVoltageClampTestPulse(DataInterfaceTestMixin):
     """A -5 mV test pulse with stimulation at 20 kHz and acquisition at 10 kHz."""
 
     data_interface_cls = WaveSurferIntracellularInterface
+    expected_session_start_time = datetime(2025, 3, 10, 13, 8, 52, 489000)
     file_path = WAVESURFER_DATA_PATH / "time_structure" / "stimulation_20_khz_acquisition_10_khz" / "m114_0275-0277.h5"
     interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Voltage Cmd", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0275-0277_Electrode_1", "m114_0275-0277_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
-
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2025, 3, 10, 13, 8, 52, 489000)
 
     def test_template_has_its_own_sweeps(self):
         interface = WaveSurferIntracellularInterface(**self.interface_kwargs)
