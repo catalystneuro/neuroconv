@@ -36,9 +36,6 @@ class TestEthoVisionTrackAndManualScoring(DataInterfaceTestMixin):
     expected_position_unit = "cm"
     expected_available_tracks = [{"arena_name": "Arena 1", "subject_name": "Subject 1"}]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
@@ -109,9 +106,6 @@ class TestEthoVisionMissingSamples(DataInterfaceTestMixin):
         {"arena_name": "Rat Arena 1a", "subject_name": "Subject 2"},
     ]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
@@ -163,9 +157,6 @@ class TestEthoVisionCommaDelimitedTxt(DataInterfaceTestMixin):
     expected_position_unit = "cm"
     expected_available_tracks = [{"arena_name": "Arena 1", "subject_name": "Subject 1"}]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
@@ -216,9 +207,6 @@ class TestEthoVisionUtf16Txt(DataInterfaceTestMixin):
     expected_position_unit = "cm"
     expected_available_tracks = [{"arena_name": "Arena 1", "subject_name": "Subject 1"}]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
@@ -252,9 +240,6 @@ class TestEthoVisionDecimalCommaHeaderTxt(DataInterfaceTestMixin):
     expected_number_of_missing_positions = 1
     expected_position_unit = "mm"
     expected_available_tracks = [{"arena_name": "Arena 2", "subject_name": "Subject 1"}]
-
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
@@ -304,9 +289,6 @@ class TestEthoVisionCustomMissingValueMarker(DataInterfaceTestMixin):
     expected_number_of_missing_positions = 48
     expected_position_unit = "cm"
     expected_available_tracks = [{"arena_name": "Arena 1", "subject_name": "Subject 1"}]
-
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
@@ -369,9 +351,6 @@ class TestEthoVisionUndetectedSubject(DataInterfaceTestMixin):
         {"arena_name": "Arena 1", "subject_name": "Subject 2"},
     ]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
@@ -412,9 +391,6 @@ class TestEthoVisionMultipleArenasOneSubjectEach(DataInterfaceTestMixin):
         {"arena_name": "Arena 2", "subject_name": "Subject 1"},
     ]
 
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
-
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)
         position = nwbfile.processing["behavior"]["EthoVisionPositionArena2Subject1"]
@@ -451,9 +427,6 @@ class TestEthoVisionMultipleArenasMultipleSubjects(DataInterfaceTestMixin):
         {"arena_name": "Arena 2", "subject_name": "Subject 3"},
         {"arena_name": "Arena 2", "subject_name": "Subject 4"},
     ]
-
-    def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == self.expected_session_start_time
 
     def check_read_nwb(self, nwbfile_path: str):
         nwbfile = read_nwb(nwbfile_path)

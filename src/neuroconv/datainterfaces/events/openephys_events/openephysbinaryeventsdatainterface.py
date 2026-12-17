@@ -35,7 +35,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
     it. The time of an event is
     its sample number over the sampling rate of its stream, the same clock ``OpenEphysBinaryRecordingInterface``
     gives the stream's signals. ``event_extraction_configuration`` chooses sources, keeps the edges of one line,
-    pairs them into pulses, or splits them by payload.
+    pairs them into pulses, or selects them by payload value.
 
     One interface reads one experiment folder (``Record Node 104/experiment1``), and its recordings are read
     together because they share its clock. The session start time is the computer clock at the moment the
@@ -106,9 +106,10 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             The event types to write, keyed by output name, each reading the event stream named by its
             ``event_source``. Call ``OpenEphysBinaryEventsInterface.get_available_event_sources(folder_path=...)`` to
             see the streams. On a digital input stream, ``event_detection`` with ``lines`` and ``on_change`` keeps the
-            edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``separation``
-            splits the edges by a payload field such as ``line``. If None (default), every stream with events is
-            one table with a row per recorded edge or message.
+            edges of one line in one direction, or with an ``end`` pairs them into pulses, and ``event_selection``
+            keeps the edges whose payload field, such as ``line_index``, has one of the listed values, one entry per
+            event type. If None (default), every stream with events is one table with a row per recorded edge or
+            message.
         metadata_key : str, optional
             The key under ``metadata["Events"]`` that namespaces this interface's events metadata.
             If None (default), ``"open_ephys_events"`` is used.
@@ -126,7 +127,9 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         available_sources = {
             stream_name: {
                 "supported_operations": (
-                    ["separation"] if stream_sources[0]["kind"] == "text" else ["event_detection", "separation"]
+                    ["event_selection"]
+                    if stream_sources[0]["kind"] == "text"
+                    else ["event_detection", "event_selection"]
                 )
             }
             for stream_name, stream_sources in self._streams.items()
@@ -180,7 +183,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         if session_start_time is not None:
             metadata["NWBFile"].update(session_start_time=session_start_time)
 
-        for event_type_source_id, event in self._get_events_data_dict().items():
+        for event_type_id, event in self._get_events_data_dict().items():
             # The columns are seeded from what the payload carries. What the file states about itself is
             # stated here (the sign of a state is the edge direction, a full word is the latched port);
             # what only the experimenter knows (which wire is the reward line) is left for the metadata.
@@ -219,8 +222,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 }
             if "text" in event.payload:
                 columns["text"] = {"column_name": "text", "description": "The text of this message."}
-            metadata["Events"][self.metadata_key]["event_types"][event_type_source_id] = {
-                "event_name": self._default_event_names.get(event_type_source_id, event_type_source_id),
+            metadata["Events"][self.metadata_key]["event_types"][event_type_id] = {
+                "event_name": self._default_event_names.get(event_type_id, event_type_id),
                 "columns": columns,
             }
         return metadata
@@ -229,7 +232,7 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         """Build the internal event representation from the streams' ``.npy`` arrays, cached after the first call.
 
         Each entry of the configuration reads every record of its stream. An entry with ``event_detection`` keeps the
-        edges of its line, or pairs them into pulses, and ``separation`` then splits an entry by payload.
+        edges of its line, or pairs them into pulses, and ``event_selection`` then keeps the events by payload value.
         """
         if self._events_data_dict is not None:
             return self._events_data_dict
@@ -240,8 +243,8 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
             stream_name = entry["event_source"]
             if stream_name not in records_by_stream:
                 records_by_stream[stream_name] = _read_stream_records(stream_sources=self._streams[stream_name])
-            timestamps, payload = records_by_stream[stream_name]
-            records = _EventsData(event_type_source_id=entry_name, timestamps=timestamps, payload=payload)
+            timestamps, payload, recording_stops = records_by_stream[stream_name]
+            records = _EventsData(event_type_id=entry_name, timestamps=timestamps, payload=payload)
             if "event_detection" in entry:
                 onset_indices, end_indices = _detect_on_line_changes(entry=entry, edges=records)
                 durations = None
@@ -264,9 +267,12 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
                 if end_indices is not None:
                     durations = np.full(len(onset_indices), np.nan)
                     closed = end_indices >= 0
+                    if len(recording_stops) > 1:
+                        onset_recordings = np.searchsorted(recording_stops, onset_indices, side="right")
+                        closed &= end_indices < recording_stops[onset_recordings]
                     durations[closed] = timestamps[end_indices[closed]] - timestamps[onset_indices[closed]]
                 records = _EventsData(
-                    event_type_source_id=entry_name,
+                    event_type_id=entry_name,
                     timestamps=timestamps[onset_indices],
                     durations=durations,
                     payload=detected_payload,
@@ -277,12 +283,13 @@ class OpenEphysBinaryEventsInterface(BaseEventsInterface):
         return self._events_data_dict
 
 
-def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[str, np.ndarray], np.ndarray]:
     """Read the timestamps and payload of one event stream, its recordings concatenated in order.
 
     A digital input stream gives one record per edge, and a Message Center stream one per message.
     """
     sample_numbers = [_read_sample_numbers(path=source["path"]) for source in stream_sources]
+    recording_stops = np.cumsum([len(numbers) for numbers in sample_numbers])
     # An event's time is its sample number over the stream's rate, the clock the stream's signals are read on.
     # The seconds a v0.6 or later recording also stores are on the clock of the main stream and are not used.
     timestamps = np.concatenate(
@@ -291,7 +298,7 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
     sample_numbers = np.concatenate(sample_numbers)
     if stream_sources[0]["kind"] == "text":
         text = np.concatenate([np.char.decode(np.load(source["path"] / "text.npy")) for source in stream_sources])
-        return timestamps, {"sample_number": sample_numbers, "text": text}
+        return timestamps, {"sample_number": sample_numbers, "text": text}, recording_stops
 
     states = np.concatenate([_read_states(path=source["path"]) for source in stream_sources])
     full_words = [_read_full_words(path=source["path"]) for source in stream_sources]
@@ -317,7 +324,7 @@ def _read_stream_records(stream_sources: list[dict]) -> tuple[np.ndarray, dict[s
                 payload["lines_pattern"] = np.asarray(
                     [format(int(word), f"0{width}b") for word in payload["full_word"]], dtype=str
                 )
-    return timestamps, payload
+    return timestamps, payload, recording_stops
 
 
 def _find_experiment_folders(folder_path: Path) -> list[Path]:
@@ -386,13 +393,15 @@ def _discover_event_streams(experiment_folder: Path) -> dict[str, list[dict]]:
                     continue  # text written by a plugin
                 source_name = folder_name
             elif kind == "ttl":
-                # The folder is `<processor>-<id>.<stream>/<event folder>`, and a processor name has no dot.
+                # Early v0.6.0 folders use an underscore in place of the dot in `<processor>-<id>.<stream>`.
                 stream_folder, _, event_folder = folder_name.partition("/")
-                processor, _, stream = stream_folder.partition(".")
-                processor_id = re.search(r"-(\d+)$", processor)
-                if processor_id is None or (int(processor_id.group(1)), stream) not in device_streams:
+                match = re.fullmatch(r"[^.]+-(\d+)[._](.+)", stream_folder)
+                if match is None:
+                    continue
+                processor_id, stream = match.groups()
+                if (int(processor_id), stream) not in device_streams:
                     continue  # line events written by a plugin
-                # Before v0.6 a stream has no name, only its index under the processor, so the path names it.
+                # When the event entry has no stream name, the folder path names the source.
                 source_name = f"{stream}/{event_folder}" if "stream_name" in entry else folder_name
             else:
                 continue  # events with custom data, such as the positions of a tracking plugin

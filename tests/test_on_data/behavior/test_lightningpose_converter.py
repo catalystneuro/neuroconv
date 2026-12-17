@@ -20,6 +20,7 @@ lightning_pose_folder_path = BEHAVIOR_DATA_PATH / "lightningpose" / "outputs/202
 
 class TestLightningPoseConverter(DataInterfaceTestMixin):
     data_interface_cls = LightningPoseConverter
+    expected_session_start_time = datetime(2023, 11, 9, 10, 14, 37)
     interface_kwargs = dict(
         file_path=str(lightning_pose_folder_path / "test_vid.csv"),
         original_video_file_path=str(lightning_pose_folder_path / "test_vid.mp4"),

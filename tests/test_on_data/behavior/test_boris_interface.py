@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pytest
 from hdmf.common import VectorIndex
 from numpy.testing import assert_allclose
@@ -160,18 +161,28 @@ class TestBORISVersion1_6(BORISTestMixin):
     """Format 1.6: no `category` field on a behavior, and `modifiers` a flat comma-separated string."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2016, 1, 2, 9, 0)
     expected_event_sources = ("media observation", "live observation")
-    expected_rows_per_table = {"MediaObservation": 4}
-    expected_columns_per_table = {
-        "MediaObservation": (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_forage_1",
-            "modifier_groom_1",
-            "duration",
-        ),
+    # The media observation pairs forage at 2 and 11 seconds and rest at 11 and 24 seconds.
+    expected_tables = {
+        "MediaObservation": {
+            "row_count": 4,
+            "columns": (
+                "timestamp",
+                "event_type",
+                "subject",
+                "comment",
+                "modifier_forage_1",
+                "modifier_groom_1",
+                "duration",
+            ),
+            "rows": {
+                0: (2.0, "forage", "animal_a", "", ["near (N)"], [], 9.0),
+                1: (5.5, "groom", "animal_a", "first bout", [], ["head (H)"], np.nan),
+                2: (11.0, "rest", "animal_a", "", [], [], 13.0),
+                3: (19.25, "call", "animal_b", "", [], [], np.nan),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("forage", "rest", "groom", "call")
     conversion_options = dict()  # what is written is set at construction, not at write
@@ -188,8 +199,6 @@ class TestBORISVersion1_6(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("MediaObservation")
-        assert len(events_table.id) == 4
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 4
         bouts = behavior_module["MediaObservationBouts"]
@@ -198,7 +207,6 @@ class TestBORISVersion1_6(BORISTestMixin):
         assert bouts.bout_concurrency == "concurrent"
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2016, 1, 2, 9, 0, 0)
         # The observation's block sits under its own key, so several of them do not collide.
         assert metadata["Events"]["EventTables"]["boris_media_observation"] == {
             "table_name": "MediaObservation",
@@ -228,18 +236,29 @@ class TestBORISVersion4_0(BORISTestMixin):
     """Format 4.0: categories exist, modifiers are still a flat string, and times are in seconds."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2017, 1, 2, 8, 30)
     expected_event_sources = ("media observation", "live observation")
-    expected_rows_per_table = {"MediaObservation": 5}
-    expected_columns_per_table = {
-        "MediaObservation": (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_walk_1",
-            "modifier_peck_1",
-            "duration",
-        ),
+    # The media observation records three states for bird_one and two point events across both birds.
+    expected_tables = {
+        "MediaObservation": {
+            "row_count": 5,
+            "columns": (
+                "timestamp",
+                "event_type",
+                "subject",
+                "comment",
+                "modifier_walk_1",
+                "modifier_peck_1",
+                "duration",
+            ),
+            "rows": {
+                0: (0.0, "walk", "bird_one", "", ["slow (S)"], [], 9.0),
+                1: (4.5, "peck", "bird_one", "", [], ["ground (G)"], np.nan),
+                2: (9.0, "stand", "bird_one", "", [], [], 12.75),
+                3: (16.0, "vigilance", "bird_two", "", [], [], np.nan),
+                4: (21.75, "drink", "bird_one", "", [], [], 8.25),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("walk", "stand", "drink", "peck", "vigilance")
     conversion_options = dict()  # what is written is set at construction, not at write
@@ -255,7 +274,6 @@ class TestBORISVersion4_0(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="media observation")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2017, 1, 2, 8, 30, 0)
         assert metadata["Events"]["EventTables"]["boris_media_observation"] == {
             "table_name": "MediaObservation",
             "description": "Behaviors scored in BORIS observation 'media observation' (media).",
@@ -280,8 +298,6 @@ class TestBORISVersion4_0(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("MediaObservation")
-        assert len(events_table.id) == 5
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["MediaObservationBouts"].to_dataframe()) == 3
@@ -299,6 +315,7 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
     """The BORIS Android demo project: eleven behaviors, of which this observation scores a few."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2018, 5, 10, 15, 19)
     expected_event_sources = (
         "test1",
         "aaaa",
@@ -320,9 +337,19 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
         "xxx",
         "zzz",
     )
-    expected_rows_per_table = {"Test1": 6}
-    expected_columns_per_table = {
-        "Test1": ("timestamp", "event_type", "subject", "comment", "modifier_walk_1", "duration"),
+    # In test1, the three jumps are points and the subject is recorded as "No focal subject".
+    expected_tables = {
+        "Test1": {
+            "row_count": 6,
+            "columns": ("timestamp", "event_type", "subject", "comment", "modifier_walk_1", "duration"),
+            "rows": {
+                0: (2.254, "jump", "", "", [], np.nan),
+                1: (3.313, "jump", "", "", [], np.nan),
+                2: (4.258, "jump", "", "", [], np.nan),
+                3: (5.023, "run", "", "", [], 7.936 - 5.023),
+                4: (7.936, "walk", "", "", ["quadrupedal"], 13.992 - 7.936),
+            },
+        },
     }
     expected_temporal_alignment_keys = (
         "groom",
@@ -350,7 +377,6 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="test1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 5, 10, 15, 19, 0)
         assert metadata["Events"]["EventTables"]["boris_test1"] == {
             "table_name": "Test1",
             "description": "Behaviors scored in BORIS observation 'test1' (live).",
@@ -384,8 +410,6 @@ class TestBORISCategorizedEthogram(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("Test1")
-        assert len(events_table.id) == 6
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 11
         assert len(behavior_module["Test1Bouts"].to_dataframe()) == 3
@@ -395,21 +419,31 @@ class TestBORISModifierSlots(BORISTestMixin):
     """All three modifier slot types. Every behavior scored here is a point behavior, so no bouts."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2024, 9, 18, 23, 53, 47)
     expected_event_sources = ("1", "paola", "aa")
-    expected_rows_per_table = {"Observation1": 4}
-    expected_columns_per_table = {
-        "Observation1": (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "modifier_many_modifiers_set_1",
-            "modifier_2_sets_set_1",
-            "modifier_2_sets_set_2",
-            "modifier_multiple_modif_set_1",
-            "modifier_numeric_numeric_modif",
-            "duration",
-        ),
+    # Observation 1 records "1,2" in a single slot and "2|3" in two separate slots.
+    expected_tables = {
+        "Observation1": {
+            "row_count": 4,
+            "columns": (
+                "timestamp",
+                "event_type",
+                "subject",
+                "comment",
+                "modifier_many_modifiers_set_1",
+                "modifier_2_sets_set_1",
+                "modifier_2_sets_set_2",
+                "modifier_multiple_modif_set_1",
+                "modifier_numeric_numeric_modif",
+                "duration",
+            ),
+            "rows": {
+                0: (1.986, "many modifiers", "", "", ["3"], [], [], [], [], np.nan),
+                1: (5.894, "multiple modif", "", "", [], [], [], ["1", "2"], [], np.nan),
+                2: (9.673, "numeric", "", "", [], [], [], [], ["789"], np.nan),
+                3: (16.655, "2 sets", "", "", [], ["2"], ["3"], [], [], np.nan),
+            },
+        },
     }
     expected_temporal_alignment_keys = (
         "p",
@@ -435,7 +469,6 @@ class TestBORISModifierSlots(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 9, 18, 23, 53, 47)
         assert metadata["Events"]["EventTables"]["boris_1"] == {
             "table_name": "Observation1",
             "description": "Behaviors scored in BORIS observation '1' (live).",
@@ -466,8 +499,6 @@ class TestBORISModifierSlots(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("Observation1")
-        assert len(events_table.id) == 4
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 9
         # Nothing durative was scored, so there is no interval table to write.
@@ -479,24 +510,6 @@ class TestBORISModifierSlots(BORISTestMixin):
         interface = BORISInterface(file_path=TestBORISModifierSlots.file_path, observation_name="1")
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
-        table = nwbfile.get_events_table("Observation1").to_dataframe().set_index("event_type")
-
-        # A single selection and a free numeric each answer one slot.
-        assert list(table.loc["many modifiers", "modifier_many_modifiers_set_1"]) == ["3"]
-        assert list(table.loc["numeric", "modifier_numeric_numeric_modif"]) == ["789"]
-        # A multiple selection is several values ticked in *one* slot, and both survive as values rather
-        # than as a comma somebody has to know to split.
-        assert list(table.loc["multiple modif", "modifier_multiple_modif_set_1"]) == ["1", "2"]
-        # Two slots are two columns, which is what the outer split is for: the "|" does not survive.
-        assert list(table.loc["2 sets", "modifier_2_sets_set_1"]) == ["2"]
-        assert list(table.loc["2 sets", "modifier_2_sets_set_2"]) == ["3"]
-        # A column is keyed on the behavior as well as the slot, so `2 sets` and `multiple modif` both
-        # declaring a slot called `set 1` get a column each rather than sharing two vocabularies. A
-        # behavior writes an empty cell in a column it does not own, never a NaN, which could not share
-        # a text column with the answers.
-        assert list(table.loc["numeric", "modifier_2_sets_set_1"]) == []
-        assert list(table.loc["2 sets", "modifier_multiple_modif_set_1"]) == []
-
         # The catalogue carries the scheme half: which columns a behavior uses and what they may hold.
         catalogue = nwbfile.processing["behavior"]["Ethogram"].to_dataframe().set_index("behavior")
         # The catalogue names the slots as the scheme names them, not as the columns are named.
@@ -536,6 +549,7 @@ class TestBORISMultiSubject(BORISTestMixin):
     """One observation carrying events from two named subjects, which is why subject is a column."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2016, 11, 27, 1, 57, 26)
     expected_event_sources = (
         "offset positif",
         "offset neg",
@@ -550,8 +564,19 @@ class TestBORISMultiSubject(BORISTestMixin):
         "observation #2 (copy)",
         "observation without events",
     )
-    expected_rows_per_table = {"Observation1": 4}
-    expected_columns_per_table = {"Observation1": ("timestamp", "event_type", "subject", "comment", "duration")}
+    # Observation #1 pairs each start of s with its stop for the same subject.
+    expected_tables = {
+        "Observation1": {
+            "row_count": 4,
+            "columns": ("timestamp", "event_type", "subject", "comment", "duration"),
+            "rows": {
+                0: (3.3, "s", "subject1", "", 7.75 - 3.3),
+                1: (9.9, "s", "subject1", "", 16.2 - 9.9),
+                2: (18.35, "s", "subject1", "", 24.475 - 18.35),
+                3: (38.425, "s", "subject2", "", 46.1 - 38.425),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("p", "s", "q", "r", "m")
     conversion_options = dict()  # what is written is set at construction, not at write
     save_directory = OUTPUT_PATH
@@ -566,7 +591,6 @@ class TestBORISMultiSubject(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="observation #1")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2016, 11, 27, 1, 57, 26)
         assert metadata["Events"]["EventTables"]["boris_observation_1"] == {
             "table_name": "Observation1",
             "description": "Behaviors scored in BORIS observation 'observation #1' (media).",
@@ -591,30 +615,29 @@ class TestBORISMultiSubject(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("Observation1")
-        assert len(events_table.id) == 4
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["Observation1Bouts"].to_dataframe()) == 4
-
-    def run_custom_checks(self):
-        super().run_custom_checks()
-        interface = BORISInterface(file_path=TestBORISMultiSubject.file_path, observation_name="observation #1")
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile)
-        table = nwbfile.get_events_table("Observation1").to_dataframe()
-        # Two animals scored in one session. NWB has one Subject per file, so this cannot be that.
-        assert set(table["subject"]) == {"subject1", "subject2"}
 
 
 class TestBORISUntidyModifiers(BORISTestMixin):
     """Untidy declared values and the literal `None` token for a slot nobody answered."""
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2019, 2, 26, 10, 30, 23)
     expected_event_sources = ("test1 live",)
-    expected_rows_per_table = {"Test1Live": 4}
-    expected_columns_per_table = {
-        "Test1Live": ("timestamp", "event_type", "subject", "comment", "modifier_p_test_1", "modifier_p_test_2"),
+    # In test1 live, preserve the spaces in each answer and leave slots marked "None" empty.
+    expected_tables = {
+        "Test1Live": {
+            "row_count": 4,
+            "columns": ("timestamp", "event_type", "subject", "comment", "modifier_p_test_1", "modifier_p_test_2"),
+            "rows": {
+                0: (4.151, "p", "", "", ["a   "], ["c "]),
+                1: (12.663, "p", "", "", ["a   "], []),
+                2: (20.135, "p", "", "", [], ["111"]),
+                3: (26.007, "p", "", "", [], ["c "]),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("p", "r")
     conversion_options = dict()  # what is written is set at construction, not at write
@@ -625,7 +648,6 @@ class TestBORISUntidyModifiers(BORISTestMixin):
     interface_kwargs = dict(file_path=file_path, observation_name="test1 live")
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2019, 2, 26, 10, 30, 23)
         assert metadata["Events"]["EventTables"]["boris_test1_live"] == {
             "table_name": "Test1Live",
             "description": "Behaviors scored in BORIS observation 'test1 live' (live).",
@@ -649,8 +671,6 @@ class TestBORISUntidyModifiers(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("Test1Live")
-        assert len(events_table.id) == 4
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 2
         # Nothing durative was scored, so there is no interval table to write.
@@ -661,18 +681,10 @@ class TestBORISUntidyModifiers(BORISTestMixin):
         interface = BORISInterface(file_path=TestBORISUntidyModifiers.file_path, observation_name="test1 live")
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
-        table = nwbfile.get_events_table("Test1Live").to_dataframe()
-        # The coder's whitespace is preserved, since the values are free text somebody typed and
-        # normalizing them here would invent data. The `None` token is not a value, though: it is what
-        # BORIS writes for a slot nobody answered, so it reads as unanswered rather than as the string.
-        assert [list(cell) for cell in table["modifier_p_test_1"]] == [["a   "], ["a   "], [], []]
-        assert [list(cell) for cell in table["modifier_p_test_2"]] == [["c "], [], ["111"], ["c "]]
         # The declared menu reaches the catalogue with the keyboard shortcut stripped, as BORIS strips it
         # when recording, so "a    (a)" is declared and "a   " is what both the menu and the cell hold.
         catalogue = nwbfile.processing["behavior"]["Ethogram"].to_dataframe().set_index("behavior")
         assert list(catalogue.loc["p", "modifier_values"][0]) == ["a   ", "c  ", "d"]
-        # Both behaviors are point behaviors, so nothing in this observation has an extent.
-        assert "duration" not in table.columns
 
 
 class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
@@ -684,18 +696,37 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
     """
 
     data_interface_cls = BORISInterface
+    expected_session_start_time = datetime(2026, 1, 2, 10, 0)
     expected_event_sources = ("positive offset", "negative offset", "removed behaviors")
-    expected_rows_per_table = {"PositiveOffset": 6}
-    expected_columns_per_table = {
-        "PositiveOffset": (
-            "timestamp",
-            "event_type",
-            "subject",
-            "comment",
-            "stop_comment",
-            "modifier_foraging_1",
-            "duration",
-        ),
+    # The positive offset is already in the stored times. Only Exploración has a declared state and a stop.
+    expected_tables = {
+        "PositiveOffset": {
+            "row_count": 6,
+            "columns": (
+                "timestamp",
+                "event_type",
+                "subject",
+                "comment",
+                "stop_comment",
+                "modifier_foraging_1",
+                "duration",
+            ),
+            "rows": {
+                0: (
+                    13.5,
+                    "Foraging",
+                    "vole_one",
+                    "already at the tray when the clip opens",
+                    "",
+                    ["litter (l)"],
+                    np.nan,
+                ),
+                1: (20.0, "Foraging", "vole_one", "", "", ["litter (l)"], np.nan),
+                2: (21.5, "Exploración", "vole_one", "head up, orienting to the door", "", [], 26.75 - 21.5),
+                3: (28.5, "Freeze", "vole_two", "something off camera", "", [], np.nan),
+                4: (31.0, "Foraging", "vole_one", "second visit, nothing left in the tray", "", ["bare (b)"], np.nan),
+            },
+        },
     }
     expected_temporal_alignment_keys = (
         "Foraging/Caching",
@@ -719,26 +750,11 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
         nwbfile = read_nwb(nwbfile_path)
         behavior_module = nwbfile.processing["behavior"]
 
-        events_table = nwbfile.get_events_table("PositiveOffset")
-        assert len(events_table.id) == 6
         # The whole coding scheme reaches the catalogue, including behaviors nothing was scored against.
         assert len(behavior_module["Ethogram"].to_dataframe()) == 5
         assert len(behavior_module["PositiveOffsetBouts"].to_dataframe()) == 1
 
-        # This is the only fixture whose coder wrote comments, so it is the only place the column can be
-        # shown to carry what they typed rather than merely to exist.
-        comments = list(events_table.to_dataframe()["comment"])
-        assert comments == [
-            "already at the tray when the clip opens",
-            "",
-            "head up, orienting to the door",
-            "something off camera",
-            "second visit, nothing left in the tray",
-            "",
-        ]
-
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2026, 1, 2, 10, 0, 0)
         # The only observation in the set whose coder wrote a description.
         assert metadata["NWBFile"]["session_description"] == "media starts 12.5 s after the observation clock"
         assert metadata["Events"]["EventTables"]["boris_positive_offset"] == {
@@ -776,13 +792,14 @@ class TestBORISTimeOffsetAndUndeclaredCodes(BORISTestMixin):
         }
 
 
-def test_time_offset_is_read_and_applied():
-    """The observation's declared shift reaches the written times, and nothing else is mistaken for it.
+def test_stored_times_already_include_the_time_offset():
+    """The stored event times are written as they are, since BORIS already added the observation's offset.
 
-    BORIS has two unrelated offsets. An observation's ``time offset`` shifts the whole observation, which
-    is what an alignment offset is. The per-player offsets in ``media_info`` align two simultaneous
-    players against each other and shift nothing, so ``offset positif``, which declares a +20 there and
-    no ``time offset``, must come out at zero despite its name.
+    BORIS adds an observation's ``time offset`` to the media position before it stores an event, so an
+    event 1.0 s into the media of an observation with an offset of 12.5 s is stored at 13.5 s, and adding
+    the offset again would write it at 26.0 s. The per-player offsets in ``media_info`` are unrelated: they
+    align two simultaneous players against each other and shift nothing, so ``offset positif``, which
+    declares a +20 there and no ``time offset``, must come out at zero despite its name.
     """
     forward = BORISInterface(
         file_path=TestBORISTimeOffsetAndUndeclaredCodes.file_path, observation_name="positive offset"
@@ -795,7 +812,7 @@ def test_time_offset_is_read_and_applied():
     media_offsets_only = BORISInterface(file_path=TestBORISMultiSubject.file_path, observation_name="offset positif")
     assert media_offsets_only._observation.time_offset == 0.0
 
-    # The observation's source offset is included in the native event times.
+    # The stored times reach the written table as they are.
     nwbfile = mock_NWBFile()
     forward.add_to_nwbfile(nwbfile=nwbfile)
     table = nwbfile.get_events_table("PositiveOffset").to_dataframe()

@@ -1,4 +1,5 @@
-import numpy as np
+from datetime import datetime, timezone
+
 import pytest
 from pynwb.testing.mock.file import mock_NWBFile
 
@@ -35,9 +36,16 @@ class TestTimestampOnlyEventType(TDTEventsInterfaceMixin):
     """A timestamp-only event type: ``Tick`` in the durations dataset, with the event types that have
     durations excluded so only the timestamp-only one remains."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
-    expected_rows_per_table = {"Tick": 235}
-    expected_columns_per_table = {"Tick": ("timestamp",)}
+    # The Tick store records timestamps without offsets.
+    expected_tables = {
+        "Tick": {
+            "row_count": 235,
+            "columns": ("timestamp",),
+            "rows": {0: (0.00016384,), 1: (1.0002432,), 2: (2.00032256,), 3: (3.00040192,), 4: (4.00048128,)},
+        },
+    }
     expected_temporal_alignment_keys = ("Tick",)
     interface_kwargs = dict(
         folder_path=TDT_DATA_PATH / "epocs_with_offsets_1",
@@ -55,22 +63,27 @@ class TestTimestampOnlyEventType(TDTEventsInterfaceMixin):
         }
         assert interface.get_metadata()["Events"] == expected_metadata
 
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        tick_events = nwbfile.get_events_table("Tick")  # "Tick" has no underscore, so it stays verbatim
-        assert tick_events.colnames == ("timestamp",)
-        assert len(tick_events) == 235
-
 
 class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
     """An event type carrying a categorical value column: ``PAB_`` in the payload dataset, 30 events
     whose codes cycle [16, 2064, 0]."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("PAB_",)
-    expected_rows_per_table = {"PAB": 30}
-    expected_columns_per_table = {"PAB": ("timestamp", "strobe")}
+    # The thirty raw strobe values cycle through 16, 2064 and 0.
+    expected_tables = {
+        "PAB": {
+            "row_count": 30,
+            "columns": ("timestamp", "strobe"),
+            "rows": {
+                0: (160.71573504, 16),
+                1: (165.71416576, 2064),
+                2: (165.81574656, 0),
+                3: (210.81587712, 16),
+                4: (215.81430784, 2064),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("PAB_",)
     interface_kwargs = dict(folder_path=TDT_DATA_PATH / "epocs_with_payload")
 
@@ -94,42 +107,6 @@ class TestEventTypeWithValueColumn(TDTEventsInterfaceMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         pab_events = nwbfile.get_events_table("PAB")  # "PAB_", trailing padding "_" dropped
-        assert len(pab_events) == 30
-        # The 30 events cycle through the three codes, written raw: no labels were declared, so nothing
-        # relabels them and no MeaningsTable claims to say what they mean.
-        expected_strobes = [
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-            16,
-            2064,
-            0,
-        ]
-        assert list(pab_events["strobe"][:]) == expected_strobes
         assert (pab_events.meanings_tables or {}) == {}
 
 
@@ -137,12 +114,43 @@ class TestEventTypeWithDurations(TDTEventsInterfaceMixin):
     """Event types whose events have durations: ``s1s_``/``s4s_``/``sms_`` in the durations dataset,
     written as a per-event duration in the table's ``duration`` column."""
 
+    expected_session_start_time = datetime(1970, 1, 12, 13, 46, 40, tzinfo=timezone.utc)
     expected_event_sources = ("s1s_", "s4s_", "sms_", "Tick")
-    expected_rows_per_table = {"S1s": 5, "S4s": 5, "Sms": 5}
-    expected_columns_per_table = {
-        "S1s": ("timestamp", "duration"),
-        "S4s": ("timestamp", "duration"),
-        "Sms": ("timestamp", "duration"),
+    # Each duration is the difference between the recorded offset and onset in seconds.
+    expected_tables = {
+        "S1s": {
+            "row_count": 5,
+            "columns": ("timestamp", "duration"),
+            "rows": {
+                0: (54.62949888, 55.62892288 - 54.62949888),
+                1: (90.6780672, 91.67880192 - 90.6780672),
+                2: (126.72925696, 127.72933632 - 126.72925696),
+                3: (162.82370048, 163.82328832 - 162.82370048),
+                4: (198.87816704, 199.87808256 - 198.87816704),
+            },
+        },
+        "S4s": {
+            "row_count": 5,
+            "columns": ("timestamp", "duration"),
+            "rows": {
+                0: (65.6293888, 69.6303616 - 65.6293888),
+                1: (101.679104, 105.6800768 - 101.679104),
+                2: (137.77829888, 141.7781248 - 137.77829888),
+                3: (173.82899712, 177.82816768 - 173.82899712),
+                4: (209.928192, 213.92850944 - 209.928192),
+            },
+        },
+        "Sms": {
+            "row_count": 5,
+            "columns": ("timestamp", "duration"),
+            "rows": {
+                0: (43.5806208, 43.83162368 - 43.5806208),
+                1: (79.6295168, 79.87920896 - 79.6295168),
+                2: (115.67857664, 115.92843264 - 115.67857664),
+                3: (151.77859072, 152.02844672 - 151.77859072),
+                4: (187.858944, 188.10929152 - 187.858944),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("s1s_", "s4s_", "sms_")
     interface_kwargs = dict(
@@ -161,24 +169,3 @@ class TestEventTypeWithDurations(TDTEventsInterfaceMixin):
             },
         }
         assert interface.get_metadata()["Events"] == expected_metadata
-
-    def test_add_to_nwbfile(self, interface):
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        # Each event type becomes a table named from the store (trailing padding "_" dropped, capitalized),
-        # carrying a "duration" column of the real per-event durations (~1 s, ~4 s, ~0.25 s).
-        s1s_table = nwbfile.get_events_table("S1s")
-        assert s1s_table.colnames == ("timestamp", "duration")
-        assert np.allclose(s1s_table["timestamp"][:], [54.629499, 90.678067, 126.729257, 162.823700, 198.878167])
-        assert np.allclose(s1s_table["duration"][:], [0.999424, 1.000735, 1.000079, 0.999588, 0.999916])
-
-        s4s_table = nwbfile.get_events_table("S4s")
-        assert s4s_table.colnames == ("timestamp", "duration")
-        assert np.allclose(s4s_table["timestamp"][:], [65.629389, 101.679104, 137.778299, 173.828997, 209.928192])
-        assert np.allclose(s4s_table["duration"][:], [4.000973, 4.000973, 3.999826, 3.999171, 4.000317])
-
-        sms_table = nwbfile.get_events_table("Sms")
-        assert sms_table.colnames == ("timestamp", "duration")
-        assert np.allclose(sms_table["timestamp"][:], [43.580621, 79.629517, 115.678577, 151.778591, 187.858944])
-        assert np.allclose(sms_table["duration"][:], [0.251003, 0.249692, 0.249856, 0.249856, 0.250348])

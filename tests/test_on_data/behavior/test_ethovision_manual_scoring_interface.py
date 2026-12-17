@@ -31,9 +31,22 @@ class TestEthoVisionManualScoring(EthogramEventsInterfaceTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
-    expected_rows_per_table = {"EthoVisionManualScoring": 35}
-    expected_columns_per_table = {
-        "EthoVisionManualScoring": ("timestamp", "label", "subject", "arena", "duration"),
+    # Trial times from Manual Scoring-Arena 1. Each state lasts from its start to its stop.
+    # Rows 6 and 7 start together but end at different times.
+    expected_tables = {
+        "EthoVisionManualScoring": {
+            "row_count": 35,
+            "columns": ("timestamp", "label", "subject", "arena", "duration"),
+            "rows": {
+                0: (1.067, "start", "Subject 1", "Arena 1", np.nan),
+                1: (51.3, "Sniff", "Subject 1", "Arena 1", 54.367 - 51.3),
+                2: (54.367, "groom", "Subject 1", "Arena 1", 69.3 - 54.367),
+                3: (71.166, "Sniff", "Subject 1", "Arena 1", 73.733 - 71.166),
+                4: (81.266, "Sniff", "Subject 1", "Arena 1", 81.933 - 81.266),
+                6: (102.533, "attacking", "Subject 1", "Arena 1", 102.599 - 102.533),
+                7: (102.533, "aggressive groom", "Subject 1", "Arena 1", 110.899 - 102.533),
+            },
+        },
     }
     expected_temporal_alignment_keys = (
         "start",
@@ -101,9 +114,20 @@ class TestEthoVisionManualScoringOnly(EthogramEventsInterfaceTestMixin):
     interface_kwargs = dict(file_path=file_path)
     data_interface_cls = EthoVisionManualScoringInterface
     expected_event_sources = ("Manual Scoring-Arena 1",)
-    expected_rows_per_table = {"EthoVisionManualScoring": 30}
-    expected_columns_per_table = {
-        "EthoVisionManualScoring": ("timestamp", "label", "subject", "arena", "duration"),
+    # Trial times from Manual Scoring-Arena 1. Each state lasts from its start to its stop.
+    # The tone spans all the other bouts.
+    expected_tables = {
+        "EthoVisionManualScoring": {
+            "row_count": 30,
+            "columns": ("timestamp", "label", "subject", "arena", "duration"),
+            "rows": {
+                0: (185.303, "Tone", "Subject 1", "Arena 1", 305.327 - 185.303),
+                1: (185.383, "Rearing", "Subject 1", "Arena 1", 186.504 - 185.383),
+                2: (187.586, "Sniffing", "Subject 1", "Arena 1", 190.069 - 187.586),
+                3: (190.83, "Sniffing", "Subject 1", "Arena 1", 193.112 - 190.83),
+                4: (193.353, "Rearing", "Subject 1", "Arena 1", 194.274 - 193.353),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("Rearing", "Sniffing", "Operant", "Free-air whisking", "Tone")
     save_directory = OUTPUT_PATH

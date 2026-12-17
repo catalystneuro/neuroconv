@@ -26,6 +26,7 @@ class TestCSVFiberPhotometryInterface(FiberPhotometryInterfaceTestMixin):
     """Single-file CSV fiber photometry interface (one FiberPhotometryResponseSeries)."""
 
     data_interface_cls = CSVFiberPhotometryInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("calcium_signal",)
     conversion_options = dict(stub_test=True, stub_samples=STUB_SAMPLES)
 

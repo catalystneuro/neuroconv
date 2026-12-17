@@ -24,8 +24,11 @@ _EVENT_HEADER = Struct("<32si")
 _DATA_BLOCK = Struct("<hHIhHhh")
 _EVENT_BLOCK_TYPE = 4
 
-_STROBED_CHANNELS = {241, 242, 257}
+_STROBED_CHANNELS = {257}
 _DEFERRED_CHANNELS = {*range(101, 110), 258, 259, 260, 261}
+# The strobed words of a second digital input card. The OmniPlex User Guide alone gives this mapping,
+# so they stay unsupported until a recording confirms it.
+_SECOND_CARD_STROBED_CHANNELS = {241, 242}
 
 
 def _read_header(file_path: Path, data) -> tuple[int, int, dict[str, int], datetime | None]:
@@ -56,15 +59,6 @@ def _read_header(file_path: Path, data) -> tuple[int, int, dict[str, int], datet
     return block_start, frequency, sources, session_start_time
 
 
-def _read_plx_event_sources(file_path: Path) -> dict[str, int]:
-    with file_path.open("rb") as stream:
-        if not stream.peek(1):
-            raise ValueError(f"{file_path}: empty Plexon PLX file.")
-        with mmap(stream.fileno(), length=0, access=ACCESS_READ) as data:
-            _, _, sources, _ = _read_header(file_path, data)
-    return sources
-
-
 def _read_plx_events(
     file_path: Path,
 ) -> tuple[dict[str, int], dict[str, tuple[np.ndarray, np.ndarray | None]], datetime | None]:
@@ -73,7 +67,7 @@ def _read_plx_events(
             raise ValueError(f"{file_path}: empty Plexon PLX file.")
         with mmap(stream.fileno(), length=0, access=ACCESS_READ) as data:
             position, frequency, sources, session_start_time = _read_header(file_path, data)
-            supported = set(sources.values()) - _DEFERRED_CHANNELS
+            supported = set(sources.values()) - _DEFERRED_CHANNELS - _SECOND_CARD_STROBED_CHANNELS
             ticks_by_channel = defaultdict(list)
             words_by_channel = defaultdict(list)
             size = len(data)

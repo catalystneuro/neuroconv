@@ -2,7 +2,6 @@
 
 import re
 
-import numpy as np
 import pytest
 from pynwb import read_nwb
 
@@ -48,6 +47,7 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         }
     }
     data_interface_cls = IntanAnalogEventsInterface
+    expected_session_start_time = None
     expected_event_sources = (
         "ANALOG-IN-1",
         "ANALOG-IN-2",
@@ -60,19 +60,29 @@ class TestIntanAnalogEventsInterface(EventsInterfaceTestMixin):
         "ANALOG-OUT-1",
         "ANALOG-OUT-2",
     )
-    expected_rows_per_table = {"ANALOG-IN-1": 4072}
-    expected_columns_per_table = {"ANALOG-IN-1": ("timestamp", "line_change")}
+    # Upward midpoint crossings on the first analog input, sampled at 25 kHz.
+    expected_tables = {
+        "ANALOG-IN-1": {
+            "row_count": 4072,
+            "columns": ("timestamp", "line_change"),
+            "rows": {
+                0: (4 / 25_000, "rising"),
+                1: (8 / 25_000, "rising"),
+                2: (12 / 25_000, "rising"),
+                3: (18 / 25_000, "rising"),
+                4: (21 / 25_000, "rising"),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("ANALOG-IN-1",)
     interface_kwargs = dict(
         file_path=FILE_PATH,
         event_extraction_configuration=CONFIGURATION,
     )
 
-    def run_custom_checks(self):
-        nwbfile = read_nwb(self.nwbfile_path)
-
+    def check_read_nwb(self, nwbfile_path: str):
+        super().check_read_nwb(nwbfile_path=nwbfile_path)
+        nwbfile = read_nwb(nwbfile_path)
         assert not nwbfile.acquisition
-        assert set(nwbfile.events) == {"ANALOG-IN-1"}
-        timestamps = np.asarray(nwbfile.events["ANALOG-IN-1"]["timestamp"][:])
-        assert len(timestamps) == 4_072
-        np.testing.assert_allclose(timestamps[:3], [0.00016, 0.00032, 0.00048])
+
+        nwbfile.read_io.close()

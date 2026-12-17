@@ -65,7 +65,7 @@ class _TDTFiberPhotometryInterfaceMultiSeries(TDTLoadMixin, BaseTemporalAlignmen
         tdt_photometry = self.load(evtype=["scalars"])  # This evtype quickly loads info without loading all the data.
         start_timestamp = tdt_photometry.info.start_date.timestamp()
         session_start_datetime = datetime.fromtimestamp(start_timestamp, tz=timezone.utc)
-        metadata["NWBFile"]["session_start_time"] = session_start_datetime.isoformat()
+        metadata["NWBFile"]["session_start_time"] = session_start_datetime
         return metadata
 
     def get_metadata_schema(self) -> dict:
@@ -586,7 +586,7 @@ class _TDTFiberPhotometryInterfaceSingleSeries(TDTLoadMixin, BaseFiberPhotometry
         tdt_photometry = self.load(evtype=["scalars"])  # Quickly loads info without loading all the data.
         start_timestamp = tdt_photometry.info.start_date.timestamp()
         session_start_datetime = datetime.fromtimestamp(start_timestamp, tz=timezone.utc)
-        metadata["NWBFile"]["session_start_time"] = session_start_datetime.isoformat()
+        metadata["NWBFile"]["session_start_time"] = session_start_datetime
         return metadata
 
 

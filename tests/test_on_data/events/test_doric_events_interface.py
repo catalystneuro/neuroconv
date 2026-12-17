@@ -24,34 +24,25 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
     data_interface_cls = DoricEventsInterface
+    # Read from the file's "Created" HDF5 attribute.
+    expected_session_start_time = datetime(2024, 6, 24, 13, 58, 38)
     expected_event_sources = ("Camera1", "DigitalIO")
-    expected_rows_per_table = {"Camera1": 12}
-    expected_columns_per_table = {"Camera1": ("timestamp", "line_index", "line_change")}
+    # The six pulses on Camera1 each give a rise and a fall.
+    expected_tables = {
+        "Camera1": {
+            "row_count": 12,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (0.002, 0, "rising"),
+                1: (0.003, 0, "falling"),
+                2: (0.018, 0, "rising"),
+                3: (0.019, 0, "falling"),
+                4: (0.035, 0, "rising"),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("Camera1",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    @pytest.fixture
-    def interface(self):
-        return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self, interface):
-        metadata = interface.get_metadata()
-
-        # session_start_time is read from the file's "Created" HDF5 attribute.
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2024, 6, 24, 13, 58, 38)
-
-    def test_add_to_nwbfile(self, interface):
-        """The default detection is one row per change: each pulse gives its rise and its fall."""
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
-
-        camera_events = nwbfile.get_events_table("Camera1")  # kept verbatim (no slash to drop)
-        assert camera_events.colnames == ("timestamp", "line_index", "line_change")
-
-        # Six single-sample pulses at ~1000 Hz, so each fall is one frame (~0.001 s) after its rise.
-        expected_timestamps = [0.002, 0.003, 0.018, 0.019, 0.035, 0.036, 0.051, 0.052, 0.068, 0.069, 0.085, 0.086]
-        assert np.allclose(camera_events["timestamp"][:], expected_timestamps)
-        assert list(camera_events["line_change"][:]) == ["rising", "falling"] * 6
 
     def test_rising_detection_is_onset_only(self):
         """An onset with no end reads point events (onset timestamps only, no duration column)."""
@@ -89,7 +80,7 @@ class TestDoricEventsSingleLine(EventsInterfaceTestMixin):
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=interface.get_metadata())
 
         # The derived identifiers are the addressing keys; each CamelCases into its table's object name.
-        assert interface.get_event_type_source_ids() == ["Camera1_rising", "Camera1_falling"]
+        assert interface.get_event_type_ids() == ["Camera1_rising", "Camera1_falling"]
         rising_events = nwbfile.get_events_table("Camera1Rising")
         falling_events = nwbfile.get_events_table("Camera1Falling")
         assert np.allclose(rising_events["timestamp"][:], [0.002, 0.018, 0.035, 0.051, 0.068, 0.085])
@@ -104,12 +95,22 @@ class TestDoricEventsConfiguredIdleLine(EventsInterfaceTestMixin):
     # Camera1 is line 0 of its own source and carries six single-sample pulses.
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "single_line.doric"
     data_interface_cls = DoricEventsInterface
+    expected_session_start_time = datetime(2024, 6, 24, 13, 58, 38)
     expected_event_sources = ("Camera1", "DigitalIO")
-    expected_rows_per_table = {"Camera1": 6, "DigitalCh1": 0}
-    expected_columns_per_table = {
-        "Camera1": ("timestamp", "line_index", "line_change", "duration"),
-        # A table with no rows is read back with its columns in alphabetical order.
-        "DigitalCh1": ("line_change", "line_index", "timestamp"),
+    expected_tables = {
+        "Camera1": {
+            "row_count": 6,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (0.002, 0, "rising", 0.003 - 0.002),
+                1: (0.018, 0, "rising", 0.019 - 0.018),
+                2: (0.035, 0, "rising", 0.036 - 0.035),
+                3: (0.051, 0, "rising", 0.052 - 0.051),
+                4: (0.068, 0, "rising", 0.069 - 0.068),
+            },
+        },
+        # Empty tables are read back with their columns in alphabetical order.
+        "DigitalCh1": {"row_count": 0, "columns": ("line_change", "line_index", "timestamp"), "rows": {}},
     }
     expected_temporal_alignment_keys = ("Camera1", "DigitalCh1")
     interface_kwargs = dict(
@@ -137,52 +138,46 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_data_acquisition" / "multi_line.doric"
     data_interface_cls = DoricEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("CAM1", "EXC1", "EXC2")
-    expected_rows_per_table = {"CAM1": 7, "EXC1": 3, "EXC2": 3}
-    expected_columns_per_table = {
-        "CAM1": ("timestamp", "line_index", "line_change"),
-        "EXC1": ("timestamp", "line_index", "line_change"),
-        "EXC2": ("timestamp", "line_index", "line_change"),
+    # CAM1 and EXC1 start high. The first recorded transition on EXC2 is a rise.
+    expected_tables = {
+        "CAM1": {
+            "row_count": 7,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (0.002, 0, "falling"),
+                1: (0.026, 0, "rising"),
+                2: (0.027, 0, "falling"),
+                3: (0.051, 0, "rising"),
+                4: (0.052, 0, "falling"),
+            },
+        },
+        "EXC1": {
+            "row_count": 3,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (0.023, 0, "falling"),
+                1: (0.05, 0, "rising"),
+                2: (0.073, 0, "falling"),
+            },
+        },
+        "EXC2": {
+            "row_count": 3,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (0.025, 0, "rising"),
+                1: (0.048, 0, "falling"),
+                2: (0.075, 0, "rising"),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("CAM1", "EXC1", "EXC2")
     interface_kwargs = dict(file_path=FILE_PATH)
 
-    @pytest.fixture
-    def interface(self):
-        return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_add_to_nwbfile(self, interface):
-        """Each toggling line becomes its own EventsTable (one table per line), with a row per change."""
-        nwbfile = mock_NWBFile()
-        metadata = interface.get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime(2024, 1, 1)  # not in the file; supply for the write
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
-        events = nwbfile.events
-
-        # One EventsTable per digital line, each named after the line.
-        assert set(events.keys()) == {"CAM1", "EXC1", "EXC2"}
-
-        # CAM1: the fall of a pulse the file opens inside, then three single-sample pulses.
-        cam1 = events["CAM1"]
-        assert cam1.colnames == ("timestamp", "line_index", "line_change")
-        np.testing.assert_allclose(cam1["timestamp"][:], [0.002, 0.026, 0.027, 0.051, 0.052, 0.076, 0.077], atol=1e-6)
-        assert list(cam1["line_change"][:]) == ["falling"] + ["rising", "falling"] * 3
-
-        # EXC1: the fall of a pulse the file opens inside, then one ~23 ms pulse.
-        exc1 = events["EXC1"]
-        assert exc1.colnames == ("timestamp", "line_index", "line_change")
-        np.testing.assert_allclose(exc1["timestamp"][:], [0.023, 0.05, 0.073], atol=1e-6)
-        assert list(exc1["line_change"][:]) == ["falling", "rising", "falling"]
-
-        # EXC2: two pulses; the last is still high at the file's end, so it gives its rise alone.
-        exc2 = events["EXC2"]
-        assert exc2.colnames == ("timestamp", "line_index", "line_change")
-        np.testing.assert_allclose(exc2["timestamp"][:], [0.025, 0.048, 0.075], atol=1e-6)
-        assert list(exc2["line_change"][:]) == ["rising", "falling", "rising"]
-
     def test_metadata_propagation(self):
         """The editable events metadata reaches each event type by ``metadata_key`` -> its
-        ``event_type_source_id`` (the line name, the join key) and sets a friendly ``event_name``, which
+        ``event_type_id`` (the line name, the join key) and sets a friendly ``event_name``, which
         the writer CamelCases into the table's NWB object name, and an ``event_description``, which becomes
         that table's description. Names and descriptions are the whole annotation surface here: these
         events are timestamps (+durations) only, no value column."""
@@ -202,7 +197,7 @@ class TestDoricEventsMultiLine(EventsInterfaceTestMixin):
         metadata = interface.get_metadata()
         metadata["NWBFile"]["session_start_time"] = datetime(2024, 1, 1)  # not in the file; supply for the write
 
-        # Reach the event types by metadata_key -> event_type_source_id (the addressing/join keys).
+        # Reach the event types by metadata_key -> event_type_id (the addressing/join keys).
         event_types = metadata["Events"][metadata_key]["event_types"]
         assert set(event_types) == {cam_id, exc1_id, exc2_id}
 
@@ -254,36 +249,25 @@ class TestDoricEventsLegacyTraces(EventsInterfaceTestMixin):
 
     FILE_PATH = OPHYS_DATA_PATH / "events_datasets" / "doric" / "root_is_traces" / "varied_intervals.doric"
     data_interface_cls = DoricEventsInterface
+    # Legacy files carry no root "Created" attribute.
+    expected_session_start_time = None
     expected_event_sources = ("DigitalIO",)
-    expected_rows_per_table = {"DI--O-1": 10}
-    expected_columns_per_table = {"DI--O-1": ("timestamp", "line_index", "line_change")}
+    # Five pulses on DI--O-1, using the shared Time(s) dataset.
+    expected_tables = {
+        "DI--O-1": {
+            "row_count": 10,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (0.30004500000000434, 0, "rising"),
+                1: (2.040140000000001, 0, "falling"),
+                2: (2.640063999999999, 0, "rising"),
+                3: (4.570146000000005, 0, "falling"),
+                4: (5.170070000000003, 0, "rising"),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("DI--O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    @pytest.fixture
-    def interface(self):
-        return DoricEventsInterface(file_path=self.FILE_PATH)
-
-    def test_get_metadata(self, interface):
-        metadata = interface.get_metadata()
-
-        # Legacy files carry no root "Created" attribute, so session_start_time is not populated.
-        assert "session_start_time" not in metadata["NWBFile"]
-
-    def test_add_to_nwbfile(self, interface):
-        """The default reading gives the rise and the fall of the five varied-duration pulses on DI--O-1."""
-        nwbfile = mock_NWBFile()
-        metadata = interface.get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime(2024, 1, 1)  # not in the file; supply for the write
-        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
-
-        events = nwbfile.get_events_table("DI--O-1")
-        assert events.colnames == ("timestamp", "line_index", "line_change")
-
-        # Five pulses, each a rise and a fall, read from the shared Time(s) base.
-        expected_timestamps = [0.300, 2.040, 2.640, 4.570, 5.170, 8.730, 9.330, 10.200, 10.800, 11.620]
-        np.testing.assert_allclose(events["timestamp"][:], expected_timestamps, atol=1e-3)
-        assert list(events["line_change"][:]) == ["rising", "falling"] * 5
 
     def test_unrecorded_line_raises(self):
         """``DI--O-1`` is line 0 of ``DigitalIO``, and the file records no other numbered line."""

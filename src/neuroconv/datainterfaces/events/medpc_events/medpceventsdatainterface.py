@@ -132,12 +132,12 @@ class _MedPCEventsInterface(BaseEventsInterface):
         # are left unlabelled: what an array or a code records lives in the MSN program and in the experimenter's
         # head, and is the user's to add.
         event_types = metadata["Events"][self.metadata_key]["event_types"]
-        for event_type_source_id in self.get_event_type_source_ids():
-            entry = {"event_name": event_type_source_id}
-            payload_variables = self._payload_variables(event_type_source_id=event_type_source_id)
+        for event_type_id in self.get_event_type_ids():
+            entry = {"event_name": event_type_id}
+            payload_variables = self._payload_variables(event_type_id=event_type_id)
             if payload_variables:
                 entry["columns"] = {medpc_name: {"column_name": medpc_name} for medpc_name in payload_variables}
-            event_types[event_type_source_id] = entry
+            event_types[event_type_id] = entry
         return metadata
 
     def set_aligned_timestamps(self, aligned_timestamps_dict: dict[str, np.ndarray]) -> None:
@@ -153,7 +153,7 @@ class _MedPCEventsInterface(BaseEventsInterface):
         ----------
         aligned_timestamps_dict : dict of str to numpy.ndarray
             The aligned onset times, in seconds, keyed by event type identifier, as
-            ``get_event_type_source_ids`` lists them. An event type left out keeps the times read from the file.
+            ``get_event_type_ids`` lists them. An event type left out keeps the times read from the file.
 
         Raises
         ------
@@ -162,23 +162,29 @@ class _MedPCEventsInterface(BaseEventsInterface):
         ValueError
             If an array does not hold one timestamp per event of its type.
         """
+        warnings.warn(
+            "`set_aligned_timestamps` is deprecated and will be removed in v0.13.0. "
+            "Use `interface.temporal_alignment[event_type_id].set_times(times)` for each event type instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
         events_data_dict = self._get_events_data_dict()
-        for event_type_source_id, aligned_timestamps in aligned_timestamps_dict.items():
-            if event_type_source_id not in events_data_dict:
+        for event_type_id, aligned_timestamps in aligned_timestamps_dict.items():
+            if event_type_id not in events_data_dict:
                 raise KeyError(
-                    f"No event type '{event_type_source_id}' in {type(self).__name__}. This interface reads "
-                    f"{sorted(events_data_dict)}, which get_event_type_source_ids lists."
+                    f"No event type '{event_type_id}' in {type(self).__name__}. This interface reads "
+                    f"{sorted(events_data_dict)}, which get_event_type_ids lists."
                 )
-            event = events_data_dict[event_type_source_id]
+            event = events_data_dict[event_type_id]
             aligned_timestamps = np.asarray(aligned_timestamps)
             if aligned_timestamps.ndim != 1:
                 raise ValueError(
-                    f"The aligned timestamps for '{event_type_source_id}' have shape {aligned_timestamps.shape}, "
+                    f"The aligned timestamps for '{event_type_id}' have shape {aligned_timestamps.shape}, "
                     "but an event type's onsets are one time per event, so a one-dimensional array is expected."
                 )
             if len(aligned_timestamps) != len(event.timestamps):
                 raise ValueError(
-                    f"The event type '{event_type_source_id}' has {len(event.timestamps)} events but "
+                    f"The event type '{event_type_id}' has {len(event.timestamps)} events but "
                     f"{len(aligned_timestamps)} aligned timestamps were given for it."
                 )
             event.timestamps = aligned_timestamps
@@ -214,7 +220,7 @@ class _MedPCEventsInterface(BaseEventsInterface):
         """Read the selected session's events. Implemented by each layout's interface."""
         raise NotImplementedError
 
-    def _payload_variables(self, event_type_source_id: str) -> list[str]:
+    def _payload_variables(self, event_type_id: str) -> list[str]:
         """Return the arrays one event type carries as value columns."""
         return []
 
@@ -338,9 +344,7 @@ class _MedPCEventsInterface(BaseEventsInterface):
         scale = time_unit if isinstance(time_unit, (int, float)) else _TIME_UNIT_TO_SECONDS[time_unit]
         return values * scale
 
-    def _validate_non_decreasing(
-        self, times: np.ndarray, medpc_name: str, event_type_source_id: str | None = None
-    ) -> None:
+    def _validate_non_decreasing(self, times: np.ndarray, medpc_name: str, event_type_id: str | None = None) -> None:
         """Raise where a decoded series runs backwards, unless the caller has turned the check off.
 
         This is the one check that catches a misread unit or mode, because every one of them decodes without
@@ -353,7 +357,7 @@ class _MedPCEventsInterface(BaseEventsInterface):
         if len(backwards) == 0:
             return
         first = int(backwards[0])
-        of_type = f" (event type '{event_type_source_id}')" if event_type_source_id is not None else ""
+        of_type = f" (event type '{event_type_id}')" if event_type_id is not None else ""
         raise ValueError(
             f"The onsets read from the MedPC variable '{medpc_name}'{of_type} run backwards: event {first} is at "
             f"{times[first]:.6g} s and event {first + 1} is at {times[first + 1]:.6g} s. Onsets cannot go "
@@ -503,7 +507,7 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
         self.metadata_key = metadata_key or "medpc"
         self._header_dict = None
 
-    def get_event_type_source_ids(self) -> list[str]:
+    def get_event_type_ids(self) -> list[str]:
         """The event types the configuration declares, in configuration order, read from nothing."""
         return list(self._event_extraction_configuration)
 
@@ -563,17 +567,13 @@ class MedPCArrayEventsInterface(_MedPCEventsInterface):
                     )
                 payload[value_name] = _to_integer_where_whole(values=values)
             events_data_dict[entry_name] = _EventsData(
-                event_type_source_id=entry_name, timestamps=timestamps, durations=durations, payload=payload
+                event_type_id=entry_name, timestamps=timestamps, durations=durations, payload=payload
             )
         return events_data_dict
 
-    def _payload_variables(self, event_type_source_id: str) -> list[str]:
+    def _payload_variables(self, event_type_id: str) -> list[str]:
         """Return the value arrays one event type carries."""
-        return (
-            self._event_extraction_configuration[event_type_source_id]
-            .get("event_source_options", {})
-            .get("payload", [])
-        )
+        return self._event_extraction_configuration[event_type_id].get("event_source_options", {}).get("payload", [])
 
 
 class MedPCPackedEventsInterface(_MedPCEventsInterface):
@@ -585,8 +585,9 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
     file states its own code width and nothing has to be declared beyond the unit the integer part counts in.
 
     An entry of ``event_extraction_configuration`` names that array as its ``event_source`` and gives one event
-    type holding every event, with each event's code in an ``event_code`` column. Separating by ``event_code`` gives
-    one event type per code instead.
+    type holding every event, with each event's code in an ``event_code`` column. Selecting by ``event_code`` keeps
+    the events of the listed codes, and one entry per code gives one event type per code. ``events_variable`` in
+    place of the configuration gives one event type per code found, named by the code as printed.
 
     Use :class:`MedPCArrayEventsInterface` instead for a file that holds one array per event type. A file that
     keeps its codes in a companion array of the same length, beside the times rather than inside them, is a
@@ -633,13 +634,14 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
             file's syntax tells them apart. The MSN program picks the letter, so it is stated rather than
             defaulted. ``get_available_event_sources`` lists the arrays of the selected session.
             An entry gives one event type with each event's code, as an integer, in an ``event_code`` column.
-            With ``"separation": {"by_payload_fields": ["event_code"], "select": [...]}`` it gives one event type
-            per listed code instead, identified by the entry name and the code (``"event_11"`` for code 11, printed
-            as ``.011`` in the file), and ``"select": "all"`` gives one per code found.
+            With ``"event_selection": {"event_code": [...]}`` it keeps only the events of the listed codes (code
+            11 is printed as ``.011`` in the file), so one entry per code gives one event type per code.
             ex. {"event": {"event_source": "A"}}
-            ex. {"event": {"event_source": "A", "separation": {"by_payload_fields": ["event_code"], "select": [1, 11]}}}
+            ex. {"lick": {"event_source": "A", "event_selection": {"event_code": [1]}}}
         events_variable : str, optional
-            Deprecated, and will be removed in v0.13.0. Use ``event_extraction_configuration`` instead.
+            The MedPC variable holding every event of the session (ex. 'A'), in place of
+            ``event_extraction_configuration``. It gives one event type per code found, identified by the code as
+            the file prints it (``"011"`` for code 11), with no ``event_code`` column.
         time_unit : str or float, optional
             What one stored value is worth, default = "seconds". Either a named unit, "decaseconds",
             "seconds", "deciseconds", "centiseconds" or "milliseconds", or a number of seconds. MedPC stores
@@ -662,33 +664,26 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         self._header_dict = None
         if events_variable is not None:
             if event_extraction_configuration is not None:
-                raise ValueError("Pass 'event_extraction_configuration' or the deprecated 'events_variable', not both.")
-            warnings.warn(
-                "'events_variable' is deprecated and will be removed in v0.13.0. Use 'event_extraction_configuration' "
-                "instead. The event types change name with it: code 11 of 'events_variable' is the event type '011', "
-                "while an entry 'event' separated by 'event_code' makes it 'event_11'.",
-                FutureWarning,
-                stacklevel=2,
-            )
-            # The released reading is kept as it was, one event type per code identified by the code's digits.
+                raise ValueError("Pass 'event_extraction_configuration' or 'events_variable', not both.")
+            # One event type per code found, identified by the code's digits.
             self._event_extraction_configuration = None
         elif event_extraction_configuration is None:
             raise ValueError(
-                "Pass 'event_extraction_configuration' to say which MedPC variable packs the events. Nothing in "
-                "the file marks an array as events, so there is no default. "
+                "Pass 'event_extraction_configuration' or 'events_variable' to say which MedPC variable packs the "
+                "events. Nothing in the file marks an array as events, so there is no default. "
                 "MedPCPackedEventsInterface.get_available_event_sources(...) lists the arrays of the session."
             )
         else:
             available_arrays = self.get_available_event_sources(file_path=file_path, session_header=session_header)
             configuration = self._resolve_event_sources(
                 event_extraction_configuration,
-                {medpc_name: {"supported_operations": ["separation"]} for medpc_name in available_arrays},
+                {medpc_name: {"supported_operations": ["event_selection"]} for medpc_name in available_arrays},
             )
             for entry_name, entry in configuration.items():
-                fields = entry.get("separation", {}).get("by_payload_fields", ["event_code"])
+                fields = list(entry.get("event_selection", {"event_code": []}))
                 if fields != ["event_code"]:
                     raise ValueError(
-                        f"Event extraction entry {entry_name!r} separates by {fields}, but a packed MedPC event "
+                        f"Event extraction entry {entry_name!r} selects by {fields}, but a packed MedPC event "
                         "carries one field, 'event_code'."
                     )
             self._event_extraction_configuration = configuration
@@ -703,25 +698,14 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         )
         self.metadata_key = metadata_key or "medpc"
 
-    def get_event_type_source_ids(self) -> list[str]:
-        """The event types of the configuration, read from the file only for a separation that selects all codes."""
-        configuration = self._event_extraction_configuration
-        if configuration is None or any(
-            entry.get("separation", {}).get("select") == "all" for entry in configuration.values()
-        ):
-            return super().get_event_type_source_ids()
-        event_type_source_ids = []
-        for entry_name, entry in configuration.items():
-            if "separation" not in entry:
-                event_type_source_ids.append(entry_name)
-                continue
-            # Named as `_separate_events` names them: the entry name, then the code, or `missing` for None.
-            for code in dict.fromkeys(entry["separation"]["select"]):
-                event_type_source_ids.append(f"{entry_name}_{'missing' if code is None else code}")
-        return event_type_source_ids
+    def get_event_type_ids(self) -> list[str]:
+        """The keys of the configuration, or the codes found in the file with ``events_variable``."""
+        if self._event_extraction_configuration is None:
+            return super().get_event_type_ids()
+        return list(self._event_extraction_configuration)
 
     def _read_events(self) -> dict[str, _EventsData]:
-        """Read each entry's array and recover every event's code, then apply each entry's separation."""
+        """Read each entry's array and recover every event's code, then apply each entry's selection."""
         if self._event_extraction_configuration is None:
             return self._read_events_by_code(events_variable=self.source_data["events_variable"])
 
@@ -732,13 +716,13 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
             # are put in time order; the per-code order was checked while reading.
             order = np.argsort(timestamps, kind="stable")
             events_by_entry[entry_name] = _EventsData(
-                event_type_source_id=entry_name,
+                event_type_id=entry_name,
                 timestamps=timestamps[order],
                 payload={"event_code": codes[order].astype(int)},
             )
         return _separate_events(self._event_extraction_configuration, events_by_entry)
 
-    def _payload_variables(self, event_type_source_id: str) -> list[str]:
+    def _payload_variables(self, event_type_id: str) -> list[str]:
         """Return the code column every event type carries when read through the configuration."""
         return [] if self._event_extraction_configuration is None else ["event_code"]
 
@@ -765,27 +749,25 @@ class MedPCPackedEventsInterface(_MedPCEventsInterface):
         # happened, and then the pooled order is a time order and has to hold.
         if not _is_grouped_by_type(identifiers):
             self._validate_non_decreasing(times=timestamps, medpc_name=events_variable)
-        for event_type_source_id in dict.fromkeys(identifiers.tolist()):
+        for event_type_id in dict.fromkeys(identifiers.tolist()):
             # Checked per type as well, since no single type's onsets can run backwards whichever way the
             # program wrote them out.
             self._validate_non_decreasing(
-                times=timestamps[identifiers == event_type_source_id],
+                times=timestamps[identifiers == event_type_id],
                 medpc_name=events_variable,
-                event_type_source_id=event_type_source_id,
+                event_type_id=event_type_id,
             )
         return timestamps, codes
 
     def _read_events_by_code(self, events_variable: str) -> dict[str, _EventsData]:
-        """Read the deprecated way: one event type per code, identified by the code's digits."""
+        """Read with ``events_variable``: one event type per code, identified by the code's digits."""
         timestamps, codes = self._read_packed_array(events_variable=events_variable)
         identifiers = np.asarray(
             [self._format_code(code=code, events_variable=events_variable) for code in codes.tolist()]
         )
         return {
-            event_type_source_id: _EventsData(
-                event_type_source_id=event_type_source_id, timestamps=timestamps[identifiers == event_type_source_id]
-            )
-            for event_type_source_id in dict.fromkeys(identifiers.tolist())
+            event_type_id: _EventsData(event_type_id=event_type_id, timestamps=timestamps[identifiers == event_type_id])
+            for event_type_id in dict.fromkeys(identifiers.tolist())
         }
 
     def _unpack(self, values: np.ndarray, events_variable: str) -> tuple[np.ndarray, np.ndarray]:

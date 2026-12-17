@@ -1,0 +1,175 @@
+import re
+from datetime import datetime
+
+import pytest
+
+from neuroconv.datainterfaces import AxonEventsInterface
+from neuroconv.tools.testing.data_interface_mixins import EventsInterfaceTestMixin
+
+try:
+    from ..setup_paths import ECEPHY_DATA_PATH
+except ImportError:
+    from setup_paths import ECEPHY_DATA_PATH
+
+TAG_PATH = ECEPHY_DATA_PATH / "axon" / "intracellular_data" / "tags"
+
+
+class TestHardwareTriggeredTagsWrittenAsExternal(EventsInterfaceTestMixin):
+    """Sixteen tags triggered by a hardware signal, written with ``tag_type`` external."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "external.abf"}
+    expected_temporal_alignment_keys = ("tags",)
+    expected_event_sources = ("tags",)
+    # lTagTime 768694, 1768726, 2768758, 3768790 and 4768820, in units of 10 µs (fSynchTimeUnit). The file keeps
+    # 0.02 s of data, and every tag comes after it.
+    expected_tables = {
+        "Tags": {
+            "row_count": 16,
+            "columns": (
+                "timestamp",
+                "tag_type",
+                "comment",
+                "voice_tag_or_annotation_index",
+                "annotation",
+            ),
+            "rows": {
+                0: (7.68694, "external", "<External>", 0, ""),
+                1: (17.68726, "external", "<External>", 0, ""),
+                2: (27.68758, "external", "<External>", 0, ""),
+                3: (37.6879, "external", "<External>", 0, ""),
+                4: (47.6882, "external", "<External>", 0, ""),
+            },
+        },
+    }
+    # uFileStartDate and uFileStartTimeMS of the header.
+    expected_session_start_time = datetime(2019, 12, 12, 15, 13, 0, 720000)
+
+
+class TestEveryOperatorTagTypeInOneTable(EventsInterfaceTestMixin):
+    """One time, comment, voice and annotation tag, written to one table in file order."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "annotation_and_voice_uncompressed.abf"}
+    expected_temporal_alignment_keys = ("tags",)
+    expected_event_sources = ("tags",)
+    # lTagTime 5000, 10000, 15000 and 20000, in units of 100 µs (fSynchTimeUnit). The annotation text is entry 0 of
+    # the Annotation section, as the writer library stored it.
+    expected_tables = {
+        "Tags": {
+            "row_count": 4,
+            "columns": (
+                "timestamp",
+                "tag_type",
+                "comment",
+                "voice_tag_or_annotation_index",
+                "annotation",
+            ),
+            "rows": {
+                0: (0.5, "time", "", 0, ""),
+                1: (1.0, "comment", "comment tag", 0, ""),
+                2: (1.5, "voice", "<Voice Tag>", 0, ""),
+                3: (2.0, "annotation", "annotation tag", 0, "Generated with abffio.dll: annotation text for tag 3"),
+            },
+        },
+    }
+    # uFileStartDate and uFileStartTimeMS of the header.
+    expected_session_start_time = datetime(2026, 11, 7, 12, 0)
+
+    def check_extracted_metadata(self, metadata: dict):
+        # The column descriptions come from one place in the interface, so they are checked once, here.
+        expected_event_types = {
+            "tags": {
+                "event_name": "tags",
+                "columns": {
+                    "tag_type": {
+                        "column_name": "tag_type",
+                        "description": "The Axon tag type: time, comment, external, voice, new_file, or annotation.",
+                    },
+                    "comment": {"column_name": "comment", "description": "The recorded tag comment."},
+                    "voice_tag_or_annotation_index": {
+                        "column_name": "voice_tag_or_annotation_index",
+                        "description": (
+                            "The stored voice tag number or annotation index, interpreted according to tag_type."
+                        ),
+                    },
+                    "annotation": {
+                        "column_name": "annotation",
+                        "description": "The annotation text, empty for other tag types.",
+                    },
+                },
+            },
+        }
+        event_types = metadata["Events"]["annotation_and_voice_uncompressed_axon_events"]["event_types"]
+        assert event_types == expected_event_types
+
+
+class TestTagTimeAndStartTimeFromVersionOneHeader(EventsInterfaceTestMixin):
+    """A comment tag and the session start time read from the version 1 header layout."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "episodic_inside_sweep.abf"}
+    expected_temporal_alignment_keys = ("tags",)
+    expected_event_sources = ("tags",)
+    # lTagTime 144000, in units of 12.5 µs (fSynchTimeUnit).
+    expected_tables = {
+        "Tags": {
+            "row_count": 1,
+            "columns": (
+                "timestamp",
+                "tag_type",
+                "comment",
+                "voice_tag_or_annotation_index",
+                "annotation",
+            ),
+            "rows": {
+                0: (1.8, "comment", "C9, L3,  RMP -66.8 mv", 0, ""),
+            },
+        },
+    }
+    # lFileStartDate, lFileStartTime and nFileStartMillisecs of the header.
+    expected_session_start_time = datetime(2019, 1, 22, 22, 22, 10, 750000)
+
+
+class TestTagTimeCountedInSamplesOfAllChannels(EventsInterfaceTestMixin):
+    """A comment tag whose time counts samples of two interleaved channels."""
+
+    data_interface_cls = AxonEventsInterface
+    interface_kwargs = {"file_path": TAG_PATH / "time_in_samples_two_channels.abf"}
+    expected_temporal_alignment_keys = ("tags",)
+    expected_event_sources = ("tags",)
+    # fSynchTimeUnit is 0, so lTagTime 18432 counts samples of both channels at 10 kHz each: 18432 / 20000.
+    expected_tables = {
+        "Tags": {
+            "row_count": 1,
+            "columns": (
+                "timestamp",
+                "tag_type",
+                "comment",
+                "voice_tag_or_annotation_index",
+                "annotation",
+            ),
+            "rows": {
+                0: (0.9216, "comment", "Digital Outputs => 00000001", 0, ""),
+            },
+        },
+    }
+    # uFileStartDate and uFileStartTimeMS of the header.
+    expected_session_start_time = datetime(2020, 7, 29, 17, 23, 23, 987000)
+
+
+class TestFileWithoutTagsIsRefused:
+    """A file with no tags lists no event sources and is refused by the interface."""
+
+    # abf2_zero_current_clamp.abf holds no tags.
+    file_path = TAG_PATH.parent / "abf2_zero_current_clamp.abf"
+
+    def test_lists_no_sources(self):
+        expected_sources = []
+        sources = AxonEventsInterface.get_available_event_sources(file_path=self.file_path)
+        assert sources == expected_sources
+
+    def test_raises(self):
+        expected_message = "'abf2_zero_current_clamp.abf' holds no tags."
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            AxonEventsInterface(file_path=self.file_path)

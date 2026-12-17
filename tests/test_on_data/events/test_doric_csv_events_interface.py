@@ -24,28 +24,24 @@ class TestDoricCSVEvents(EventsInterfaceTestMixin):
     """
 
     data_interface_cls = DoricCSVEventsInterface
+    expected_session_start_time = None
     expected_event_sources = ("DigitalIO",)
-    expected_rows_per_table = {"DIO-1": 6}
-    expected_columns_per_table = {"DIO-1": ("timestamp", "line_index", "line_change")}
+    # The three pulses in the DI/O-1 column use Time(s) in the export.
+    expected_tables = {
+        "DIO-1": {
+            "row_count": 6,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (15.9069085, 0, "rising"),
+                1: (16.8697085, 0, "falling"),
+                2: (30.8718085, 0, "rising"),
+                3: (32.8721085, 0, "falling"),
+                4: (45.8699085, 0, "rising"),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("DI/O-1",)
     interface_kwargs = dict(file_path=FILE_PATH)
-
-    @pytest.fixture
-    def interface(self):
-        return DoricCSVEventsInterface(file_path=FILE_PATH)
-
-    def test_add_to_nwbfile_default_one_row_per_change(self, interface):
-        """The default detection is one row per change: each pulse gives its rise and its fall."""
-        nwbfile = mock_NWBFile()
-        interface.add_to_nwbfile(nwbfile=nwbfile)
-
-        events_table = nwbfile.get_events_table("DIO-1")  # "DI/O-1" with the slash dropped
-        assert events_table.colnames == ("timestamp", "line_index", "line_change")
-
-        # Three pulses, 0.96, 2.0 and 2.0 s long.
-        expected_timestamps = [15.9069085, 16.8697085, 30.8718085, 32.8721085, 45.8699085, 47.8702085]
-        assert np.allclose(events_table["timestamp"][:], expected_timestamps)
-        assert list(events_table["line_change"][:]) == ["rising", "falling"] * 3
 
     def test_rising_detection_is_onset_only(self):
         """An onset with no end reads point events (onset timestamps only, no duration column)."""

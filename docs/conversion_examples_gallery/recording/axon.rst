@@ -26,3 +26,8 @@ Convert Axon ABF data to NWB using :py:class:`~neuroconv.datainterfaces.ecephys.
     >>>
     >>> nwbfile_path = f"{path_to_save_nwbfile}"  # This should be something like: "./saved_file.nwb"
     >>> interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata)
+
+Events
+~~~~~~
+
+See how to :doc:`convert tags <../events/axon_events>` recorded in the same ABF file.

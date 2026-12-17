@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import numpy as np
 from pynwb import read_nwb
 
@@ -17,6 +19,7 @@ HEAD_ORIENTATION_FILE_PATH = (
 
 class TestMiniscopeHeadOrientationInterfaceConversion(DataInterfaceTestMixin):
     data_interface_cls = MiniscopeHeadOrientationInterface
+    expected_session_start_time = datetime(2025, 6, 12, 15, 26, 31, 176000)
     interface_kwargs = dict(file_path=str(HEAD_ORIENTATION_FILE_PATH))
     expected_temporal_alignment_keys = ("TimeSeriesMiniscopeHeadOrientation",)
     save_directory = OUTPUT_PATH
@@ -32,6 +35,7 @@ class TestSingleMiniscopeHeadOrientationInterfaceConversion(DataInterfaceTestMix
     """The only single-scope head orientation file, and the only one whose first timestamp is negative."""
 
     data_interface_cls = MiniscopeHeadOrientationInterface
+    expected_session_start_time = datetime(2025, 5, 23, 9, 53, 5, 821000)
     interface_kwargs = dict(
         file_path=str(
             OPHYS_DATA_PATH

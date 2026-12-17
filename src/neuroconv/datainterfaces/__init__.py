@@ -47,6 +47,7 @@ from .ecephys.cellexplorer.cellexplorerdatainterface import (
 )
 from .ecephys.edf.edfdatainterface import EDFRecordingInterface
 from .ecephys.edf.edfanaloginterface import EDFAnalogInterface
+from .ecephys.edf.edfeventsinterface import EDFEventsInterface
 from .ecephys.intan.intandatainterface import IntanRecordingInterface
 from .ecephys.intan.intananaloginterface import IntanAnalogInterface
 from .ecephys.intan.intananalogueventsinterface import IntanAnalogEventsInterface
@@ -91,8 +92,11 @@ from .ecephys.spikegadgets.spikegadgetsdatainterface import (
     SpikeGadgetsRecordingInterface,
 )
 from .ecephys.spikeglx.spikeglxdatainterface import SpikeGLXRecordingInterface
+from .ecephys.spikeglx.spikeglxnidqanaloginterface import SpikeGLXNIDQAnalogInterface
+from .ecephys.spikeglx.spikeglxnidqeventsinterface import SpikeGLXNIDQEventsInterface
 from .ecephys.spikeglx.spikeglxnidqinterface import SpikeGLXNIDQInterface
 from .ecephys.spikeglx.spikeglxsyncchannelinterface import SpikeGLXSyncChannelInterface
+from .ecephys.spikeglx.spikeglxsynceventsinterface import SpikeGLXSyncEventsInterface
 from .ecephys.tdt.tdtdatainterface import TdtRecordingInterface
 from .ecephys.whitematter.whitematterdatainterface import WhiteMatterRecordingInterface
 from .ecephys.xclust.xclustdatainterface import XClustSortingInterface
@@ -100,6 +104,7 @@ from .ecephys.xclust.xclustdatainterface import XClustSortingInterface
 # Icephys
 from .icephys.abf.abfdatainterface import AbfInterface
 from .icephys.axon.axonintracellularinterface import AxonIntracellularInterface
+from .icephys.axon.axoneventsinterface import AxonEventsInterface
 from .icephys.brukervoltagerecording.brukervoltagerecordinginterface import BrukerVoltageRecordingInterface
 from .icephys.wavesurfer.wavesurferintracellularinterface import WaveSurferIntracellularInterface
 
@@ -167,6 +172,9 @@ from .events.medpc_events.medpceventsdatainterface import (
 from .events.neuralynx_events.neuralynxeventsdatainterface import (
     NeuralynxEventsInterface,
 )
+from .events.neuroexplorer_events.neuroexplorereventsdatainterface import (
+    NeuroExplorerEventsInterface,
+)
 from .events.npm_events.npmeventsdatainterface import NPMEventsInterface
 from .events.openephys_events.openephysbinaryeventsdatainterface import (
     OpenEphysBinaryEventsInterface,
@@ -187,8 +195,11 @@ interface_list = [
     NeuroScopeLFPInterface,
     Spike2RecordingInterface,
     SpikeGLXRecordingInterface,
+    SpikeGLXNIDQAnalogInterface,
+    SpikeGLXNIDQEventsInterface,
     SpikeGLXNIDQInterface,
     SpikeGLXSyncChannelInterface,
+    SpikeGLXSyncEventsInterface,
     SpikeGadgetsRecordingInterface,
     IntanRecordingInterface,
     IntanAnalogInterface,
@@ -292,13 +303,16 @@ interface_list = [
     ImageInterface,
     ExternalImageInterface,
     # Events
+    AxonEventsInterface,
     BlackrockEventsInterface,
     CSVEventsInterface,
     DoricCSVEventsInterface,
     DoricEventsInterface,
+    EDFEventsInterface,
     MedPCArrayEventsInterface,
     MedPCPackedEventsInterface,
     NeuralynxEventsInterface,
+    NeuroExplorerEventsInterface,
     NPMEventsInterface,
     OpenEphysBinaryEventsInterface,
     PlexonEventsInterface,
@@ -342,6 +356,7 @@ interfaces_by_category = dict(
         OpenEphysLegacyAnalog=OpenEphysLegacyAnalogInterface,
         AxonAnalog=AxonAnalogInterface,
         SpikeGLXNIDQ=SpikeGLXNIDQInterface,
+        SpikeGLXNIDQAnalog=SpikeGLXNIDQAnalogInterface,
         SpikeGLXSync=SpikeGLXSyncChannelInterface,
         IntanAnalog=IntanAnalogInterface,
         IntanDigital=IntanDigitalInterface,
@@ -381,19 +396,24 @@ interfaces_by_category = dict(
         ExternalImage=ExternalImageInterface,
     ),
     events=dict(
+        AxonEvents=AxonEventsInterface,
         BlackrockEvents=BlackrockEventsInterface,
         CSVEvents=CSVEventsInterface,
         DoricCSVEvents=DoricCSVEventsInterface,
         DoricEvents=DoricEventsInterface,
+        EDFEvents=EDFEventsInterface,
         IntanAnalogEvents=IntanAnalogEventsInterface,
         MedPCArrayEvents=MedPCArrayEventsInterface,
         MedPCPackedEvents=MedPCPackedEventsInterface,
         NeuralynxEvents=NeuralynxEventsInterface,
+        NeuroExplorerEvents=NeuroExplorerEventsInterface,
         NPMEvents=NPMEventsInterface,
         OpenEphysBinaryEvents=OpenEphysBinaryEventsInterface,
         PlexonEvents=PlexonEventsInterface,
         Plexon2Events=Plexon2EventsInterface,
         PyPhotometryEvents=PyPhotometryEventsInterface,
+        SpikeGLXNIDQEvents=SpikeGLXNIDQEventsInterface,
+        SpikeGLXSyncEvents=SpikeGLXSyncEventsInterface,
         TDTEvents=TDTEventsInterface,
         InscopixGpioEvents=InscopixGpioEventsInterface,
     ),

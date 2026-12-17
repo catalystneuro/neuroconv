@@ -130,7 +130,7 @@ gap by mapping each extractor sample back to its raw frame index in the TIFF.
 
     # 6. Look up the aligned timestamps
     aligned_timestamps = frame_timestamps[sync_pulse_indices]
-    interface.set_aligned_timestamps(aligned_timestamps=aligned_timestamps)
+    interface.temporal_alignment[interface.metadata_key].set_times(aligned_timestamps)
 
 **Key considerations:**
 

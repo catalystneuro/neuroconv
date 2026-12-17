@@ -94,7 +94,7 @@ class TestGuppyConverterTDT:
     def test_session_start_time_taken_from_tdt(self, converter):
         """TDT is the only acquisition format carrying an absolute clock origin of its own."""
         metadata = converter.get_metadata()
-        assert metadata["NWBFile"]["session_start_time"] == EXPECTED_TDT_SESSION_START_TIME.isoformat()
+        assert metadata["NWBFile"]["session_start_time"] == EXPECTED_TDT_SESSION_START_TIME
 
     def test_guppy_processing_module_avoids_the_tdt_name_collision(self, converter):
         """The GuPPy module is renamed away from the interface default of "fiber_photometry".

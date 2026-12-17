@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import numpy as np
 import pytest
 from pynwb.testing.mock.file import mock_NWBFile
@@ -14,6 +16,7 @@ from neuroconv.tools.testing.mock_interfaces import (
 
 class TestMockImagingInterface(ImagingExtractorInterfaceTestMixin):
     data_interface_cls = MockImagingInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("mock_imaging",)
     interface_kwargs = dict()
     # The mock reads no imaging modality from its source, so it keeps the base's generic series name.
@@ -63,6 +66,7 @@ class TestMockImagingInterface(ImagingExtractorInterfaceTestMixin):
 class TestMockSegmentationInterface(SegmentationExtractorInterfaceTestMixin):
 
     data_interface_cls = MockSegmentationInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("mock_segmentation",)
     interface_kwargs = dict()
 

@@ -1,13 +1,14 @@
-"""Read the digital input and comment packets of Blackrock event files (`.nev`).
+"""Read the digital input, serial input, comment and recording event packets of Blackrock event files (`.nev`).
 
 The layouts follow the Blackrock file specification documents LB-0110 revision 7.0 (file spec 3.0) and LB-0023
 revision 7.00, with the 2.x layouts as implemented by python-neo's `BlackrockRawIO`. Spec 2.0 event files share the
 spec 2.1 layout.
 
 An event file is a basic header, extended headers, and fixed-size packets. A packet starts with a timestamp and a
-packet identifier. Identifier 0 is the digital input port and 0xFFFF a comment, the only kinds of packet read
-here. Identifiers from 1 to 0x7FFF are spike packets of that electrode, and the other identifiers from 0xFFF9 up
-are video sync, button triggers, log entries, configuration changes and recording events.
+packet identifier. Identifier 0 is the digital input port, or the serial input when the serial flag of the
+insertion reason is set, 0xFFFF a comment and 0xFFF9 a recording event, the only kinds of packet read here.
+Identifiers from 1 to 0x7FFF are spike packets of that electrode, and the other identifiers from 0xFFFA up are video
+sync, button triggers, log entries and configuration changes.
 """
 
 from dataclasses import dataclass
@@ -42,6 +43,8 @@ _NEV_BASIC_HEADER = np.dtype(
 
 _DIGITAL_PACKET_ID = 0
 _COMMENT_PACKET_ID = 0xFFFF
+_SERIAL_FLAG = 0b10000000
+_RECORDING_EVENT_PACKET_ID = 0xFFF9
 
 
 @dataclass
@@ -56,12 +59,18 @@ class _NEVEvents:
     comment: str
     digital_events: np.ndarray
     """Structured: `timestamp`, `insertion_reason` (the flags of the packet as a word, such as
-    `data_lines_changed`) and `value`, the 16-bit word of the digital input port."""
+    `data_lines_changed`) and `value`, the 16-bit word of the digital input port. The packets of the serial input
+    are not here."""
+    serial_events: np.ndarray
+    """Structured, one per byte received at the serial input: `timestamp` and `value`, the byte (0 to 255)."""
     comments: np.ndarray
     """Structured, one per comment: `timestamp` (the start of the comment, or the timestamp of its packet when the
     file does not store the start), `comment` (the text), `start_to_entry_ticks` (the ticks from the start to the
     packet, not a number when the file does not store the start) and `color` (the color code of the comment in
     hexadecimal, empty when the file does not store one)."""
+    recording_events: np.ndarray
+    """Structured, one per recording event packet: `timestamp` and `reason` (the event reason of the packet as a
+    word: `start`, `stop`, `pause` or `resume`)."""
 
 
 def _read_time_origin(header: np.void) -> datetime | None:
@@ -81,7 +90,8 @@ def _read_time_origin(header: np.void) -> datetime | None:
 
 
 def read_event_file(file_path: str | Path) -> _NEVEvents:
-    """Read the headers and the digital input and comment packets of a Blackrock event file."""
+    """Read the headers and the digital input, serial input, comment and recording event packets of a Blackrock
+    event file."""
     file_path = Path(file_path)
     file_size = file_path.stat().st_size
     if file_size < _NEV_BASIC_HEADER.itemsize:
@@ -118,18 +128,25 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         [("timestamp", timestamp_type), ("packet_id", "<u2"), *digital_fields]
         + ([("unused", f"V{remainder}")] if remainder > 0 else [])
     )
-    digital_packets = np.asarray(packets[(packet_ids == _DIGITAL_PACKET_ID) & ~is_continuation]).view(digital_dtype)
-    # The insertion reason is a byte of flags (LB-0110, table 4-7), read here into a word for what it says. Bit 0
-    # is a change on the data lines, bit 1 the strobe, bit 7 the serial input, and bits 2 to 6 are reserved. A
-    # packet with a reserved bit, or with no bit at all, keeps its number.
+    port_packets = np.asarray(packets[(packet_ids == _DIGITAL_PACKET_ID) & ~is_continuation]).view(digital_dtype)
+    # The insertion reason is a byte of flags (LB-0110, table 4-7). Bit 7 marks a byte received at the serial input,
+    # which holds the byte in the low 8 bits of the value. The other packets are those of the digital input port.
+    is_serial = (port_packets["insertion_reason"] & _SERIAL_FLAG) != 0
+    serial_packets = port_packets[is_serial]
+    serial_events = np.zeros(len(serial_packets), dtype=[("timestamp", "<u8"), ("value", "u1")])
+    serial_events["timestamp"] = serial_packets["timestamp"]
+    serial_events["value"] = serial_packets["value"] & 0xFF
+
+    # For the digital input, bit 0 of the insertion reason is a change on the data lines, bit 1 the strobe, and bits
+    # 2 to 6 are reserved. A packet with a reserved bit, or with no bit at all, keeps its number.
+    digital_packets = port_packets[~is_serial]
     reason_numbers = np.asarray(digital_packets["insertion_reason"])
     insertion_reasons = np.select(
         [
             ((reason_numbers & 0b01111100) != 0) | (reason_numbers == 0),
-            (reason_numbers & 0b10000000) != 0,
             (reason_numbers & 0b00000010) != 0,
         ],
-        [np.char.add("reserved_", reason_numbers.astype(str)), "serial_data_received", "strobe_pin_rose"],
+        [np.char.add("reserved_", reason_numbers.astype(str)), "strobe_pin_rose"],
         default="data_lines_changed",
     )
     digital_events = np.zeros(
@@ -211,6 +228,29 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
     comments["start_to_entry_ticks"] = np.where(has_start, start_to_entry_ticks, np.nan)[~is_second_of_pair]
     comments["color"] = colors[~is_second_of_pair]
 
+    # The event reason is a 16-bit number (LB-0110, table 4-13), read here into a word for what it says. A number
+    # the specification does not define keeps its number.
+    recording_event_dtype = np.dtype(
+        [
+            ("timestamp", timestamp_type),
+            ("packet_id", "<u2"),
+            ("event_reason", "<u2"),
+            ("reserved", f"V{packet_size - timestamp_size - 4}"),
+        ]
+    )
+    recording_event_packets = np.asarray(packets[(packet_ids == _RECORDING_EVENT_PACKET_ID) & ~is_continuation]).view(
+        recording_event_dtype
+    )
+    event_reason_numbers = np.asarray(recording_event_packets["event_reason"])
+    reasons = np.select(
+        [event_reason_numbers == 0, event_reason_numbers == 1, event_reason_numbers == 2, event_reason_numbers == 3],
+        ["start", "stop", "pause", "resume"],
+        default=np.char.add("unknown_", event_reason_numbers.astype(str)),
+    )
+    recording_events = np.zeros(len(recording_event_packets), dtype=[("timestamp", "<u8"), ("reason", reasons.dtype)])
+    recording_events["timestamp"] = recording_event_packets["timestamp"]
+    recording_events["reason"] = reasons
+
     return _NEVEvents(
         file_path=file_path,
         spec=spec,
@@ -219,5 +259,7 @@ def read_event_file(file_path: str | Path) -> _NEVEvents:
         application=basic_header["application"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         comment=basic_header["comment"].split(b"\x00", 1)[0].decode("latin-1").strip(),
         digital_events=digital_events,
+        serial_events=serial_events,
         comments=comments,
+        recording_events=recording_events,
     )

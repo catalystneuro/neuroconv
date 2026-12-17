@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 """Data-free tests of the shared events writer, driven by ``MockEventsInterface``."""
 
 import re
@@ -15,10 +17,26 @@ from neuroconv.tools.testing.mock_interfaces import MockEventsInterface
 
 class TestMockEventsInterface(EventsInterfaceTestMixin):
     data_interface_cls = MockEventsInterface
+    expected_session_start_time = datetime(2020, 1, 1, tzinfo=timezone.utc)
     expected_temporal_alignment_keys = ("events",)
-    expected_event_sources = ("events", "silent", "digital_port", "analog", "line_changes")
-    expected_rows_per_table = {"Events": 4}
-    expected_columns_per_table = {"Events": ("timestamp",)}
+    expected_event_sources = (
+        "events",
+        "events_with_duration",
+        "labeled_events",
+        "variable_length_events",
+        "multi_field_events",
+        "silent",
+        "digital_port",
+        "analog",
+        "line_changes",
+    )
+    expected_tables = {
+        "Events": {
+            "row_count": 4,
+            "columns": ("timestamp",),
+            "rows": {0: (1 * 0.1,), 1: (2 * 0.1,), 2: (3 * 0.1,), 3: (4 * 0.1,)},
+        },
+    }
     interface_kwargs = dict()
 
     def test_get_metadata(self):
@@ -42,18 +60,22 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         assert set(overridden.keys()) == {"my_events"}
 
     def test_event_types_are_added_at_construction(self, monkeypatch):
-        interface = MockEventsInterface(num_event_types=2)
-        expected_keys = interface.get_event_type_source_ids()
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
+        expected_keys = interface.get_event_type_ids()
 
         def fail_if_listed_again():
             raise AssertionError("temporal_alignment listed the event types after construction")
 
-        monkeypatch.setattr(interface, "get_event_type_source_ids", fail_if_listed_again)
+        monkeypatch.setattr(interface, "get_event_type_ids", fail_if_listed_again)
 
         assert list(interface.temporal_alignment.keys()) == expected_keys
 
     def test_events_with_timestamps_only(self):
-        interface = MockEventsInterface(event_payload="timestamps only")
+        interface = MockEventsInterface()
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
@@ -61,8 +83,6 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # describes it from event_description, which nothing here set: the table's description stays
         # empty rather than being generated from the source id.
         events = nwbfile.get_events_table("Events")
-        assert events.colnames == ("timestamp",)
-        assert len(events) == 4
         assert events.description == ""
 
     def test_event_type_with_no_events_writes_empty_table(self, tmp_path):
@@ -89,7 +109,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 
     def test_events_single_value(self):
         # A point event type carrying one categorical value.
-        interface = MockEventsInterface(event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
@@ -105,7 +126,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_meanings_table_mapping(self):
         # A MeaningsTable holds a row per meaning the user filled in: explaining "go" and leaving "no_go"
         # blank gives a one-row table. The cells are unaffected, since they carry the display labels.
-        interface = MockEventsInterface(event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         categories = metadata["Events"]["mock_events"]["event_types"]["events"]["columns"]["outcome"][
             "column_categories"
@@ -122,7 +144,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_empty_meanings_adds_no_meanings_table(self):
         # A meanings map whose entries are all blank explains nothing, so no MeaningsTable is written at
         # all. The column keeps its display labels.
-        interface = MockEventsInterface(event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         categories = metadata["Events"]["mock_events"]["event_types"]["events"]["columns"]["outcome"][
             "column_categories"
@@ -139,7 +162,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # A struct payload fans each field into its own column, on the same rows, one per way the writer
         # treats a value column: 'outcome' declares labels and meanings, 'cue' labels only, and
         # 'amplitude' no categories at all.
-        interface = MockEventsInterface(num_events=3, event_payload="multi value")
+        configuration = {"events": {"event_source": "multi_field_events"}}
+        interface = MockEventsInterface(num_events=3, event_extraction_configuration=configuration)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
@@ -157,7 +181,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # A payload field holding several values per event becomes a ragged column: an event tagged with
         # two conditions at once, or a behavior scored with two qualifiers. Nothing in the metadata says
         # "ragged"; the shape is read off the data, so there is no second place for it to disagree.
-        interface = MockEventsInterface(num_events=5, event_payload="single value variable length")
+        configuration = {"events": {"event_source": "variable_length_events"}}
+        interface = MockEventsInterface(num_events=5, event_extraction_configuration=configuration)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
@@ -182,18 +207,24 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_ragged_column_survives_time_sorting_when_merged(self):
         # Pooling two types time-sorts the merged rows, and a ragged column cannot be permuted the way a
         # column of scalars is: its rows are spans of a values dataset rather than elements of it, so the
-        # offsets and the values are rebuilt from the reordered rows. The two types are staggered in time,
-        # so the sort really does move rows here.
-        interface = MockEventsInterface(num_event_types=2, num_events=4, event_payload="single value variable length")
+        # offsets and the values are rebuilt from the reordered rows. Both types read the same source, so
+        # they fire at the same times and the sort interleaves the two blocks: it really does move rows here.
+        configuration = {
+            "events_0": {"event_source": "variable_length_events"},
+            "events_1": {"event_source": "variable_length_events"},
+        }
+        interface = MockEventsInterface(num_events=4, event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         event_types = metadata["Events"]["mock_events"]["event_types"]
         event_types["events_0"]["table_metadata_key"] = "pooled"
         event_types["events_1"]["table_metadata_key"] = "pooled"
+        event_types["events_0"]["columns"]["conditions"]["column_name"] = "conditions_0"
+        event_types["events_1"]["columns"]["conditions"]["column_name"] = "conditions_1"
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
 
         events = nwbfile.get_events_table("Pooled")
-        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8])
+        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.4, 0.4])
         expected_event_types = [
             "events_0",
             "events_1",
@@ -232,7 +263,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # A column is one shape or the other for every contributor. Without the check this fails silently:
         # a scalar handed to a ragged column reaches `VectorIndex.add_vector`, which extends the values
         # with it, so a string is appended one character at a time.
-        ragged = MockEventsInterface(num_events=4, event_payload="single value variable length")
+        ragged_configuration = {"events": {"event_source": "variable_length_events"}}
+        ragged = MockEventsInterface(num_events=4, event_extraction_configuration=ragged_configuration)
         ragged_metadata = ragged.get_metadata()
         ragged_type = ragged_metadata["Events"]["mock_events"]["event_types"]["events"]
         ragged_type["table_metadata_key"] = "pooled"
@@ -241,7 +273,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         ragged.add_to_nwbfile(nwbfile=nwbfile, metadata=ragged_metadata)
 
-        scalar = MockEventsInterface(num_events=4, event_payload="single value")
+        scalar_configuration = {"events": {"event_source": "labeled_events"}}
+        scalar = MockEventsInterface(num_events=4, event_extraction_configuration=scalar_configuration)
         scalar_metadata = scalar.get_metadata()
         scalar_type = scalar_metadata["Events"]["mock_events"]["event_types"]["events"]
         scalar_type["event_name"] = "scalar_events"
@@ -259,7 +292,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_writing_several_values_into_a_scalar_column_raises(self):
         # The same rule from the other side: the column already holds one value per event, so a
         # contributor writing several into it has to raise rather than reshape what is there.
-        scalar = MockEventsInterface(num_events=4, event_payload="single value")
+        scalar_configuration = {"events": {"event_source": "labeled_events"}}
+        scalar = MockEventsInterface(num_events=4, event_extraction_configuration=scalar_configuration)
         scalar_metadata = scalar.get_metadata()
         scalar_type = scalar_metadata["Events"]["mock_events"]["event_types"]["events"]
         scalar_type["table_metadata_key"] = "pooled"
@@ -268,7 +302,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         nwbfile = mock_NWBFile()
         scalar.add_to_nwbfile(nwbfile=nwbfile, metadata=scalar_metadata)
 
-        ragged = MockEventsInterface(num_events=4, event_payload="single value variable length")
+        ragged_configuration = {"events": {"event_source": "variable_length_events"}}
+        ragged = MockEventsInterface(num_events=4, event_extraction_configuration=ragged_configuration)
         ragged_metadata = ragged.get_metadata()
         ragged_type = ragged_metadata["Events"]["mock_events"]["event_types"]["events"]
         ragged_type["event_name"] = "ragged_events"
@@ -285,16 +320,13 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
 
     def test_events_with_duration(self):
         # An event-with-duration type carries per-event durations, so the writer adds a `duration` column.
-        interface = MockEventsInterface(
-            num_events=3,
-            event_extent="event with duration",
-            event_payload="single value",
-        )
+        configuration = {"events": {"event_source": "events_with_duration"}}
+        interface = MockEventsInterface(num_events=3, event_extraction_configuration=configuration)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
 
         events = nwbfile.get_events_table("Events")
-        assert set(events.colnames) == {"timestamp", "duration", "outcome"}
+        assert set(events.colnames) == {"timestamp", "duration"}
         assert list(events["duration"][:]) == [0.05, 0.05, 0.05]
 
     def test_metadata_customization(self):
@@ -303,7 +335,8 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # relabelled value plus meanings) while the other stays numeric. Renaming never breaks the write
         # because the value is keyed on the field (the columns key), not on the output column_name; and
         # labels/meanings are both keyed by the raw value, so relabelling a value does not orphan its meaning.
-        interface = MockEventsInterface(num_events=2, event_payload="multi value")
+        configuration = {"events": {"event_source": "multi_field_events"}}
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "mock_events": {
@@ -353,7 +386,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_solo_table_name_casing(self):
         # A solo table's object name derives from event_name: a snake_case or all-lowercase name is
         # CamelCased, and a raw source id that already carries casing keeps it.
-        interface = MockEventsInterface(event_payload="timestamps only")
+        interface = MockEventsInterface()
 
         snake = interface.get_metadata()
         snake["Events"]["mock_events"]["event_types"]["events"]["event_name"] = "port_entries"
@@ -370,7 +403,7 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_declaring_a_column_for_a_missing_payload_field_errors(self):
         # A columns entry whose field_source_id is absent from the data payload is a mismatch and must
         # fail with a clear message.
-        interface = MockEventsInterface(event_payload="timestamps only")
+        interface = MockEventsInterface()
         metadata = interface.get_metadata()
         metadata["Events"]["mock_events"]["event_types"]["events"]["columns"] = {"ghost": {"column_name": "ghost"}}
         expected_error = "Event type 'events' declares a column for payload field 'ghost', but its payload has no such field (has [])."
@@ -382,7 +415,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # entry), so the writer pools them into a single time-sorted table with an event_type discriminator
         # column holding each type's event_name. Each type carries a categorical column (outcome) and a
         # numeric one (amplitude), so both fill kinds are exercised on the rows a column does not own.
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="multi value")
+        configuration = {
+            "events_0": {"event_source": "multi_field_events"},
+            "events_1": {"event_source": "multi_field_events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Choices", "description": "Pooled events."}},
@@ -429,9 +466,10 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
             "amplitude_1",
         }
         assert len(events) == 4
-        # Timestamps are staggered per type, so the pooled table is time-sorted and interleaved;
-        # event_type names each row's type by its event_name.
-        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.2, 0.3, 0.4])
+        # Both types read the same source and fire at 0.1 and 0.2, so the pooled table is time-sorted and
+        # interleaved, the stable order keeping "left" before "right"; event_type names each row's type by
+        # its event_name.
+        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.1, 0.2, 0.2])
         assert list(events["event_type"][:]) == ["left", "right", "left", "right"]
         # Each type's columns are filled only on its own rows. On the other type's rows a categorical
         # column fills "" and a numeric column fills NaN.
@@ -447,7 +485,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
     def test_merge_event_types_with_only_timestamps(self):
         # Pool two value-less types (empty columns) into one table: without event_type their rows
         # would be indistinguishable.
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="timestamps only")
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Pooled", "description": "Pooled events."}},
@@ -476,15 +518,19 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         assert set(events.colnames) == {"timestamp", "event_type"}
         # Both types' rows survive the pool: 2 events x 2 types, none dropped or duplicated.
         assert len(events) == 4
-        # Staggered timestamps interleave the two types; event_type is the only thing telling
+        # Both types read the same source and fire at the same times; event_type is the only thing telling
         # otherwise-identical (value-less) rows apart.
-        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.2, 0.3, 0.4])
+        assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.1, 0.2, 0.2])
         assert list(events["event_type"][:]) == ["left", "right", "left", "right"]
 
     def test_empty_event_description_does_not_create_meaning_rows_when_merged(self):
         # The discriminator's MeaningsTable holds a row per type the user described: describing one of
         # the two pooled types gives a one-row table.
-        interface = MockEventsInterface(num_event_types=2, num_events=2)
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         event_types = metadata["Events"]["mock_events"]["event_types"]
         event_types["events_0"]["table_metadata_key"] = "pooled"
@@ -504,7 +550,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # With neither type described the MeaningsTable would map each event_name to "", explaining
         # nothing, so it is not written at all. The event_type column still is: without it a bare
         # marker's row would lose its identity.
-        interface = MockEventsInterface(num_event_types=2, num_events=2)
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         event_types = metadata["Events"]["mock_events"]["event_types"]
         event_types["events_0"]["table_metadata_key"] = "pooled"
@@ -517,17 +567,20 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         assert (events.meanings_tables or {}) == {}
 
     def test_merged_table_is_time_sorted(self):
-        # One interface with two event types. The mock staggers each type's timestamps so the types
-        # interleave in time, but each type is generated on its own: "events_0" (-> "left") fires at 0.1
-        # and 0.3, "events_1" (-> "right") at 0.2 and 0.4. The payload is timestamps-only, hence the empty
-        # "columns": {}.
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="timestamps only")
+        # One interface with two event types that interleave in time, each selected from "labeled_events"
+        # by its outcome: "events_0" (-> "left") holds the events of outcome 0, at 0.1 and 0.3, and
+        # "events_1" (-> "right") those of outcome 1, at 0.2 and 0.4. The metadata below declares no
+        # columns, so the table holds no value column.
+        configuration = {
+            "events_0": {"event_source": "labeled_events", "event_selection": {"outcome": [0]}},
+            "events_1": {"event_source": "labeled_events", "event_selection": {"outcome": [1]}},
+        }
+        interface = MockEventsInterface(num_events=4, event_extraction_configuration=configuration)
 
         # Each type on its own is chronological; the interleaving only appears once they are pooled.
         events_data = interface._get_events_data_dict()
         assert list(events_data["events_0"].timestamps) == pytest.approx([0.1, 0.3])
         assert list(events_data["events_1"].timestamps) == pytest.approx([0.2, 0.4])
-        assert events_data["events_0"].payload == {}  # timestamps-only -> no value columns
 
         metadata = {
             "Events": {
@@ -565,7 +618,11 @@ class TestMockEventsInterface(EventsInterfaceTestMixin):
         # combine (no shared table_metadata_key, no EventTables entry): they are two separate tables
         # colliding on a name. The writer rejects it and points at the two real fixes (rename, or combine
         # on purpose), rather than advising a merge that was never intended or letting pynwb fail obscurely.
-        interface = MockEventsInterface(num_event_types=2, event_payload="timestamps only")
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         metadata = interface.get_metadata()
         metadata["Events"]["mock_events"]["event_types"]["events_0"]["event_name"] = "shared"
         metadata["Events"]["mock_events"]["event_types"]["events_1"]["event_name"] = "shared"
@@ -580,38 +637,32 @@ class TestEventSourceResolution:
         event_extraction_configuration = {"requested": {"event_source": missing_source}}
         expected_error = (
             f"Event extraction entry 'requested' requests missing source '{missing_source}'. "
-            "Available sources: ['events_0', 'events_1', 'silent', 'digital_port', 'analog', 'line_changes']. "
+            "Available sources: ['events', 'events_with_duration', 'labeled_events', 'variable_length_events', "
+            "'multi_field_events', 'silent', 'digital_port', 'analog', 'line_changes']. "
             "Use MockEventsInterface.get_available_event_sources(...) to inspect the recording."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(num_event_types=2, event_extraction_configuration=event_extraction_configuration)
+            MockEventsInterface(event_extraction_configuration=event_extraction_configuration)
 
     def test_two_event_types_can_read_the_same_source(self):
-        num_event_types = 2
-        source_name = "events_1"
-        default_interface = MockEventsInterface(num_event_types=num_event_types)
+        source_name = "events"
+        default_interface = MockEventsInterface()
         expected_timestamps = default_interface.get_event_times(source_name)
         event_extraction_configuration = {
             "first_read": {"event_source": source_name},
             "second_read": {"event_source": source_name},
         }
-        interface = MockEventsInterface(
-            num_event_types=num_event_types,
-            event_extraction_configuration=event_extraction_configuration,
-        )
+        interface = MockEventsInterface(event_extraction_configuration=event_extraction_configuration)
         assert len(expected_timestamps) > 0
-        assert interface.get_event_type_source_ids() == ["first_read", "second_read"]
+        assert interface.get_event_type_ids() == ["first_read", "second_read"]
         np.testing.assert_array_equal(interface.get_event_times("first_read"), expected_timestamps)
         np.testing.assert_array_equal(interface.get_event_times("second_read"), expected_timestamps)
 
     def test_requested_silent_source_writes_empty_table_with_native_payload_dtype(self):
         requested_event_type = "silent_read"
         event_extraction_configuration = {requested_event_type: {"event_source": "silent"}}
-        interface = MockEventsInterface(
-            event_payload="multi value",
-            event_extraction_configuration=event_extraction_configuration,
-        )
-        assert interface.get_event_type_source_ids() == [requested_event_type]
+        interface = MockEventsInterface(event_extraction_configuration=event_extraction_configuration)
+        assert interface.get_event_type_ids() == [requested_event_type]
         assert len(interface.get_event_times(requested_event_type)) == 0
 
         nwbfile = interface.create_nwbfile()
@@ -621,31 +672,27 @@ class TestEventSourceResolution:
 
     def test_omitted_source_with_multiple_discovered_sources(self):
         configuration = {"requested": {}}
-        expected_error = (
-            "Event extraction entry 'requested' must specify 'event_source' because this recording has "
-            "multiple event sources. Available sources: ['events', 'silent', 'digital_port', 'analog', 'line_changes']."
-        )
+        expected_error = "Invalid event_extraction_configuration['requested']: 'event_source' is a required property"
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
 
-    def test_omitted_source_uses_the_only_discovered_source(self):
+    def test_omitted_source_raises_when_only_one_source_is_discovered(self):
         class CameraRecording(MockEventsInterface):
             @classmethod
-            def _get_event_source_info(cls, num_event_types):
+            def _get_event_source_info(cls):
                 return {"camera": {"supported_operations": []}}
 
         configuration = {"requested": {}}
         schema = CameraRecording.get_source_schema()
-        assert Draft7Validator(schema).is_valid({"event_extraction_configuration": configuration})
-        expected_timestamps = CameraRecording().get_event_times("camera")
-        interface = CameraRecording(event_extraction_configuration=configuration)
-        np.testing.assert_array_equal(interface.get_event_times("requested"), expected_timestamps)
-        assert configuration == {"requested": {}}
+        assert not Draft7Validator(schema).is_valid({"event_extraction_configuration": configuration})
+        expected_error = "Invalid event_extraction_configuration['requested']: 'event_source' is a required property"
+        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
+            CameraRecording(event_extraction_configuration=configuration)
 
     def test_initialization_fails_when_input_has_no_event_sources(self):
         class MockInterfaceWithoutEventSources(MockEventsInterface):
             @classmethod
-            def _get_event_source_info(cls, num_event_types):
+            def _get_event_source_info(cls):
                 return {}
 
         expected_error = "No event sources were found in the input data."
@@ -656,7 +703,7 @@ class TestEventSourceResolution:
         configuration = {"requested": {"event_source": "events", "event_detection": {"on_change": {"onset": "rising"}}}}
         expected_error = (
             "Event extraction entry 'requested' requests unsupported operations ['event_detection'] "
-            "for source 'events'. Supported operations: ['separation']."
+            "for source 'events'. Supported operations: ['event_selection']."
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
             MockEventsInterface(event_extraction_configuration=configuration)
@@ -727,7 +774,7 @@ class TestEventDetection:
         configuration = {
             "photodiode": {
                 "event_source": "analog",
-                "signal_conditioning": {"binarize": 2.5},
+                "signal_conditioning": {"binarize": {"stored_value": 2.5}},
                 "event_detection": {"on_change": {"onset": "rising", "end": "falling"}},
             }
         }
@@ -811,11 +858,11 @@ class TestEventDetection:
     def test_code_change_gives_one_event_per_change_of_the_code(self, lines, expected_lines_codes, tmp_path):
         """Each change of the code is an event (*), carrying the code it changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        events             *       *       *       *   *   *       *
 
         At 0.3 s both lines change on the same sample, which is one event. With lines [1, 0] line 1 is
         bit 0, so the codes are 2, 1, 3, 1, 0, 2, 0.
@@ -834,47 +881,15 @@ class TestEventDetection:
             np.testing.assert_array_equal(table["lines_code"][:], expected_lines_codes)
             assert table["lines_code"].data.dtype == np.dtype("uint8")
 
-    def test_code_change_separated_by_lines_code(self):
-        """Selecting codes 1 and 3 keeps the events marked x, as two event types.
-
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        events       *       *       *       *   *   *       *
-        select       x               x               x
-        """
-        configuration = {
-            "codes": {
-                "event_source": "digital_port",
-                "event_detection": {"lines": [0, 1], "on_code_change": {}},
-                "separation": {"by_payload_fields": ["lines_code"], "select": [1, 3]},
-            }
-        }
-        interface = MockEventsInterface(event_extraction_configuration=configuration)
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Codes1", "Codes3"}
-
-        codes_1_table = nwbfile.get_events_table("Codes1")
-        expected_codes_1_timestamps = [0.1, 0.9]
-        np.testing.assert_allclose(codes_1_table["timestamp"][:], expected_codes_1_timestamps)
-        np.testing.assert_array_equal(codes_1_table["lines_code"][:], [1, 1])
-
-        codes_3_table = nwbfile.get_events_table("Codes3")
-        expected_codes_3_timestamps = [0.5]
-        np.testing.assert_allclose(codes_3_table["timestamp"][:], expected_codes_3_timestamps)
-        np.testing.assert_array_equal(codes_3_table["lines_code"][:], [3])
-
     def test_strobe_reads_the_code_at_each_strobe(self):
         """Each rise of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events           *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                 *       *           *           *
 
         The strobes at 0.4 and 0.7 s both find code 2, which is two events. The code 3 at 0.5 s is never read.
         """
@@ -899,12 +914,12 @@ class TestEventDetection:
     def test_strobe_reads_the_code_at_each_falling_strobe(self):
         """Each fall of the strobe on line 2 is an event (*), carrying the code of lines 0 and 1 at that sample.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        code     0   1   1   2   2   3   3   2   0   1   1   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        events               *       *           *           *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code     0   1   1   2   2   3   3   2   0   1   1   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        events                     *       *           *           *
         """
         configuration = {
             "codes": {
@@ -928,13 +943,13 @@ class TestEventDetection:
         """The patterns [0, 2] and [1, 2] hold where marked (x). Each stretch is an event (*) that ends when the
         lines leave the patterns (|), and its code says which pattern the lines entered.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns         x       x           x           x
-        events           *---|   *---|       *---|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns               x       x           x           x
+        events                 *---|   *---|       *---|       *---|
         """
         configuration = {
             "trials": {
@@ -963,13 +978,13 @@ class TestEventDetection:
         """The patterns [1] and [1, 2] hold where marked (x). Entering them is an event (*) that ends when the
         lines leave them (|).
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        patterns             x   x           x
-        events               *-------|       *---|
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        patterns                   x   x           x
+        events                     *-------|       *---|
 
         The move from [1] to [1, 2] at 0.4 s stays inside the patterns, so it is not an event. At 0.5 s line 0
         rises, so the lines leave them.
@@ -1000,13 +1015,13 @@ class TestEventDetection:
     def test_pattern_leaving_gives_one_event_per_exit(self):
         """Each time the lines leave the pattern [0] (x) is an event (*), carrying the code they changed to.
 
-        time    0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
-        line 0   0   1   1   0   0   1   1   0   0   1   1   0
-        line 1   0   0   0   1   1   1   1   1   0   0   0   0
-        line 2   0   0   1   0   1   0   0   1   0   0   1   0
-        code     0   1   5   2   6   3   3   6   0   1   5   0
-        pattern      x                               x
-        events           *                               *
+        time          0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0         0   1   1   0   0   1   1   0   0   1   1   0
+        line 1         0   0   0   1   1   1   1   1   0   0   0   0
+        line 2         0   0   1   0   1   0   0   1   0   0   1   0
+        lines_code     0   1   5   2   6   3   3   6   0   1   5   0
+        pattern            x                               x
+        events                 *                               *
 
         Line 0 stays high at 0.2 and 1.0 s, but line 2 rises, so the lines leave the pattern.
         """
@@ -1109,192 +1124,185 @@ class TestEventDetection:
         assert list(table["line_change"][:]) == expected_line_changes
 
 
-class TestEventSeparation:
-    """``separation`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
+class TestEventSelection:
+    """``event_selection`` in ``event_extraction_configuration``, applied by ``neuroconv.tools.events._separate_events``."""
 
-    def test_one_field_gives_one_event_type_per_recorded_value(self):
-        num_events = 8
-        unseparated = MockEventsInterface(
-            num_events=num_events, event_payload="multi value", event_extent="event with duration"
-        )
-        recorded = unseparated._get_events_data_dict()["events"]
+    def test_basic_selection(self):
+        """Selecting outcome 1 gives one event type, named by the entry, with the events of outcome 1.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"no_go": {"event_source": "multi_field_events", "event_selection": {"outcome": [1]}}}
+        interface = MockEventsInterface(num_events=8, event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+
+        expected_table_names = {"NoGo"}
+        table_names = set(nwbfile.events)
+        assert table_names == expected_table_names
+
+        table = nwbfile.get_events_table("NoGo")
+
+        # The events whose outcome is 1.
+        expected_timestamps = [0.2, 0.4, 0.6, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+        # The other payload fields come with the selected events.
+        expected_sides = ["left", "right", "left", "right"]
+        sides = list(table["side"][:])
+        assert sides == expected_sides
+
+    def test_select_two_possible_values(self):
+        """Selecting amplitudes 0 and 7 keeps the events with either of them.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
+        configuration = {"ends": {"event_source": "multi_field_events", "event_selection": {"amplitude": [0.0, 7.0]}}}
+        interface = MockEventsInterface(num_events=8, event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("Ends")
+
+        # The first event has amplitude 0 and the last amplitude 7.
+        expected_timestamps = [0.1, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_values_from_two_fields(self):
+        """Selecting outcome 1 and side right keeps the events with both.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        Two fields work as an intersection, so an event is kept only if it matches every field. A union across
+        fields can be written as one entry per field, but an intersection has no other way to be written. The
+        union needed in practice is within one field, and the list of values already gives it.
+        """
         configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}}
+            "no_go_right": {
+                "event_source": "multi_field_events",
+                "event_selection": {"outcome": [1], "side": ["right"]},
+            }
+        }
+        interface = MockEventsInterface(num_events=8, event_extraction_configuration=configuration)
+
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("NoGoRight")
+
+        # The events whose outcome is 1 and whose side is right.
+        expected_timestamps = [0.4, 0.8]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_select_none_fetches_missing_values(self):
+        """Selecting None keeps the events with no value, whichever way the field stores it.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+
+        The float field ``amplitude`` stores a missing value as NaN. The integer field ``outcome`` cannot hold NaN,
+        so here outcome 0 is declared in ``missing_values`` as the value that stands for a missing one.
+        """
+        configuration = {
+            "no_amplitude": {"event_source": "multi_field_events", "event_selection": {"amplitude": [None]}},
+            "no_outcome": {"event_source": "multi_field_events", "event_selection": {"outcome": [None]}},
         }
         interface = MockEventsInterface(
-            num_events=num_events,
-            event_payload="multi value",
-            event_extent="event with duration",
+            num_events=8,
             event_extraction_configuration=configuration,
-        )
-
-        expected_identifiers = ["choices_0", "choices_1"]
-        assert interface.get_event_type_source_ids() == expected_identifiers
-        assert list(interface.temporal_alignment.keys()) == expected_identifiers
-
-        expected_rows = {"choices_0": [0, 2, 4, 6], "choices_1": [1, 3, 5, 7]}
-        events_data_dict = interface._get_events_data_dict()
-        for identifier, rows in expected_rows.items():
-            events = events_data_dict[identifier]
-            np.testing.assert_array_equal(interface.get_event_times(identifier), recorded.timestamps[rows])
-            np.testing.assert_array_equal(events.durations, recorded.durations[rows])
-            for field, values in recorded.payload.items():
-                np.testing.assert_array_equal(events.payload[field], values[rows])
-
-    def test_text_field_gives_text_identifiers(self):
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
-        }
-        interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-        expected_times = {"choices_left": [0.1, 0.2], "choices_right": [0.3, 0.4]}
-        assert interface.get_event_type_source_ids() == list(expected_times)
-        for identifier, times in expected_times.items():
-            np.testing.assert_allclose(interface.get_event_times(identifier), times)
-
-    def test_two_fields_give_one_event_type_per_recorded_pair(self):
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "side"], "select": "all"},
-            }
-        }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        expected_times = {
-            "choices_0_left": [0.1, 0.5],
-            "choices_1_left": [0.2, 0.6],
-            "choices_0_right": [0.3, 0.7],
-            "choices_1_right": [0.4, 0.8],
-        }
-        assert interface.get_event_type_source_ids() == list(expected_times)
-        for identifier, times in expected_times.items():
-            np.testing.assert_allclose(interface.get_event_times(identifier), times)
-
-    def test_selected_value_without_occurrences_writes_typed_empty_table(self):
-        selected_outcomes = [1, 2]
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome"], "select": selected_outcomes},
-            }
-        }
-        interface = MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
-
-        expected_identifiers = ["choices_1", "choices_2"]
-        assert interface.get_event_type_source_ids() == expected_identifiers
-        np.testing.assert_allclose(interface.get_event_times("choices_1"), [0.2, 0.4])
-
-        nwbfile = interface.create_nwbfile()
-        empty_table = nwbfile.get_events_table("Choices2")
-        assert len(empty_table) == 0
-        assert empty_table["amplitude"].data.dtype == np.dtype("float32")
-        assert empty_table["side"].data.dtype.kind == "U"
-
-    def test_selected_pair(self):
-        selected_pair = {"outcome": 1, "side": "right"}
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "side"], "select": [selected_pair]},
-            }
-        }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
-
-        assert interface.get_event_type_source_ids() == ["choices_1_right"]
-        np.testing.assert_allclose(interface.get_event_times("choices_1_right"), [0.4, 0.8])
-
-    def test_missing_value_gets_an_event_type_of_its_own(self):
-        # The amplitude of events 5 and 6 is NaN; both go to one event type, though NaN is not equal to itself.
-        configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["amplitude"], "select": "all"}}
-        }
-        interface = MockEventsInterface(
-            num_events=6, event_payload="multi value", event_extraction_configuration=configuration
+            missing_values={"outcome": 0},
         )
 
         nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Choices0.0", "Choices1.0", "Choices2.0", "Choices3.0", "ChoicesMissing"}
-        table = nwbfile.get_events_table("ChoicesMissing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.5, 0.6])
-        np.testing.assert_array_equal(table["amplitude"][:], [np.nan, np.nan])
 
-    def test_declared_missing_value_gets_the_missing_event_type(self):
-        # The side of events 3 and 4 is "right", declared here as the value that stands for a missing one.
+        # The amplitude of the fifth and sixth events is NaN.
+        expected_no_amplitude_timestamps = [0.5, 0.6]
+        no_amplitude_timestamps = nwbfile.get_events_table("NoAmplitude")["timestamp"][:]
+        np.testing.assert_allclose(no_amplitude_timestamps, expected_no_amplitude_timestamps)
+
+        # The events whose outcome is the declared missing value 0.
+        expected_no_outcome_timestamps = [0.1, 0.3, 0.5, 0.7]
+        no_outcome_timestamps = nwbfile.get_events_table("NoOutcome")["timestamp"][:]
+        np.testing.assert_allclose(no_outcome_timestamps, expected_no_outcome_timestamps)
+
+    def test_select_value_that_never_occurs(self):
+        """Selecting outcome 2, which no event has, gives an empty table.
+
+        time       0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8
+        outcome    0     1     0     1     0     1     0     1
+        side       left  left  right right left  left  right right
+        amplitude  0     1     2     3     NaN   NaN   6     7
+        """
         configuration = {
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["side"], "select": "all"}}
-        }
-        interface = MockEventsInterface(
-            num_events=6,
-            event_payload="multi value",
-            event_extraction_configuration=configuration,
-            missing_values={"side": "right"},
-        )
-
-        nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"ChoicesLeft", "ChoicesMissing"}
-        table = nwbfile.get_events_table("ChoicesMissing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.3, 0.4])
-
-    def test_none_selects_the_missing_value_of_a_pair(self):
-        selected_pair = {"outcome": 0, "amplitude": None}
-        configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["outcome", "amplitude"], "select": [selected_pair]},
+            "outcome_with_non_existent_value": {
+                "event_source": "multi_field_events",
+                "event_selection": {"outcome": [2]},
             }
         }
-        interface = MockEventsInterface(
-            num_events=8, event_payload="multi value", event_extraction_configuration=configuration
-        )
+        interface = MockEventsInterface(num_events=8, event_extraction_configuration=configuration)
 
         nwbfile = interface.create_nwbfile()
-        assert set(nwbfile.events) == {"Choices0Missing"}
-        table = nwbfile.get_events_table("Choices0Missing")
-        np.testing.assert_allclose(table["timestamp"][:], [0.5])
+        table = nwbfile.get_events_table("OutcomeWithNonExistentValue")
 
-    def test_text_missing_and_missing_values_in_one_entry_raise(self):
-        # Here the text "missing" is requested; a field that records it next to missing values raises the same way.
+        # No event has outcome 2.
+        expected_number_of_rows = 0
+        number_of_rows = len(table)
+        assert number_of_rows == expected_number_of_rows
+
+    def test_selection_applies_to_the_detected_events(self):
+        """Selecting lines_code 1 keeps the events marked x.
+
+        time        0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0 1.1
+        line 0       0   1   1   0   0   1   1   0   0   1   1   0
+        line 1       0   0   0   1   1   1   1   1   0   0   0   0
+        lines_code   0   1   1   2   2   3   3   2   0   1   1   0
+        events           *       *       *       *   *   *       *
+        select           x                               x
+        """
         configuration = {
-            "choices": {
-                "event_source": "events",
-                "separation": {"by_payload_fields": ["side"], "select": ["missing", None]},
+            "lines_code_1": {
+                "event_source": "digital_port",
+                "event_detection": {"lines": [0, 1], "on_code_change": {}},
+                "event_selection": {"lines_code": [1]},
             }
         }
-        expected_message = (
-            "Event extraction entry 'choices' separates by 'side', where some occurrences have the text 'missing' "
-            "and others have no value (None or NaN). Occurrences with no value get an event type ending in "
-            "'_missing', so the two can't be told apart in one entry. Split it into two entries with the same "
-            "settings as 'choices' except for the separation, for example:\n"
-            "    'choices': 'separation': {'by_payload_fields': ['side'], 'select': ['missing']}\n"
-            "    'choices_without_side': 'separation': {'by_payload_fields': ['side'], 'select': [None]}"
-        )
-        with pytest.raises(ValueError, match=rf"\A{re.escape(expected_message)}\Z"):
-            MockEventsInterface(num_events=6, event_payload="multi value", event_extraction_configuration=configuration)
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
 
-    def test_entry_named_like_a_separated_type_raises(self):
-        configuration = {
-            "choices_1": {"event_source": "events"},
-            "choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"], "select": "all"}},
-        }
+        nwbfile = interface.create_nwbfile()
+        table = nwbfile.get_events_table("LinesCode1")
+
+        expected_timestamps = [0.1, 0.9]
+        timestamps = table["timestamp"][:]
+        np.testing.assert_allclose(timestamps, expected_timestamps)
+
+    def test_bare_value_raises(self):
+        configuration = {"no_go": {"event_source": "multi_field_events", "event_selection": {"outcome": 1}}}
+
         expected_error = (
-            "Two event types get the identifier 'choices_1': entry 'choices_1' and entry 'choices' with "
-            "{'outcome': 1}."
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: 1 is not of type 'array'"
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+            MockEventsInterface(event_extraction_configuration=configuration)
 
-    def test_separation_without_select_raises(self):
-        configuration = {"choices": {"event_source": "events", "separation": {"by_payload_fields": ["outcome"]}}}
+    def test_empty_list_raises(self):
+        configuration = {"no_go": {"event_source": "multi_field_events", "event_selection": {"outcome": []}}}
+
         expected_error = (
-            "Invalid event_extraction_configuration['choices']['separation']: 'select' is a required property"
+            "Invalid event_extraction_configuration['no_go']['event_selection']['outcome']: [] should be non-empty"
         )
         with pytest.raises(ValueError, match=rf"\A{re.escape(expected_error)}\Z"):
-            MockEventsInterface(event_payload="multi value", event_extraction_configuration=configuration)
+            MockEventsInterface(event_extraction_configuration=configuration)
 
 
 class TestColumnFilledBySeveralEventTypes:
@@ -1311,7 +1319,19 @@ class TestColumnFilledBySeveralEventTypes:
         # The #1786 repro: two event types pooled into one table both write the same column_name
         # ("outcome") with identical specs. That is one shared column, filled from both types' rows, not a
         # collision. Formerly this tripped a uniqueness assert; now it merges.
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="single value")
+        #
+        # The two types are selected from the four events of "multi_field_events" by amplitude, so each
+        # holds both outcomes and the two hold them in opposite orders:
+        #
+        # time       0.1   0.2    0.3    0.4
+        # amplitude  0     1      2      3
+        # outcome    go    no_go  go     no_go
+        # type       left  right  right  left
+        configuration = {
+            "events_0": {"event_source": "multi_field_events", "event_selection": {"amplitude": [0.0, 3.0]}},
+            "events_1": {"event_source": "multi_field_events", "event_selection": {"amplitude": [1.0, 2.0]}},
+        }
+        interface = MockEventsInterface(num_events=4, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Pooled", "description": "Pooled events."}},
@@ -1356,10 +1376,11 @@ class TestColumnFilledBySeveralEventTypes:
         # A single shared column, not outcome_0 / outcome_1.
         assert set(events.colnames) == {"timestamp", "event_type", "outcome"}
         assert len(events) == 4
+        # The rows do not simply alternate between the types, and each type's outcomes land on its own rows.
         assert list(events["timestamp"][:]) == pytest.approx([0.1, 0.2, 0.3, 0.4])
-        assert list(events["event_type"][:]) == ["left", "right", "left", "right"]
+        assert list(events["event_type"][:]) == ["left", "right", "right", "left"]
         # Every row is filled from its own type; no fill-value gaps ("" would mark an unowned row).
-        assert list(events["outcome"][:]) == ["go", "go", "no_go", "no_go"]
+        assert list(events["outcome"][:]) == ["go", "no_go", "go", "no_go"]
         # Exactly one MeaningsTable for the shared column, created once.
         assert set(events.meanings_tables.keys()) == {"event_type_meanings", "outcome_meanings"}
         value_to_meaning = dict(
@@ -1375,7 +1396,11 @@ class TestColumnFilledBySeveralEventTypes:
         # One MeaningsTable cannot map "go" to two meanings, so this must raise. (Two types giving the same
         # raw code different labels is NOT a conflict, codes are per-source; only a shared label with two
         # meanings is.)
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="single value")
+        configuration = {
+            "events_0": {"event_source": "labeled_events"},
+            "events_1": {"event_source": "labeled_events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Pooled", "description": "Pooled events."}},
@@ -1423,7 +1448,11 @@ class TestColumnFilledBySeveralEventTypes:
     def test_shared_column_with_conflicting_description_raises(self):
         # Same column_name and categories, but the two types describe it differently. Merging would have to
         # silently drop one description, so it must raise.
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="single value")
+        configuration = {
+            "events_0": {"event_source": "labeled_events"},
+            "events_1": {"event_source": "labeled_events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Pooled", "description": "Pooled events."}},
@@ -1470,7 +1499,11 @@ class TestColumnFilledBySeveralEventTypes:
         # (go vs left). Codes are per-source, so this is a valid heterogeneous merge, not a conflict: each
         # type's rows render its own label and the column holds the union. Regression: this used to raise a
         # spurious "raw value 0 is labeled 'go' vs 'left'".
-        interface = MockEventsInterface(num_event_types=2, num_events=2, event_payload="single value")
+        configuration = {
+            "events_0": {"event_source": "labeled_events"},
+            "events_1": {"event_source": "labeled_events"},
+        }
+        interface = MockEventsInterface(num_events=2, event_extraction_configuration=configuration)
         metadata = {
             "Events": {
                 "EventTables": {"pooled": {"table_name": "Pooled", "description": "Pooled events."}},
@@ -1529,8 +1562,13 @@ class TestEventsAcrossInterfaces:
         # table is re-sorted so it is globally time-ordered regardless of which interface ran first.
         metadata_key_a = "events_a"
         metadata_key_b = "events_b"
-        interface_a = MockEventsInterface(metadata_key=metadata_key_a, num_events=2, event_payload="single value")
-        interface_b = MockEventsInterface(metadata_key=metadata_key_b, num_events=2, event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface_a = MockEventsInterface(
+            metadata_key=metadata_key_a, num_events=2, event_extraction_configuration=configuration
+        )
+        interface_b = MockEventsInterface(
+            metadata_key=metadata_key_b, num_events=2, event_extraction_configuration=configuration
+        )
         metadata = {
             "Events": {
                 "EventTables": {"shared": {"table_name": "Trials", "description": "Trials from two systems."}},
@@ -1594,8 +1632,13 @@ class TestEventsAcrossInterfaces:
         # both interfaces write the SAME column_name ("outcome") with identical categories. The second
         # interface appends to the first's column instead of getting its own, so it is one shared column
         # filled from both, not outcome_a / outcome_b with fill-value gaps.
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2, event_payload="single value")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2, event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface_a = MockEventsInterface(
+            metadata_key="events_a", num_events=2, event_extraction_configuration=configuration
+        )
+        interface_b = MockEventsInterface(
+            metadata_key="events_b", num_events=2, event_extraction_configuration=configuration
+        )
         shared_outcome = {
             "column_name": "outcome",
             "column_categories": {
@@ -1642,12 +1685,17 @@ class TestEventsAcrossInterfaces:
         assert set(events.meanings_tables.keys()) == {"event_type_meanings", "outcome_meanings"}
 
     def test_unset_table_metadata_key_is_not_shared_across_interfaces(self):
-        # An unset table_metadata_key defaults to each type's own event_type_source_id, a per-type handle,
+        # An unset table_metadata_key defaults to each type's own event_type_id, a per-type handle,
         # NOT a shared table. Two solo types in different interfaces that both leave it unset are not a merge,
         # even though they happen to share the default source id "events". Each writes its own table named from
         # its event_name, with its own independent outcome column, so the differing labels are not a conflict.
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2, event_payload="single value")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2, event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface_a = MockEventsInterface(
+            metadata_key="events_a", num_events=2, event_extraction_configuration=configuration
+        )
+        interface_b = MockEventsInterface(
+            metadata_key="events_b", num_events=2, event_extraction_configuration=configuration
+        )
         metadata = {
             "Events": {
                 "events_a": {
@@ -1700,8 +1748,13 @@ class TestEventsAcrossInterfaces:
         # label "go" but explaining it with different meanings. That is a genuine cross-interface conflict (one
         # MeaningsTable cannot map "go" two ways); the validator catches it up front (on the first interface's
         # write, before anything is added) with a message naming both types and their interfaces.
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2, event_payload="single value")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2, event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface_a = MockEventsInterface(
+            metadata_key="events_a", num_events=2, event_extraction_configuration=configuration
+        )
+        interface_b = MockEventsInterface(
+            metadata_key="events_b", num_events=2, event_extraction_configuration=configuration
+        )
         metadata = {
             "Events": {
                 "EventTables": {"shared": {"table_name": "Trials", "description": "Trials from two systems."}},
@@ -1755,8 +1808,13 @@ class TestEventsAcrossInterfaces:
         # and interface B additionally declares a code A never does (2 -> "abort"). The declarations are
         # consistent on the intersection, so they merge; B's extra meaning must be added to the column's
         # MeaningsTable rather than dropped (the bug this fixes).
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2, event_payload="single value")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2, event_payload="single value")
+        configuration = {"events": {"event_source": "labeled_events"}}
+        interface_a = MockEventsInterface(
+            metadata_key="events_a", num_events=2, event_extraction_configuration=configuration
+        )
+        interface_b = MockEventsInterface(
+            metadata_key="events_b", num_events=2, event_extraction_configuration=configuration
+        )
         shared_labels = {0: "go", 1: "no_go"}
         shared_meanings = {0: "A go outcome.", 1: "A no-go outcome."}
         metadata = {
@@ -1824,8 +1882,8 @@ class TestEventsAcrossInterfaces:
         # event_type column and its rows' type was never recorded, so combining errors rather than mislabeling
         # those rows. This only arises with partial metadata; a converter hands every interface the merged
         # metadata, so the first writer would build "Trials" as a shared table from the start.
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2, event_payload="timestamps only")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2, event_payload="timestamps only")
+        interface_a = MockEventsInterface(metadata_key="events_a", num_events=2)
+        interface_b = MockEventsInterface(metadata_key="events_b", num_events=2)
         nwbfile = mock_NWBFile()
 
         metadata_a = interface_a.get_metadata()
@@ -1866,7 +1924,8 @@ class TestEventsTemporalAlignment:
 
     def test_shift_preserves_durations(self):
         # A shift moves timestamps but leaves each event's duration unchanged.
-        interface = MockEventsInterface(event_extent="event with duration")
+        configuration = {"events": {"event_source": "events_with_duration"}}
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         interface.temporal_alignment.shift_times(5.0)
         nwbfile = mock_NWBFile()
         interface.add_to_nwbfile(nwbfile=nwbfile)
@@ -1882,8 +1941,8 @@ class TestEventsTemporalAlignment:
         # B's (asserted in TestEventsAcrossInterfaces.test_merge_across_two_interfaces). The interleaving below
         # can therefore only come from the offset: the end-of-write re-sort has to see aligned times, which is
         # what a single-interface shift cannot pin, since a rigid shift never reorders a stream against itself.
-        interface_a = MockEventsInterface(metadata_key="events_a", num_events=3, event_payload="timestamps only")
-        interface_b = MockEventsInterface(metadata_key="events_b", num_events=3, event_payload="timestamps only")
+        interface_a = MockEventsInterface(metadata_key="events_a", num_events=3)
+        interface_b = MockEventsInterface(metadata_key="events_b", num_events=3)
         interface_b.temporal_alignment.shift_times(0.15)  # B's clock started 0.15 s after A's
         metadata = {
             "Events": {
@@ -1940,7 +1999,7 @@ class TestGetEventTimes:
         """The property the single path buys: the query cannot disagree with the file."""
         interface = MockEventsInterface()
 
-        queried_timestamps = interface.get_event_times(event_type_source_id="events")
+        queried_timestamps = interface.get_event_times(event_type_id="events")
         expected_timestamps = [0.1, 0.2, 0.3, 0.4]
         np.testing.assert_allclose(queried_timestamps, expected_timestamps)
 
@@ -1955,28 +2014,37 @@ class TestGetEventTimes:
         interface = MockEventsInterface()
         interface.temporal_alignment.shift_times(5.0)
 
-        shifted_timestamps = interface.get_event_times(event_type_source_id="events")
+        shifted_timestamps = interface.get_event_times(event_type_id="events")
         expected_timestamps = [5.1, 5.2, 5.3, 5.4]
 
         np.testing.assert_allclose(shifted_timestamps, expected_timestamps)
 
     def test_lists_the_event_types_it_reads(self):
         """The handles the query takes, since a derived identifier is not guessable."""
-        interface = MockEventsInterface(num_event_types=3)
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "labeled_events"},
+            "events_2": {"event_source": "multi_field_events"},
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
 
-        event_type_source_ids = interface.get_event_type_source_ids()
-        expected_event_type_source_ids = ["events_0", "events_1", "events_2"]
+        event_type_ids = interface.get_event_type_ids()
+        expected_event_type_ids = ["events_0", "events_1", "events_2"]
 
-        assert event_type_source_ids == expected_event_type_source_ids
-        for event_type_source_id in event_type_source_ids:
-            assert interface.get_event_times(event_type_source_id=event_type_source_id).size == 4
+        assert event_type_ids == expected_event_type_ids
+        for event_type_id in event_type_ids:
+            assert interface.get_event_times(event_type_id=event_type_id).size == 4
 
     def test_an_event_type_that_is_not_read_raises_naming_the_ones_that_are(self):
-        interface = MockEventsInterface(num_event_types=2)
+        configuration = {
+            "events_0": {"event_source": "events"},
+            "events_1": {"event_source": "events"},
+        }
+        interface = MockEventsInterface(event_extraction_configuration=configuration)
         expected_error = (
             "No event type 'camera' in MockEventsInterface. This interface reads ['events_0', 'events_1'], "
-            "which get_event_type_source_ids lists."
+            "which get_event_type_ids lists."
         )
 
         with pytest.raises(KeyError, match=re.escape(expected_error)):
-            interface.get_event_times(event_type_source_id="camera")
+            interface.get_event_times(event_type_id="camera")

@@ -1,9 +1,6 @@
 import re
-from datetime import datetime, timezone
 
-import numpy as np
 import pytest
-from pynwb import read_nwb
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.datainterfaces import IntanDigitalInterface
@@ -25,9 +22,19 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
     # count from zero, which is why the position is the address and the name is not).
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "intan_fps_test_231117_052500" / "info.rhd"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs",)
-    expected_rows_per_table = {"DIGITAL-IN-01": 2}
-    expected_columns_per_table = {"DIGITAL-IN-01": ("timestamp", "line_index", "line_change")}
+    # A single high pulse on the first recorded line, sampled at 30 kHz.
+    expected_tables = {
+        "DIGITAL-IN-01": {
+            "row_count": 2,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (4956 / 30_000, 0, "rising"),
+                1: (19957 / 30_000, 0, "falling"),
+            },
+        },
+    }
     expected_temporal_alignment_keys = ("DIGITAL-IN-01",)
     interface_kwargs = dict(file_path=FILE_PATH)
 
@@ -37,27 +44,6 @@ class TestIntanDigitalInterface(EventsInterfaceTestMixin):
         port_lines = IntanDigitalInterface(file_path=self.FILE_PATH)._port_lines
 
         assert port_lines == {"digital_inputs": {0: "DIGITAL-IN-01"}}
-
-    def test_run_conversion(self, tmp_path):
-        """Generic end-to-end default: a conversion writes the line to nwbfile.events as an EventsTable
-        named from the header channel, surviving a disk roundtrip. With no configuration each change of the
-        line is a row, so the fixture's single high pulse gives the rise and the fall asserted below."""
-        interface = IntanDigitalInterface(file_path=self.FILE_PATH)
-        metadata = interface.get_metadata()
-        metadata["NWBFile"]["session_start_time"] = datetime.now(timezone.utc)  # Intan carries none
-
-        path = tmp_path / "digital.nwb"
-        interface.run_conversion(nwbfile_path=path, metadata=metadata, overwrite=True)
-
-        nwbfile = read_nwb(path)
-        tables = list(nwbfile.events.values())
-        assert len(tables) == 1  # the word exposes one line -> one table
-        table = tables[0]
-        assert table.name == "DIGITAL-IN-01"  # named from the header channel
-        assert set(table.colnames) == {"timestamp", "line_index", "line_change"}
-        expected_timestamps = [0.1652, 0.6652333333333333]
-        np.testing.assert_allclose(table["timestamp"][:], expected_timestamps)
-        assert list(table["line_change"][:]) == ["rising", "falling"]
 
 
 class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
@@ -72,22 +58,76 @@ class TestIntanDigitalBothWords(EventsInterfaceTestMixin):
     # cannot exercise.
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs", "digital_outputs")
-    expected_rows_per_table = {
-        "DIGITAL-IN-13": 6,
-        "DIGITAL-IN-14": 20,
-        "DIGITAL-IN-15": 20,
-        "DIGITAL-OUT-13": 6,
-        "DIGITAL-OUT-14": 20,
-        "DIGITAL-OUT-15": 20,
-    }
-    expected_columns_per_table = {
-        "DIGITAL-IN-13": ("timestamp", "line_index", "line_change"),
-        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change"),
-        "DIGITAL-IN-15": ("timestamp", "line_index", "line_change"),
-        "DIGITAL-OUT-13": ("timestamp", "line_index", "line_change"),
-        "DIGITAL-OUT-14": ("timestamp", "line_index", "line_change"),
-        "DIGITAL-OUT-15": ("timestamp", "line_index", "line_change"),
+    # The two 25 kHz words have matching transitions on lines 12, 13 and 14.
+    expected_tables = {
+        "DIGITAL-IN-13": {
+            "row_count": 6,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (18 / 25_000, 12, "rising"),
+                1: (19 / 25_000, 12, "falling"),
+                2: (8203 / 25_000, 12, "rising"),
+                3: (8204 / 25_000, 12, "falling"),
+                4: (8435 / 25_000, 12, "rising"),
+            },
+        },
+        "DIGITAL-IN-14": {
+            "row_count": 20,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (5 / 25_000, 13, "rising"),
+                1: (18 / 25_000, 13, "falling"),
+                2: (214 / 25_000, 13, "rising"),
+                3: (215 / 25_000, 13, "falling"),
+                4: (4352 / 25_000, 13, "rising"),
+            },
+        },
+        "DIGITAL-IN-15": {
+            "row_count": 20,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (5 / 25_000, 14, "falling"),
+                1: (19 / 25_000, 14, "rising"),
+                2: (214 / 25_000, 14, "falling"),
+                3: (215 / 25_000, 14, "rising"),
+                4: (4352 / 25_000, 14, "falling"),
+            },
+        },
+        "DIGITAL-OUT-13": {
+            "row_count": 6,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (18 / 25_000, 12, "rising"),
+                1: (19 / 25_000, 12, "falling"),
+                2: (8203 / 25_000, 12, "rising"),
+                3: (8204 / 25_000, 12, "falling"),
+                4: (8435 / 25_000, 12, "rising"),
+            },
+        },
+        "DIGITAL-OUT-14": {
+            "row_count": 20,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (5 / 25_000, 13, "rising"),
+                1: (18 / 25_000, 13, "falling"),
+                2: (214 / 25_000, 13, "rising"),
+                3: (215 / 25_000, 13, "falling"),
+                4: (4352 / 25_000, 13, "rising"),
+            },
+        },
+        "DIGITAL-OUT-15": {
+            "row_count": 20,
+            "columns": ("timestamp", "line_index", "line_change"),
+            "rows": {
+                0: (5 / 25_000, 14, "falling"),
+                1: (19 / 25_000, 14, "rising"),
+                2: (214 / 25_000, 14, "falling"),
+                3: (215 / 25_000, 14, "rising"),
+                4: (4352 / 25_000, 14, "falling"),
+            },
+        },
     }
     expected_temporal_alignment_keys = (
         "DIGITAL-IN-13",
@@ -187,12 +227,22 @@ class TestIntanDigitalConfiguredIdleLine(EventsInterfaceTestMixin):
     # DIGITAL-IN-14 is line 13 and carries 10 high pulses.
     FILE_PATH = ECEPHY_DATA_PATH / "intan" / "rhs_stim_data_single_file_format" / "intanTestFile.rhs"
     data_interface_cls = IntanDigitalInterface
+    expected_session_start_time = None
     expected_event_sources = ("digital_inputs", "digital_outputs")
-    expected_rows_per_table = {"DIGITAL-IN-01": 0, "DIGITAL-IN-14": 10}
-    expected_columns_per_table = {
-        # A table with no rows is read back with its columns in alphabetical order.
-        "DIGITAL-IN-01": ("line_change", "line_index", "timestamp"),
-        "DIGITAL-IN-14": ("timestamp", "line_index", "line_change", "duration"),
+    expected_tables = {
+        # Empty tables are read back with their columns in alphabetical order.
+        "DIGITAL-IN-01": {"row_count": 0, "columns": ("line_change", "line_index", "timestamp"), "rows": {}},
+        "DIGITAL-IN-14": {
+            "row_count": 10,
+            "columns": ("timestamp", "line_index", "line_change", "duration"),
+            "rows": {
+                0: (5 / 25_000, 13, "rising", 18 / 25_000 - 5 / 25_000),
+                1: (214 / 25_000, 13, "rising", 215 / 25_000 - 214 / 25_000),
+                2: (4352 / 25_000, 13, "rising", 4353 / 25_000 - 4352 / 25_000),
+                3: (8190 / 25_000, 13, "rising", 8203 / 25_000 - 8190 / 25_000),
+                4: (8422 / 25_000, 13, "rising", 8435 / 25_000 - 8422 / 25_000),
+            },
+        },
     }
     expected_temporal_alignment_keys = ("DIGITAL-IN-01", "DIGITAL-IN-14")
     interface_kwargs = dict(

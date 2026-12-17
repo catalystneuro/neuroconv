@@ -45,6 +45,7 @@ SLEAP_MACOS_INTEL_PYTHON_313_UNSUPPORTED = (
 
 class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
     data_interface_cls = LightningPoseDataInterface
+    expected_session_start_time = datetime(2023, 11, 9, 10, 14, 37)
     expected_temporal_alignment_keys = ("lightning_pose_key",)
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "lightningpose" / "outputs/2023-11-09/10-14-37/video_preds/test_vid.csv"),
@@ -167,7 +168,6 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
         """
         metadata_key = "lightning_pose_key"
 
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2023, 11, 9, 10, 14, 37, 0)
         # The legacy metadata["Behavior"]["PoseEstimation"] block must be gone in the dict-based shape.
         assert "Behavior" not in metadata
 
@@ -281,6 +281,7 @@ class TestLightningPoseDataInterface(PoseEstimationInterfaceTestMixin):
 
 class TestLightningPoseDataInterfaceWithStubTest(PoseEstimationInterfaceTestMixin):
     data_interface_cls = LightningPoseDataInterface
+    expected_session_start_time = datetime(2023, 11, 9, 10, 14, 37)
     expected_temporal_alignment_keys = ("lightning_pose_key",)
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "lightningpose" / "outputs/2023-11-09/10-14-37/video_preds/test_vid.csv"),
@@ -328,6 +329,7 @@ class TestLightningPoseDataInterfaceWithStubTest(PoseEstimationInterfaceTestMixi
 
 class TestSLEAPInterface(PoseEstimationInterfaceTestMixin):
     data_interface_cls = SLEAPInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("sleap_track_0",)
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "sleap" / "predictions_1.2.7_provenance_and_tracking.slp"),
@@ -549,6 +551,7 @@ class TestSLEAPHumanInstances(PoseEstimationInterfaceTestMixin):
     """
 
     data_interface_cls = SLEAPInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("sleap_track_0",)
     interface_kwargs = dict(
         file_path=str(
@@ -785,6 +788,7 @@ class TestSLEAPWithoutTracks:
 )
 class TestDeepLabCutInterface(PoseEstimationInterfaceTestMixin):
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_key",)
     interface_kwargs = dict(
         file_path=str(
@@ -1001,6 +1005,7 @@ class TestDeepLabCutInterfaceWithLandmarks(PoseEstimationInterfaceTestMixin):
     """
 
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_metadata_key",)
     interface_kwargs = dict(
         file_path=str(
@@ -1062,6 +1067,7 @@ class TestDeepLabCutInterfaceWithLandmarks(PoseEstimationInterfaceTestMixin):
 )
 class TestDeepLabCutInterfaceNoConfigFile(PoseEstimationInterfaceTestMixin):
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_key",)
     interface_kwargs = dict(
         file_path=str(
@@ -1097,6 +1103,7 @@ class TestDeepLabCutInterfaceNoConfigFile(PoseEstimationInterfaceTestMixin):
 )
 class TestDeepLabCutInterfaceSetTimestamps(PoseEstimationInterfaceTestMixin):
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_key",)
     interface_kwargs = dict(
         file_path=str(
@@ -1168,6 +1175,7 @@ class TestDeepLabCutInterfaceSetTimestamps(PoseEstimationInterfaceTestMixin):
 )
 class TestDeepLabCutInterfaceFromCSV(PoseEstimationInterfaceTestMixin):
     data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("deep_lab_cut_metadata_key",)
     interface_kwargs = dict(
         file_path=str(
@@ -1191,6 +1199,52 @@ class TestDeepLabCutInterfaceFromCSV(PoseEstimationInterfaceTestMixin):
     # Frame 0 of redled: its x, y and likelihood columns
     expected_first_position = [322.5782470703125, 271.4696044921875]
     expected_first_confidence = 0.0569237060844898
+    expected_reference_frame = (
+        "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
+    )
+
+
+@pytest.mark.skipif(
+    platform == "darwin" and python_version < version.parse("3.10") or ndx_pose_version < version.parse("0.2.0"),
+    reason="Interface requires ndx-pose version >= 0.2.0",
+)
+class TestDeepLabCutInterfaceFromMultiAnimalCSV(PoseEstimationInterfaceTestMixin):
+    """A multi-animal project writes a fourth header row, ``individuals``, between ``scorer`` and ``bodyparts``."""
+
+    data_interface_cls = DeepLabCutInterface
+    expected_session_start_time = None
+    expected_temporal_alignment_keys = ("deep_lab_cut_metadata_key",)
+    interface_kwargs = dict(
+        file_path=str(
+            BEHAVIOR_DATA_PATH / "DLC" / "csv" / "subjects" / "two_subjects" / "DLC_two-mice.predictions.csv"
+        ),
+        subject_name="individual1",
+        sampling_frequency=30.0,  # no config.yaml is published with this data, so the rate is given here
+    )
+    save_directory = OUTPUT_PATH
+
+    expected_keypoint_names = [
+        "snout",
+        "leftear",
+        "rightear",
+        "shoulder",
+        "spine1",
+        "spine2",
+        "spine3",
+        "spine4",
+        "tailbase",
+        "tail1",
+        "tail2",
+        "tailend",
+    ]
+    # Rows of the CSV
+    expected_number_of_frames = 200
+    expected_rate = 30.0
+    expected_starting_time = 0.0
+    expected_first_series_name = "PoseEstimationSeriesSnout"
+    # Frame 0 of the snout of individual1: its x, y and likelihood columns
+    expected_first_position = [1076.505, 713.462]
+    expected_first_confidence = 1.0
     expected_reference_frame = (
         "(0,0) is the top-left pixel of the video frame, with x increasing to the right and y increasing downward."
     )
@@ -1386,6 +1440,7 @@ class TestDeepLabCutInterfaceGetAvailableSubjects:
 )
 class TestDANNCEInterface(MultiCameraPoseEstimationInterfaceTestMixin):
     data_interface_cls = DANNCEInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("dannce",)
     interface_kwargs = dict(
         file_paths=str(
@@ -1473,6 +1528,7 @@ class TestDANNCEInterfaceWithCalibration(MultiCameraPoseEstimationInterfaceTestM
     the plain `TestDANNCEInterface` above (single camera, no calibration) does not exercise."""
 
     data_interface_cls = DANNCEInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("dannce",)
     interface_kwargs = dict(
         file_paths=str(
@@ -1659,6 +1715,7 @@ class TestDANNCEInterfaceMultiAnimal(MultiCameraPoseEstimationInterfaceTestMixin
     animal_index), which the plain `TestDANNCEInterface` above (3D 'pred') does not exercise."""
 
     data_interface_cls = DANNCEInterface
+    expected_session_start_time = None
     expected_temporal_alignment_keys = ("dannce_rat2",)
     interface_kwargs = dict(
         file_paths=str(

@@ -14,6 +14,7 @@ except ImportError:
 
 class TestAudioInterfaceWavIEEEFloat(DataInterfaceTestMixin):
     data_interface_cls = AudioInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "audio" / "generated_audio_files" / "Stereo_32bit_Float_PCM.wav")
     )
@@ -35,6 +36,7 @@ class TestAudioInterfaceWavIEEEFloat(DataInterfaceTestMixin):
 @pytest.mark.filterwarnings("error::hdmf.build.warnings.IncorrectDatasetShapeBuildWarning")
 class TestAudioInterfaceWav51Surround(DataInterfaceTestMixin):
     data_interface_cls = AudioInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "audio" / "generated_audio_files" / "5.1_Surround_16bit_PCM.wav"),
         metadata_key="surround_5_1",
@@ -53,6 +55,7 @@ class TestAudioInterfaceWav51Surround(DataInterfaceTestMixin):
 @pytest.mark.filterwarnings("error::hdmf.build.warnings.IncorrectDatasetShapeBuildWarning")
 class TestAudioInterfaceWav71Surround(DataInterfaceTestMixin):
     data_interface_cls = AudioInterface
+    expected_session_start_time = None
     interface_kwargs = dict(
         file_path=str(BEHAVIOR_DATA_PATH / "audio" / "generated_audio_files" / "7.1_Surround_16bit_PCM.wav"),
         metadata_key="surround_7_1",

@@ -22,7 +22,9 @@ import re
 from copy import deepcopy
 from datetime import datetime
 
+import neo
 import pytest
+from packaging.version import Version
 from pydantic import ValidationError
 from pynwb import read_nwb
 from pynwb.icephys import (
@@ -46,6 +48,8 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
     the core single-series + table path with the irregular-timing (timestamps) branch."""
 
     data_interface_cls = AxonIntracellularInterface
+    # session_start_time is read from the ABF header (a real date for version 2).
+    expected_session_start_time = datetime(2020, 12, 3, 14, 13, 3, 760000)
     expected_temporal_alignment_keys = ("user_list_IN0", "user_list_IN0_stimulus")
     file_path = ICEPHYS_DATA_PATH / "read_raw_protocol" / "user_list.abf"
     response_channel_name = "IN0"
@@ -63,9 +67,6 @@ class TestAxonMultiSweepVoltageClampCommand(DataInterfaceTestMixin):
         assert names == ["IN0", "AO#0"]
 
     def check_extracted_metadata(self, metadata: dict):
-        # session_start_time is read from the ABF header (a real date for version 2).
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2020, 12, 3, 14, 13, 3, 760000)
-
         # Default identity: the series key is the plain file stem plus response channel, and the device key is
         # the amplifier the header reports (runs on one amplifier meet at one entry, so it is not the stem). The
         # file records no electrode identity, so the electrode entry, keyed by the amplifier too, only states the
@@ -156,6 +157,14 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
     """
 
     data_interface_cls = AxonIntracellularInterface
+    # neo below 0.15 reports a version-1 placeholder for this file (no real date: 1900-01-01 plus a
+    # time-of-day); 0.15 and above parse the real acquisition date out of the header.
+    # TODO: drop the branch once neo>=0.15 is the minimum pin and keep only the real date.
+    expected_session_start_time = (
+        datetime(2005, 6, 11, 14, 15, 0, 711999)
+        if Version(neo.__version__).release >= (0, 14, 6)
+        else datetime(1900, 1, 1, 14, 15, 0, 711999)
+    )
     expected_temporal_alignment_keys = ("abf1_gapfree_bogus_episode_count_10Vm",)
     file_path = ICEPHYS_DATA_PATH / "abf1_gapfree_bogus_episode_count.abf"
     response_channel_name = "10Vm"
@@ -171,18 +180,6 @@ class TestAxonSingleSweepABFv1(DataInterfaceTestMixin):
         assert names == ["10Vm"]
 
     def check_extracted_metadata(self, metadata: dict):
-        # neo below 0.15 reports a version-1 placeholder for this file (no real date: 1900-01-01 plus a
-        # time-of-day); 0.15 and above parse the real acquisition date out of the header.
-        # TODO: drop the branch once neo>=0.15 is the minimum pin and keep only the real date.
-        import neo
-        from packaging.version import Version
-
-        if Version(neo.__version__).release >= (0, 14, 6):
-            expected_session_start_time = datetime(2005, 6, 11, 14, 15, 0, 711999)
-        else:
-            expected_session_start_time = datetime(1900, 1, 1, 14, 15, 0, 711999)
-        assert metadata["NWBFile"]["session_start_time"] == expected_session_start_time
-
         series_metadata_key = "abf1_gapfree_bogus_episode_count_10Vm"
         series_name_suffix = "Abf1GapfreeBogusEpisodeCount10Vm"
 
@@ -223,6 +220,7 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
     VoltageClampSeries + VoltageClampStimulusSeries with the regular-timing (rate) branch."""
 
     data_interface_cls = AxonIntracellularInterface
+    expected_session_start_time = datetime(2018, 7, 2, 9, 29, 4, 849999)
     expected_temporal_alignment_keys = ("step_IN0", "step_IN0_stimulus")
     file_path = ICEPHYS_DATA_PATH / "read_raw_protocol" / "step.abf"
     response_channel_name = "IN0"
@@ -239,8 +237,6 @@ class TestAxonVoltageClampCommand(DataInterfaceTestMixin):
         assert names == ["IN0", "IN1"]
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2018, 7, 2, 9, 29, 4, 849999)
-
         device_metadata_key = "multiclamp_700"
         series_metadata_key = "step_IN0"
         series_name_suffix = "StepIN0"
@@ -298,6 +294,8 @@ class TestAxonIZero(DataInterfaceTestMixin):
     """I=0 mode: IZeroClampSeries and no stimulus."""
 
     data_interface_cls = AxonIntracellularInterface
+    # session_start_time is read from the ABF header (this file is anonymized, so the date is a cleared default).
+    expected_session_start_time = datetime(2000, 1, 1, 0, 0)
     expected_temporal_alignment_keys = ("abf2_zero_current_clamp_IN0",)
     file_path = ICEPHYS_DATA_PATH / "abf2_zero_current_clamp.abf"
     response_channel_name = "IN0"
@@ -313,9 +311,6 @@ class TestAxonIZero(DataInterfaceTestMixin):
         assert names == ["IN0"]
 
     def check_extracted_metadata(self, metadata: dict):
-        # session_start_time is read from the ABF header (this file is anonymized, so the date is a cleared default).
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2000, 1, 1, 0, 0)
-
         device_metadata_key = "multiclamp_700"
         series_metadata_key = "abf2_zero_current_clamp_IN0"
         series_name_suffix = "Abf2ZeroCurrentClampIN0"
@@ -367,6 +362,7 @@ class TestAxonRecordedMonitorStimulus(DataInterfaceTestMixin):
     reconstructed command: CurrentClampSeries + CurrentClampStimulusSeries from a recorded channel."""
 
     data_interface_cls = AxonIntracellularInterface
+    expected_session_start_time = datetime(2014, 10, 8, 16, 43, 18, 203000)
     expected_temporal_alignment_keys = ("current_clamp_IN0", "current_clamp_IN0_stimulus")
     file_path = ICEPHYS_DATA_PATH / "dual_patch_pairs" / "current_clamp.abf"
     response_channel_name = "IN0"
@@ -383,8 +379,6 @@ class TestAxonRecordedMonitorStimulus(DataInterfaceTestMixin):
         assert names == ["IN0", "IN1"]
 
     def check_extracted_metadata(self, metadata: dict):
-        assert metadata["NWBFile"]["session_start_time"] == datetime(2014, 10, 8, 16, 43, 18, 203000)
-
         # A recorded-monitor stimulus produces a paired entry in the parallel PatchClampStimulusSeries registry,
         # at the same key as the response.
         device_metadata_key = "multiclamp_700"

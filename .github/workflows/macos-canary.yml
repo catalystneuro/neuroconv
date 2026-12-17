@@ -1,0 +1,32 @@
+name: macOS canary
+
+# macOS is out of `all_os_versions.txt` while GitHub's hosted macOS runners keep cancelling jobs without
+# assigning a runner. This runs the daily test suites on macOS only, during the hours when that happened
+# to our daily runs, to tell when it is safe to put macOS back.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 15 * * 1-5"
+    - cron: "17 19 * * 1-5"
+
+jobs:
+  run-tests:
+    uses: ./.github/workflows/testing.yml
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      S3_GIN_BUCKET: ${{ secrets.S3_GIN_BUCKET }}
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+    with:
+      python-versions: '["3.14"]'
+      os-versions: '["macos-latest"]'
+
+  run-formatwise-installation-testing:
+    uses: ./.github/workflows/formatwise-installation-testing.yml
+    secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      S3_GIN_BUCKET: ${{ secrets.S3_GIN_BUCKET }}
+    with:
+      python-versions: '["3.14"]'
+      os-versions: '["macos-latest"]'

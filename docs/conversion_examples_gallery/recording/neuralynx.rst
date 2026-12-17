@@ -40,3 +40,9 @@ Convert Neuralynx data to NWB using
 
 .. note::
     For Neuralynx NVT files, see :ref:`neuralynx_nvt_conversion`.
+
+Events
+~~~~~~
+
+See how to :doc:`convert TTL changes, recording starts and stops, and comments <../events/neuralynx_events>`
+from a Neuralynx ``.nev`` file.

@@ -72,3 +72,9 @@ table rows between them.
     The ``OpenEphysBinaryConverter`` only supports the Binary (.dat) format. There is currently no converter for the
     Open Ephys (.continuous) format. If you need multi-stream conversion support for Open Ephys (.continuous) format data, please
     `open an issue <https://github.com/catalystneuro/neuroconv/issues>`_.
+
+Events
+~~~~~~
+
+See how to :doc:`convert digital line changes and Message Center annotations <../events/openephys_events>`
+from an Open Ephys binary recording.

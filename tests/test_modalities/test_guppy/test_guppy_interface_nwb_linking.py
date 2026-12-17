@@ -132,7 +132,14 @@ def _add_unlinked_response_series(nwbfile):
 @pytest.fixture(scope="module")
 def source_session(tmp_path_factory):
     """Write the source NWB file and return its path plus the event onsets it holds."""
-    events_interface = MockEventsInterface(num_event_types=len(EVENT_NAMES), num_events=6)
+    # Three event types of six onsets each, selected from the 24 events of one source by the outcome and the
+    # cue of each event, so that no two types share an onset.
+    event_extraction_configuration = {
+        "events_0": {"event_source": "multi_field_events", "event_selection": {"outcome": [0], "cue": [0]}},
+        "events_1": {"event_source": "multi_field_events", "event_selection": {"outcome": [1], "cue": [0]}},
+        "events_2": {"event_source": "multi_field_events", "event_selection": {"outcome": [0], "cue": [1]}},
+    }
+    events_interface = MockEventsInterface(num_events=24, event_extraction_configuration=event_extraction_configuration)
     converter = ConverterPipe(
         data_interfaces={
             "signal": MockFiberPhotometryInterface(
@@ -163,6 +170,7 @@ def source_session(tmp_path_factory):
     for source_id, event_name in source_id_to_event_name.items():
         event_types[source_id]["event_name"] = event_name
         event_types[source_id]["table_metadata_key"] = "merged"
+        event_types[source_id]["columns"] = {}
     metadata["Events"]["EventTables"] = {
         "merged": {"table_name": SOURCE_EVENTS_TABLE_NAME, "description": "The session's behavioral events."}
     }
