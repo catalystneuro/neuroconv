@@ -756,6 +756,24 @@ class TestDoricFiberPhotometryInterface(FiberPhotometryInterfaceTestMixin):
         streams = self.data_interface_cls.get_available_streams(file_path=self.interface_kwargs["file_path"])
         assert "BBC300_ROISignals_Series0001_CAM1EXC1_ROI01" in streams
 
+    def test_streams_with_different_timestamps_raise(self):
+        # The two excitations are strobed, so their samples are 17 milliseconds apart.
+        interface = self.data_interface_cls(
+            file_path=self.interface_kwargs["file_path"],
+            stream_names=[
+                "BBC300_ROISignals_Series0001_CAM1EXC1_ROI01",
+                "BBC300_ROISignals_Series0001_CAM1EXC2_ROI01",
+            ],
+            metadata_key="Signal",
+        )
+        expected_message = (
+            "The streams 'BBC300_ROISignals_Series0001_CAM1EXC1_ROI01' and "
+            "'BBC300_ROISignals_Series0001_CAM1EXC2_ROI01' have different timestamps, so they cannot be written "
+            "as columns of one FiberPhotometryResponseSeries. Use one interface per stream instead."
+        )
+        with pytest.raises(ValueError, match=re.escape(expected_message)):
+            interface.create_nwbfile(stub_test=True)
+
     def test_metadata_key_generated_from_stream_names(self):
         # With no explicit metadata_key, it is derived from stream_names (as in ScanImage).
         interface = self.data_interface_cls(

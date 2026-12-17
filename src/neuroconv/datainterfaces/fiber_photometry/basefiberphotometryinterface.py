@@ -359,6 +359,17 @@ class BaseFiberPhotometryInterface(BaseTemporalAlignmentInterface):
 
         ``stream_indices`` (if set) selects which columns of the stacked array to keep.
         """
+        # The series is written on the first stream's times, so every stacked stream must share them.
+        first_timestamps = self._get_stream_timestamps(stream_name=self.stream_names[0])
+        for stream_name in self.stream_names[1:]:
+            timestamps = self._get_stream_timestamps(stream_name=stream_name)
+            if not np.array_equal(timestamps, first_timestamps):
+                raise ValueError(
+                    f"The streams '{self.stream_names[0]}' and '{stream_name}' have different timestamps, so they "
+                    "cannot be written as columns of one FiberPhotometryResponseSeries. Use one interface per "
+                    "stream instead."
+                )
+
         arrays = []
         for stream_name in self.stream_names:
             data = np.asarray(self._get_stream_data(stream_name=stream_name))
