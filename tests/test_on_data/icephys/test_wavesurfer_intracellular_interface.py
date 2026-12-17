@@ -644,7 +644,7 @@ class TestWaveSurferCurrentClampSteps(DataInterfaceTestMixin):
     """Current-clamp steps of 20*(i-1) pA from 0.5 s to 1 s, with the delivered command recorded on a second input."""
 
     data_interface_cls = WaveSurferIntracellularInterface
-    file_path = WAVESURFER_DATA_PATH / "current_clamp" / "current_steps" / "m114_0279-0281.h5"
+    file_path = WAVESURFER_DATA_PATH / "stimulus" / "amplitude_expression_of_sweep_index" / "m114_0279-0281.h5"
     interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Current Injection", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0279-0281_Electrode_1", "m114_0279-0281_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
@@ -679,7 +679,7 @@ class TestWaveSurferVoltageClampTestPulse(DataInterfaceTestMixin):
     """A -5 mV test pulse with stimulation at 20 kHz and acquisition at 10 kHz."""
 
     data_interface_cls = WaveSurferIntracellularInterface
-    file_path = WAVESURFER_DATA_PATH / "voltage_clamp" / "test_pulse" / "m114_0275-0277.h5"
+    file_path = WAVESURFER_DATA_PATH / "time_structure" / "stimulation_20_khz_acquisition_10_khz" / "m114_0275-0277.h5"
     interface_kwargs = dict(file_path=file_path, stimulus_channel_name="Voltage Cmd", reconstruct_stimulus=True)
     expected_temporal_alignment_keys = ("m114_0275-0277_Electrode_1", "m114_0275-0277_Electrode_1_stimulus")
     save_directory = OUTPUT_PATH
@@ -706,7 +706,7 @@ class TestWaveSurferRealFileConfigurations:
     def test_second_input_in_voltage_units_is_not_a_current_clamp_stimulus(self):
         file_path = (
             WAVESURFER_DATA_PATH
-            / "current_clamp"
+            / "acquisition_setup"
             / "voltage_clamp_protocol_recorded_in_current_clamp"
             / "m114_0433-0435.h5"
         )
@@ -717,7 +717,7 @@ class TestWaveSurferRealFileConfigurations:
     def test_only_the_first_stimulus_bound_to_a_channel_plays(self):
         # The map binds a 30 mV / -50 mV pulse pair (from 0.5 s, 1.5 s each) and then a -0.005 mV pulse at 0.1 s to
         # the same channel. WaveSurfer plays only the first binding, so the samples at 0.1 s stay 0.
-        file_path = WAVESURFER_DATA_PATH / "voltage_clamp" / "two_stimuli_bound_to_one_channel" / "m114_0435-0436.h5"
+        file_path = WAVESURFER_DATA_PATH / "stimulus" / "two_stimuli_bound_to_one_channel" / "m114_0435-0436.h5"
         interface = WaveSurferIntracellularInterface(file_path=file_path, reconstruct_stimulus=True)
         nwbfile = interface.create_nwbfile()
 
