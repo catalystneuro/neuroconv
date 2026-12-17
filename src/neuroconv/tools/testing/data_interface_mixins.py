@@ -142,8 +142,11 @@ class DataInterfaceTestMixin:
             metadata_for_validation["NWBFile"].update(session_start_time=datetime.now().astimezone())
         self.interface.validate_metadata(metadata=metadata_for_validation)
 
-        if self.expected_session_start_time is not _UNSTATED:
-            assert metadata["NWBFile"].get("session_start_time") == self.expected_session_start_time
+        assert self.expected_session_start_time is not _UNSTATED, (
+            f"{type(self).__name__} must state `expected_session_start_time`: the start time its file gives, "
+            "or None when the format stores none."
+        )
+        assert metadata["NWBFile"].get("session_start_time") == self.expected_session_start_time
         self.check_extracted_metadata(metadata)
 
     def check_extracted_metadata(self, metadata: dict):
