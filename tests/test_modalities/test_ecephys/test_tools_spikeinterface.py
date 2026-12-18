@@ -3363,6 +3363,42 @@ class TestWriteSortingAnalyzer(TestCase):
                 self.assertIn(ch_name, self.analyzer_rec_sliced.channel_ids)
         self.assertIn("ElectricalSeries", self.nwbfile.acquisition)
 
+    def test_analyzer_channels_missing_from_the_recording(self):
+        """A recording that lacks channels of the analyzer cannot say which electrodes its waveforms are on."""
+        with pytest.raises(ValueError, match=re.escape("channels ['1'] are not in the recording")):
+            add_sorting_analyzer_to_nwbfile(
+                sorting_analyzer=self.single_segment_analyzer,
+                nwbfile=self.nwbfile,
+                recording=self.analyzer_rec_sliced,
+            )
+        assert self.nwbfile.electrodes is None
+
+
+@pytest.mark.parametrize("channel_ids", [["0", "2", "3"], ["3", "1", "0", "2"]], ids=["channel_removed", "reordered"])
+def test_sorting_analyzer_electrodes_follow_its_channels(channel_ids):
+    """The electrodes of a unit are the channels of its waveforms, also when the file holds the raw recording."""
+    from spikeinterface import create_sorting_analyzer
+
+    raw_recording, sorting = generate_ground_truth_recording(num_channels=4, durations=[3.0])
+    raw_recording.annotate(is_filtered=True)
+    sorting.delete_property("gt_unit_locations")
+    if "main_channel_id" in sorting.get_property_keys():
+        sorting.delete_property("main_channel_id")
+
+    analyzer = create_sorting_analyzer(sorting, raw_recording.select_channels(channel_ids), sparse=False)
+    analyzer.compute(["random_spikes", "templates"])
+
+    nwbfile = NWBFile(
+        session_description="session_description1", identifier="file_id1", session_start_time=testing_session_time
+    )
+    add_recording_to_nwbfile(recording=raw_recording, nwbfile=nwbfile)
+    add_sorting_analyzer_to_nwbfile(sorting_analyzer=analyzer, nwbfile=nwbfile)
+
+    assert len(nwbfile.electrodes) == 4
+    for unit_index in range(len(nwbfile.units)):
+        assert nwbfile.units["electrodes"][unit_index]["channel_name"].tolist() == channel_ids
+        assert nwbfile.units["waveform_mean"][unit_index].shape[1] == len(channel_ids)
+
 
 @pytest.mark.parametrize("return_in_uV, expected_unit", [(True, "microvolts"), (False, "a.u.")])
 def test_sorting_analyzer_waveform_metadata(tmp_path, return_in_uV, expected_unit):
