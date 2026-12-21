@@ -65,6 +65,10 @@ MCSRaw Recording
 ----------------
 .. automodule:: neuroconv.datainterfaces.ecephys.mcsraw.mcsrawdatainterface
 
+MED64 Recording
+---------------
+.. automodule:: neuroconv.datainterfaces.ecephys.med64.med64datainterface
+
 MEArec Recording
 ----------------
 .. automodule:: neuroconv.datainterfaces.ecephys.mearec.mearecdatainterface
