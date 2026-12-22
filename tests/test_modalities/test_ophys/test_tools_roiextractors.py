@@ -879,6 +879,19 @@ class TestAddImaging:
         # No ophys processing module created when series is in acquisition, no side effects
         assert "ophys" not in nwbfile.processing
 
+    def test_starting_time_follows_the_extractor(self):
+        """Without timestamps, the start of a sliced and shifted extractor is written instead of zero."""
+        nwbfile = mock_NWBFile()
+        imaging = generate_dummy_imaging_extractor(num_samples=30, sampling_frequency=10.0)
+        sliced_imaging = imaging.slice_samples(start_sample=20, end_sample=30)
+        sliced_imaging.shift_times(100.0)
+
+        add_imaging_to_nwbfile(imaging=sliced_imaging, nwbfile=nwbfile)
+
+        (series,) = nwbfile.acquisition.values()
+        assert series.rate == 10.0
+        assert series.starting_time == 102.0
+
     def test_full_metadata_specification(self):
         """Full metadata specification: device, imaging plane, and series are created from user metadata."""
         nwbfile = mock_NWBFile()
@@ -1832,6 +1845,21 @@ class TestAddSegmentation:
         assert plane.indicator == plane_metadata["indicator"]
         assert plane.location == plane_metadata["location"]
         assert plane.device is device
+
+    def test_starting_time_follows_the_extractor(self):
+        """Without timestamps, the start of a sliced and shifted extractor is written instead of zero."""
+        nwbfile = mock_NWBFile()
+        segmentation_extractor = generate_dummy_segmentation_extractor(num_samples=30, sampling_frequency=10.0)
+        sliced_segmentation = segmentation_extractor.slice_samples(start_sample=20, end_sample=30)
+        sliced_segmentation.shift_times(100.0)
+
+        add_segmentation_to_nwbfile(segmentation_extractor=sliced_segmentation, nwbfile=nwbfile)
+
+        roi_response_series = nwbfile.processing["ophys"]["Fluorescence"].roi_response_series
+        assert len(roi_response_series) > 0
+        for series in roi_response_series.values():
+            assert series.rate == 10.0
+            assert series.starting_time == 102.0
 
     def test_shared_imaging_plane_two_segmentations(self):
         """Two segmentations reference same ImagingPlane: 1 plane, 2 PlaneSegmentations."""
