@@ -205,25 +205,7 @@ def test_complex_zarr(zarr_nwbfile_path):
 
     assert isinstance(backend_configuration, ZarrBackendConfiguration)
 
-    # Zarr does not guarantee the order in which the members of a group are read, so fix it before comparing the printout
-    expected_locations = [
-        "intervals/trials/start_time/data",
-        "intervals/trials/stop_time/data",
-        "intervals/trials/compressed_start_time/data",
-        "processing/ecephys/ProcessedTimeSeries/data",
-        "acquisition/RawTimeSeries/data",
-        "acquisition/CompressedRawTimeSeries/data",
-    ]
-    dataset_configurations = backend_configuration.dataset_configurations
-    assert set(dataset_configurations) == set(expected_locations)
-    backend_configuration.dataset_configurations = {
-        location: dataset_configurations[location] for location in expected_locations
-    }
-
     # Best summary test of expected output is the printout
-    with patch("sys.stdout", new=StringIO()) as stdout:
-        print(backend_configuration)
-
     expected_print = """
 Zarr dataset configurations
 ---------------------------
@@ -322,4 +304,15 @@ acquisition/CompressedRawTimeSeries/data
   filters : [Delta(codec_name='numcodecs.delta', codec_config={'dtype': 'int32'})]
 
 """
+
+    # Zarr does not guarantee the order in which the members of a group are read, so use the order of the expected printout
+    dataset_configurations = backend_configuration.dataset_configurations
+    backend_configuration.dataset_configurations = {
+        location: dataset_configurations[location]
+        for location in sorted(dataset_configurations, key=expected_print.index)
+    }
+
+    with patch("sys.stdout", new=StringIO()) as stdout:
+        print(backend_configuration)
+
     assert stdout.getvalue() == expected_print
