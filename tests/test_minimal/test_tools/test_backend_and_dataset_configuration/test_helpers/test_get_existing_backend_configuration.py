@@ -205,14 +205,7 @@ def test_complex_zarr(zarr_nwbfile_path):
 
     assert isinstance(backend_configuration, ZarrBackendConfiguration)
 
-    dataset_configurations = backend_configuration.dataset_configurations
-    assert len(dataset_configurations) == 6
-
     # Best summary test of expected output is the printout
-    print(backend_configuration)
-    with patch("sys.stdout", new=StringIO()) as stdout:
-        print(backend_configuration)
-
     expected_print = """
 Zarr dataset configurations
 ---------------------------
@@ -311,4 +304,15 @@ acquisition/CompressedRawTimeSeries/data
   filters : [Delta(codec_name='numcodecs.delta', codec_config={'dtype': 'int32'})]
 
 """
+
+    # Zarr does not guarantee the order in which the members of a group are read, so use the order of the expected printout
+    dataset_configurations = backend_configuration.dataset_configurations
+    backend_configuration.dataset_configurations = {
+        location: dataset_configurations[location]
+        for location in sorted(dataset_configurations, key=expected_print.index)
+    }
+
+    with patch("sys.stdout", new=StringIO()) as stdout:
+        print(backend_configuration)
+
     assert stdout.getvalue() == expected_print
