@@ -2,6 +2,7 @@
 
 import abc
 import os
+import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Iterable
@@ -200,16 +201,18 @@ def construct_path_template(path: str, *, subject_id: str, session_id: str, **me
     if subject_id == "" or session_id == "":
         raise ValueError("Subject ID and Session ID cannot be empty strings")
 
-    if subject_id not in path or session_id not in path:
-        raise ValueError("Subject ID and Session ID must be present in the path")
-
-    format_string = path.replace(subject_id, "{subject_id}").replace(session_id, "{session_id}")
-
     for key, val in metadata_kwargs.items():
         if val == "":
             raise ValueError(f"Value for '{key}' cannot be an empty string")
-        if val not in format_string:
+
+    # Replace all values in one pass and try longer values first, since one value can be part of another one
+    values = dict(subject_id=subject_id, session_id=session_id, **metadata_kwargs)
+    keys = sorted(values, key=lambda key: len(values[key]), reverse=True)
+    pattern = "|".join(f"(?P<{key}>{re.escape(values[key])})" for key in keys)
+    format_string = re.sub(pattern, lambda match: f"{{{match.lastgroup}}}", path)
+
+    for key in values:
+        if f"{{{key}}}" not in format_string:
             raise ValueError(f"Value for '{key}' not found in the path")
-        format_string = format_string.replace(val, f"{{{key}}}")
 
     return format_string

@@ -529,3 +529,31 @@ def test_missing_metadata_value_in_path():
             session_id="session456",
             file_type="document",
         )
+
+
+@pytest.mark.parametrize(
+    "path, metadata, expected",
+    [
+        (
+            "sub-mouse1/mouse1_day1.nwb",
+            dict(subject_id="mouse1", session_id="mouse1_day1"),
+            "sub-{subject_id}/{session_id}.nwb",
+        ),
+        (
+            "mouse1/mouse1_day1/mouse1_day1_probe0.bin",
+            dict(subject_id="mouse1", session_id="mouse1_day1", probe="mouse1_day1_probe0"),
+            "{subject_id}/{session_id}/{probe}.bin",
+        ),
+        ("001/id/file.txt", dict(subject_id="001", session_id="id"), "{subject_id}/{session_id}/file.txt"),
+    ],
+)
+def test_construct_path_template_with_overlapping_values(path, metadata, expected):
+    template = construct_path_template(path, **metadata)
+
+    assert template == expected
+    assert parse(template, path).named == metadata
+
+
+def test_subject_id_only_within_session_id():
+    with pytest.raises(ValueError, match="Value for 'subject_id' not found in the path"):
+        construct_path_template("/data/mouse1_day1.nwb", subject_id="mouse1", session_id="mouse1_day1")
