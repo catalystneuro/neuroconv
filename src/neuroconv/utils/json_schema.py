@@ -311,7 +311,10 @@ def _copy_without_title_keys(d: Any) -> dict[str, Any] | None:
     if not isinstance(d, dict):
         return d
 
-    return {key: _copy_without_title_keys(value) for key, value in d.items() if key != "title"}
+    # A generated title is a string, a dict is the schema of an argument named "title"
+    return {
+        key: _copy_without_title_keys(value) for key, value in d.items() if key != "title" or isinstance(value, dict)
+    }
 
 
 def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: bool = True) -> None:
