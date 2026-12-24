@@ -3857,13 +3857,24 @@ def add_sorting_analyzer_to_nwbfile(
         )
         recording = sorting_analyzer.recording
 
+    missing_channel_ids = [
+        str(channel_id) for channel_id in sorting_analyzer.channel_ids if channel_id not in recording.channel_ids
+    ]
+    if missing_channel_ids:
+        raise ValueError(
+            f"The sorting analyzer's channels {missing_channel_ids} are not in the recording, so the electrodes of "
+            "its waveforms are unknown. Pass the recording the analyzer was computed on, or one that has all of its "
+            "channels."
+        )
+
     add_recording_metadata_to_nwbfile(
         recording, nwbfile=nwbfile, metadata=deepcopy(metadata), null_values_for_properties=null_values_for_properties
     )
-    electrode_group_indices = _get_electrode_group_indices(recording, nwbfile=nwbfile)
-    unit_electrode_indices = (
-        [electrode_group_indices] * len(sorting.unit_ids) if electrode_group_indices is not None else None
-    )
+    # The templates have one column per analyzer channel, so the electrodes are those channels in that order. The
+    # table can hold more electrodes of the same group, for example channels removed before sorting.
+    channel_id_to_electrode_row = _build_channel_id_to_electrodes_table_map(recording=recording, nwbfile=nwbfile)
+    electrode_indices = [channel_id_to_electrode_row[channel_id] for channel_id in sorting_analyzer.channel_ids]
+    unit_electrode_indices = [electrode_indices] * len(sorting.unit_ids)
 
     _add_units_table_to_nwbfile(
         sorting=sorting,
@@ -4133,26 +4144,6 @@ def write_sorting_analyzer_to_nwbfile(
 
         if verbose:
             print(f"NWB file saved at {nwbfile_path}!")
-
-
-def _get_electrode_group_indices(recording, nwbfile):
-    """ """
-    if "group_name" in recording.get_property_keys():
-        group_names = np.unique(recording.get_property("group_name"))
-    elif "group" in recording.get_property_keys():
-        group_names = np.unique(recording.get_property("group"))
-    else:
-        group_names = None
-
-    if group_names is None:
-        electrode_group_indices = None
-    else:
-        group_names_set = {str(group_name) for group_name in group_names}
-        table_group_names = nwbfile.electrodes["group_name"][:]
-        electrode_group_indices = np.array(
-            [index for index, group_name in enumerate(table_group_names) if str(group_name) in group_names_set]
-        )
-    return electrode_group_indices
 
 
 def _stub_recording(recording: BaseRecording, *, stub_samples: int = 100) -> BaseRecording:
