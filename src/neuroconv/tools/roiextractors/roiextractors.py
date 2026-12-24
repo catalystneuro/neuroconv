@@ -1438,9 +1438,9 @@ def add_imaging_to_nwbfile(
         The NWB file with the imaging data added
 
     """
-    # The extractor's set timestamps, else its native ones, else a start of zero at its sampling frequency
+    # The extractor's set timestamps, else its native ones, else its start time at its sampling frequency
     timestamps = imaging.get_timestamps() if imaging.has_time_vector() else imaging.get_native_timestamps()
-    starting_time = 0.0 if timestamps is None else None
+    starting_time = imaging.get_start_time() if timestamps is None else None
 
     nwbfile = _add_photon_series_to_nwbfile(
         imaging=imaging,
@@ -1693,13 +1693,13 @@ def add_segmentation_to_nwbfile(
             stacklevel=2,
         )
 
-    # The extractor's set timestamps, else its native ones, else a start of zero at its sampling frequency
+    # The extractor's set timestamps, else its native ones, else its start time at its sampling frequency
     timestamps = (
         segmentation_extractor.get_timestamps()
         if segmentation_extractor.has_time_vector()
         else segmentation_extractor.get_native_timestamps()
     )
-    starting_time = 0.0 if timestamps is None else None
+    starting_time = segmentation_extractor.get_start_time() if timestamps is None else None
 
     nwbfile = _add_segmentation_to_nwbfile(
         segmentation_extractor=segmentation_extractor,
