@@ -129,7 +129,9 @@ class AbstractPathExpander(abc.ABC):
 
                     for meta_key, meta_val in metadata.items():
                         super_key = standard_metadata.get(meta_key, non_standard_super)
-                        if meta_key == "session_start_time" and isinstance(meta_val, date):
+                        # A datetime is also a date, but it already has its time of day
+                        is_plain_date = isinstance(meta_val, date) and not isinstance(meta_val, datetime)
+                        if meta_key == "session_start_time" and is_plain_date:
                             meta_val = datetime(meta_val.year, meta_val.month, meta_val.day)
                         out[key]["metadata"][super_key][meta_key] = meta_val
 

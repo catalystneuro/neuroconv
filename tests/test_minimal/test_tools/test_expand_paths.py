@@ -234,6 +234,23 @@ def test_expand_paths(tmpdir):
     assert len(string_directory_out) == len(expected)
 
 
+def test_expand_paths_keeps_time_of_session_start_time(tmpdir):
+    base_directory = Path(tmpdir)
+    (base_directory / "sub-001_20210102_153045.dat").touch()
+
+    metadata_list = LocalPathExpander().expand_paths(
+        dict(
+            aa=dict(
+                base_directory=base_directory,
+                file_path="sub-{subject_id}_{session_start_time:%Y%m%d_%H%M%S}.dat",
+            )
+        )
+    )
+
+    assert len(metadata_list) == 1
+    assert metadata_list[0]["metadata"]["NWBFile"]["session_start_time"] == datetime(2021, 1, 2, 15, 30, 45)
+
+
 def test_expand_paths_with_extras(tmpdir):
     expander = LocalPathExpander()
 
