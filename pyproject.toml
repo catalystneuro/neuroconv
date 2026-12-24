@@ -267,6 +267,9 @@ kilosort = [
 maxwell = [
     "neuroconv[ecephys_minimal]",
 ]
+med64 = [
+    "neuroconv[ecephys_minimal]",
+]
 mcsraw = [
     "neuroconv[ecephys_minimal]",
 ]
@@ -337,6 +340,7 @@ ecephys = [  # Note that these are the requirements of the extractors as they ar
     "neuroconv[kilosort]",
     "neuroconv[maxwell]",
     "neuroconv[mcsraw]",
+    "neuroconv[med64]",
     "neuroconv[mda]",
     "neuroconv[mearec]",
     "neuroconv[neuralynx]",

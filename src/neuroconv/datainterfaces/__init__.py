@@ -58,6 +58,7 @@ from .ecephys.maxwell.maxonedatainterface import MaxOneRecordingInterface
 from .ecephys.mda.mdadatainterface import MdaSortingInterface
 from .ecephys.mcsraw.mcsrawdatainterface import MCSRawRecordingInterface
 from .ecephys.mearec.mearecdatainterface import MEArecRecordingInterface
+from .ecephys.med64.med64datainterface import Med64RecordingInterface
 from .ecephys.neuralynx.neuralynxdatainterface import (
     NeuralynxRecordingInterface,
     NeuralynxSortingInterface,
@@ -236,6 +237,7 @@ interface_list = [
     AxonAnalogInterface,
     MEArecRecordingInterface,
     MCSRawRecordingInterface,
+    Med64RecordingInterface,
     MaxOneRecordingInterface,
     WhiteMatterRecordingInterface,
     XClustSortingInterface,
