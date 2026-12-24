@@ -59,6 +59,21 @@ class TestGetRisingAndFallingTimesFromTTL(TestCase):
         expected_falling_frames = np.array([50_000, 100_000, 150_000])
         assert_array_equal(falling_frames, expected_falling_frames)
 
+    def test_integer_threshold_does_not_wrap_around(self):
+        for dtype, low, high, threshold in [
+            ("uint8", 0, 10, 5),
+            ("uint16", 0, 10, 5),
+            ("int16", -30_000, 30_000, 10_000),
+        ]:
+            with self.subTest(dtype=dtype):
+                trace = np.array([low, low, high, high, low, low, high], dtype=dtype)
+
+                rising_frames = get_rising_frames_from_ttl(trace=trace, threshold=threshold)
+                falling_frames = get_falling_frames_from_ttl(trace=trace, threshold=threshold)
+
+                assert_array_equal(rising_frames, [2, 6])
+                assert_array_equal(falling_frames, [4])
+
     def test_start_during_on_pulse_int16(self):
         """
         Generate a single TTL pulse that is already in an 'on' condition when the signal starts.
