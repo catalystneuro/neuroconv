@@ -652,3 +652,32 @@ class TestPEP563Annotations:
         source_schema = pep563_interface.get_source_schema()
         assert source_schema["properties"]["folder_path"] == {"format": "directory-path", "type": "string"}
         assert source_schema["properties"]["verbose"] == {"default": False, "type": "boolean"}
+
+
+def test_get_json_schema_from_method_signature_argument_named_title():
+    """An argument named 'title' is kept, only the titles that Pydantic generates are removed."""
+
+    def method_with_title(title: str, size: int = 10):
+        """
+        Method with an argument named 'title'.
+
+        Parameters
+        ----------
+        title : str
+            The title of the figure.
+        size : int, default: 10
+            The font size.
+        """
+
+    test_json_schema = get_json_schema_from_method_signature(method=method_with_title)
+    expected_json_schema = {
+        "additionalProperties": False,
+        "properties": {
+            "title": {"type": "string", "description": "The title of the figure."},
+            "size": {"default": 10, "type": "integer", "description": "The font size."},
+        },
+        "required": ["title"],
+        "type": "object",
+    }
+
+    assert test_json_schema == expected_json_schema
