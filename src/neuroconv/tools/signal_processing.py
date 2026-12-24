@@ -26,7 +26,8 @@ def get_rising_frames_from_ttl(trace: np.ndarray, threshold: float | None = None
 
     threshold = np.mean(trace) if threshold is None else threshold
 
-    sign = np.sign(flattened_trace - threshold)
+    # Integer traces would wrap around when subtracting an integer threshold
+    sign = np.sign(flattened_trace.astype("float64") - threshold)
     diff = np.diff(sign)
     rising_frames = np.where(diff > 0)[0] + 1
 
@@ -56,7 +57,8 @@ def get_falling_frames_from_ttl(trace: np.ndarray, threshold: float | None = Non
 
     threshold = np.mean(trace) if threshold is None else threshold
 
-    sign = np.sign(flattened_trace - threshold)
+    # Integer traces would wrap around when subtracting an integer threshold
+    sign = np.sign(flattened_trace.astype("float64") - threshold)
     diff = np.diff(sign)
     falling_frames = np.where(diff < 0)[0] + 1
 
