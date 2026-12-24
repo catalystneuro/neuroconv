@@ -337,7 +337,8 @@ def fill_defaults(schema: dict[str, Any], defaults: dict[str, Any], overwrite: b
 
     for key, val in schema[properties_reference].items():
         if key in defaults:
-            if val["type"] == "object":
+            # A property given by a `$ref` (e.g. the maps of ExternalResources) has no "type" of its own
+            if val.get("type") == "object":
                 fill_defaults(val, defaults[key], overwrite=overwrite)
             else:
                 if overwrite or ("default" not in val):

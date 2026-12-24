@@ -477,6 +477,19 @@ class TestConversionPipelineAnnotation:
         runner.run_conversion(nwbfile_path=path, metadata=metadata)
         assert _written_references(path) == {MOUSE_REFERENCE, CA1_ELECTRODE_REFERENCE}
 
+    def test_converter_with_an_interface_that_returns_the_terms(self, tmp_path):
+        # Regression test: the metadata schema of the converter used to raise `KeyError: 'type'` for these maps.
+        from neuroconv import ConverterPipe
+
+        interface, metadata = self._mouse_icephys_interface(
+            herd={"species": {"Mus musculus": MOUSE_SPECIES_TERM}, "anatomical_structures": {"CA1": CA1_TERM}}
+        )
+        interface.get_metadata = lambda **kwargs: metadata
+        converter = ConverterPipe(data_interfaces={"icephys": interface})
+        path = tmp_path / "terms_from_get_metadata.nwb"
+        converter.run_conversion(nwbfile_path=path, metadata=converter.get_metadata())
+        assert _written_references(path) == {MOUSE_REFERENCE, CA1_ELECTRODE_REFERENCE}
+
     def test_run_conversion_annotates_objects_added_to_an_in_memory_file(self, tmp_path):
         # Objects added to the in-memory file before run_conversion are annotated too.
         from pynwb.ogen import OptogeneticStimulusSite
