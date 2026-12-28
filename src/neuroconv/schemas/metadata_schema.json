@@ -127,16 +127,31 @@
       "properties": {
         "Devices": {"$ref": "#/definitions/Devices"},
         "ElectricalSeries": {
-          "type": "array",
-          "items": {
-            "title": "Electrical Series",
-            "type": "object",
-            "required": ["name", "description"],
-            "properties": {
-              "name": {"type": "string", "default": "ElectricalSeries", "pattern": "^[^/]*$"},
-              "description": {"type": "string"}
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "title": "Electrical Series",
+                "type": "object",
+                "required": ["name", "description"],
+                "properties": {
+                  "name": {"type": "string", "default": "ElectricalSeries", "pattern": "^[^/]*$"},
+                  "description": {"type": "string"}
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "title": "Electrical Series",
+                "type": "object",
+                "properties": {
+                  "name": {"type": "string", "pattern": "^[^/]*$"},
+                  "description": {"type": "string"}
+                }
+              }
             }
-          }
+          ]
         },
         "ElectrodeGroups": {
           "type": "array",

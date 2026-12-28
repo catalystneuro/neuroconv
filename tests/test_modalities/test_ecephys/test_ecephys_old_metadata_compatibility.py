@@ -28,6 +28,7 @@ from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv import ConverterPipe
 from neuroconv.tools.testing.mock_interfaces import MockRecordingInterface
+from neuroconv.utils import dict_deep_update
 
 
 class TestOldMetadataCompatibilityEcephys:
@@ -137,3 +138,36 @@ class TestOldMetadataCompatibilityEcephys:
         nwbfile = read_nwb(nwbfile_path)
         assert list(nwbfile.devices) == ["MyAcquisitionSystem"]
         assert nwbfile.electrode_groups["s2"].location == "CA3"
+
+    @pytest.mark.parametrize("use_new_metadata_format", [True, False])
+    def test_electrical_series_list_with_one_entry(self, interface, tmp_path, use_new_metadata_format):
+        metadata = interface.get_metadata(use_new_metadata_format=use_new_metadata_format)
+        metadata["NWBFile"].update(session_start_time=datetime(2020, 1, 1, 12, 30, 0).astimezone())
+        metadata["Ecephys"]["ElectricalSeries"] = [dict(name="Raw", description="Raw traces I described")]
+
+        nwbfile_path = tmp_path / "electrical_series_list.nwb"
+        interface.run_conversion(nwbfile_path=nwbfile_path, metadata=metadata, overwrite=True)
+
+        nwbfile = read_nwb(nwbfile_path)
+        assert list(nwbfile.acquisition) == ["Raw"]
+        assert nwbfile.acquisition["Raw"].description == "Raw traces I described"
+
+    def test_electrical_series_list_with_several_entries_fails_validation(self, interface):
+        metadata = interface.get_metadata()
+        metadata["Ecephys"]["ElectricalSeries"] = [dict(name="A"), dict(name="B")]
+
+        with pytest.raises(ValueError, match="is a list with 2 entries"):
+            interface.validate_metadata(metadata)
+
+    def test_electrical_series_list_merged_over_default_metadata(self, interface):
+        """The YAML conversion specification merges its metadata over the defaults this way."""
+        entries = [dict(name="A", description="First"), dict(name="B", description="Second")]
+
+        metadata = dict_deep_update(interface.get_metadata(), dict(Ecephys=dict(ElectricalSeries=entries[:1])))
+        nwbfile = mock_NWBFile()
+        interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
+        assert nwbfile.acquisition["A"].description == "First"
+
+        metadata = dict_deep_update(interface.get_metadata(), dict(Ecephys=dict(ElectricalSeries=entries)))
+        with pytest.raises(ValueError, match="is a list with 2 entries"):
+            interface.add_to_nwbfile(nwbfile=mock_NWBFile(), metadata=metadata)

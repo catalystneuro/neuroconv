@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import jsonschema
+import pytest
 
 from neuroconv.utils import load_dict_from_file
 from neuroconv.utils.json_schema import validate_metadata
@@ -256,3 +257,21 @@ def test_subject_age_pattern():
         except jsonschema.ValidationError:
             continue
         raise AssertionError(f"The age pattern accepted {age!r}")
+
+
+@pytest.mark.parametrize(
+    "electrical_series",
+    [
+        [dict(name="Raw", description="Raw traces")],
+        dict(recording=dict(name="Raw", description="Raw traces")),
+    ],
+)
+def test_metadata_schema_accepts_both_electrical_series_formats(electrical_series):
+    metadata_schema = load_dict_from_file(
+        Path(__file__).parent.parent.parent / "src" / "neuroconv" / "schemas" / "metadata_schema.json"
+    )
+    metadata = dict(
+        NWBFile=dict(session_start_time="2020-01-01T00:00:00"), Ecephys=dict(ElectricalSeries=electrical_series)
+    )
+
+    validate_metadata(metadata=metadata, schema=metadata_schema)

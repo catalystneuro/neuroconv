@@ -103,6 +103,9 @@ def _ecephys_block_is_old(ecephys_metadata: dict) -> bool:
     if isinstance(ecephys_metadata.get("Device"), list) or isinstance(ecephys_metadata.get("ElectrodeGroup"), list):
         return True
 
+    if isinstance(ecephys_metadata.get("ElectricalSeries"), list):
+        return True
+
     for key, value in ecephys_metadata.items():
         if key in _ECEPHYS_LIST_BLOCKS or key in _ECEPHYS_DICT_FORMAT_ONLY_BLOCKS:
             continue
@@ -112,6 +115,25 @@ def _ecephys_block_is_old(ecephys_metadata: dict) -> bool:
                 return True
 
     return False
+
+
+def _get_single_electrical_series_entry(entries: list) -> dict:
+    """Return the entry of a list-valued ``ElectricalSeries``, which must be the only one.
+
+    A list with one entry means the same as the flat mapping. A longer one cannot be converted, because
+    nothing in it says which recording each entry describes.
+    """
+    location = "metadata['Ecephys']['ElectricalSeries']"
+    if len(entries) != 1:
+        raise ValueError(
+            f"{location} is a list with {len(entries)} entries, but a list must have exactly one, because it does "
+            "not state which recording each entry describes. Use a dictionary keyed by the `metadata_key` of each "
+            f"recording interface instead: {location} = {{metadata_key: {{'name': ..., 'description': ...}}}}."
+        )
+    entry = entries[0]
+    if not isinstance(entry, dict):
+        raise ValueError(f"{location}[0] must be a dictionary of fields, but it is {entry!r}.")
+    return entry
 
 
 def _translate_ecephys_block(
@@ -140,7 +162,10 @@ def _translate_ecephys_block(
 
     electrical_series = {}
     existing = ecephys_metadata.get("ElectricalSeries")
-    if isinstance(existing, dict) and existing:
+    if isinstance(existing, list):
+        entry = _get_single_electrical_series_entry(existing)
+        electrical_series[metadata_key or es_key or "ElectricalSeries"] = dict(entry)
+    elif isinstance(existing, dict) and existing:
         if _is_old_style_entry(existing):
             electrical_series[metadata_key or es_key or "ElectricalSeries"] = dict(existing)
         else:

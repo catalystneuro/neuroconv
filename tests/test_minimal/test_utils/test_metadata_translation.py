@@ -15,6 +15,8 @@ are the entries that quietly went missing, and those are exactly what a targeted
 Delete with the old format.
 """
 
+import pytest
+
 from neuroconv.utils import DeepDict
 from neuroconv.utils._metadata_translation import _translate_old_metadata
 
@@ -613,3 +615,37 @@ class TestCrossModalityTranslationContract:
         }
 
         assert _translate_old_metadata(metadata) == expected_translated_metadata
+
+
+class TestListValuedElectricalSeries:
+    """A list-valued ``ElectricalSeries`` holds one entry, which means the same as the flat mapping."""
+
+    def test_one_entry_translates_like_the_flat_mapping(self):
+        entry = {"name": "raw", "description": "Raw traces"}
+        keys = dict(es_key="ElectricalSeries", metadata_key="recording")
+
+        translated = _translate_old_metadata({"Ecephys": {"ElectricalSeries": [entry]}}, **keys)
+
+        assert translated == {"Ecephys": {"ElectricalSeries": {"recording": entry}}}
+        assert translated == _translate_old_metadata({"Ecephys": {"ElectricalSeries": entry}}, **keys)
+
+    def test_entry_of_another_interface_is_kept(self):
+        """The list describes the default series while another interface has its own ``es_key`` entry."""
+        metadata = {"Ecephys": {"ElectricalSeries": [{"name": "raw"}], "LFP": {"name": "lfp"}}}
+
+        translated = _translate_old_metadata(metadata, es_key="ElectricalSeries", metadata_key="ElectricalSeries")
+        assert translated["Ecephys"]["ElectricalSeries"] == {
+            "ElectricalSeries": {"name": "raw"},
+            "LFP": {"name": "lfp"},
+        }
+        translated = _translate_old_metadata(metadata, es_key="LFP", metadata_key="LFP")
+        assert translated["Ecephys"]["ElectricalSeries"]["LFP"] == {"name": "lfp"}
+
+    @pytest.mark.parametrize("entries", [[], [{"name": "raw"}, {"name": "lfp"}]])
+    def test_other_lengths_are_rejected(self, entries):
+        with pytest.raises(ValueError, match=f"is a list with {len(entries)} entries"):
+            _translate_old_metadata({"Ecephys": {"ElectricalSeries": entries}})
+
+    def test_entry_that_is_not_a_dictionary_is_rejected(self):
+        with pytest.raises(ValueError, match="must be a dictionary of fields"):
+            _translate_old_metadata({"Ecephys": {"ElectricalSeries": ["raw"]}})
