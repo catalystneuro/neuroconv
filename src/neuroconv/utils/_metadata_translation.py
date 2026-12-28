@@ -103,6 +103,9 @@ def _ecephys_block_is_old(ecephys_metadata: dict) -> bool:
     if isinstance(ecephys_metadata.get("Device"), list) or isinstance(ecephys_metadata.get("ElectrodeGroup"), list):
         return True
 
+    if isinstance(ecephys_metadata.get("ElectricalSeries"), list):
+        return True
+
     for key, value in ecephys_metadata.items():
         if key in _ECEPHYS_LIST_BLOCKS or key in _ECEPHYS_DICT_FORMAT_ONLY_BLOCKS:
             continue
@@ -140,7 +143,15 @@ def _translate_ecephys_block(
 
     electrical_series = {}
     existing = ecephys_metadata.get("ElectricalSeries")
-    if isinstance(existing, dict) and existing:
+    if isinstance(existing, list):
+        for entry in existing:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not entry["name"]:
+                raise ValueError("Each legacy ElectricalSeries list entry must have a non-empty name.")
+            label = (metadata_key or es_key or "ElectricalSeries") if len(existing) == 1 else entry["name"]
+            if label in electrical_series:
+                raise ValueError(f"Duplicate legacy ElectricalSeries name: {label!r}.")
+            electrical_series[label] = dict(entry)
+    elif isinstance(existing, dict) and existing:
         if _is_old_style_entry(existing):
             electrical_series[metadata_key or es_key or "ElectricalSeries"] = dict(existing)
         else:
@@ -153,6 +164,8 @@ def _translate_ecephys_block(
             # An ``es_key``-addressed entry. Its label is ``metadata_key`` when this call knows which
             # entry it is writing, and otherwise the old key, which is all validation needs.
             label = metadata_key if (es_key is not None and key == es_key and metadata_key) else key
+            if isinstance(existing, list) and label in electrical_series:
+                raise ValueError(f"Conflicting legacy ElectricalSeries key: {label!r}.")
             electrical_series[label] = dict(value)
 
     if electrical_series:

@@ -137,3 +137,12 @@ class TestOldMetadataCompatibilityEcephys:
         nwbfile = read_nwb(nwbfile_path)
         assert list(nwbfile.devices) == ["MyAcquisitionSystem"]
         assert nwbfile.electrode_groups["s2"].location == "CA3"
+
+
+def test_single_legacy_electrical_series_list_written_with_metadata():
+    interface = MockRecordingInterface(num_channels=4, durations=[0.100])
+    metadata = interface.get_metadata(use_new_metadata_format=False)
+    metadata["Ecephys"]["ElectricalSeries"] = [{"name": "LegacyRaw", "description": "Retain this description"}]
+    nwbfile = mock_NWBFile()
+    interface.add_to_nwbfile(nwbfile=nwbfile, metadata=metadata)
+    assert nwbfile.acquisition["LegacyRaw"].description == "Retain this description"
