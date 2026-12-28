@@ -210,6 +210,13 @@ def dict_deep_update(
                 compare_key=compare_key,
                 list_dict_deep_update=list_dict_deep_update,
             )
+        # A list cannot be merged into a mapping, so it replaces it whole.
+        elif (
+            isinstance(update_values, list)
+            and update_values
+            and isinstance(dict_to_update.get(key_to_update), collections.abc.Mapping)
+        ):
+            dict_to_update[key_to_update] = deepcopy(update_values)
         # Update with list calls the append_replace_dict_in_list function
         elif append_list and isinstance(update_values, list):
             for value in update_values:

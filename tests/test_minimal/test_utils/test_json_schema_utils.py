@@ -296,3 +296,11 @@ def test_dict_deep_update_copy_false_updates_nested_dicts_in_place():
     assert result is a
     assert a["outer"] is inner
     assert inner == dict(x=1, y=2)
+
+
+def test_dict_deep_update_list_replaces_mapping():
+    entries = [{"name": "A"}, {"name": "B"}]
+    updated = dict_deep_update({"series": {"key": {"name": "default"}}}, {"series": entries})
+
+    assert updated == {"series": [{"name": "A"}, {"name": "B"}]}
+    assert updated["series"] is not entries
