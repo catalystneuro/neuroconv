@@ -297,12 +297,19 @@ def _translate_ophys_block(
     # it instead of disappearing.
     summary_images = ophys_metadata.get("SegmentationImages", {})
     translated_summary_images = {}
+    # The legacy registry carries container fields beside entries and addresses them by name.
+    # The dict-format registry addresses them by key. In mixed metadata, fall back to the
+    # other namespace only when the preferred namespace does not resolve the entry.
+    legacy_summary_images = any(not isinstance(value, dict) for value in summary_images.values())
     for segmentation_name, images in summary_images.items():
         if not isinstance(images, dict):
             continue  # The container's own ``name`` and ``description``.
-        key = rekeyed_segmentations.get(
-            segmentation_name, plane_segmentation_keys_by_name.get(segmentation_name, segmentation_name)
-        )
+        if legacy_summary_images and segmentation_name in plane_segmentation_keys_by_name:
+            key = plane_segmentation_keys_by_name[segmentation_name]
+        else:
+            key = rekeyed_segmentations.get(segmentation_name, segmentation_name)
+            if key not in plane_segmentations:
+                key = plane_segmentation_keys_by_name.get(segmentation_name, key)
         entry = translated_summary_images.setdefault(
             key, {role: {"name": name} for role, name in _SUMMARY_IMAGE_NAMES_BY_ROLE.items()}
         )

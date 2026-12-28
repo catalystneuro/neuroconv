@@ -662,3 +662,31 @@ def test_addressed_plane_rejects_key_already_used_for_another_segmentation():
     metadata["Ophys"]["PlaneSegmentations"] = {"requested": {"name": "DifferentSegmentation"}}
     with pytest.raises(ValueError, match="requested"):
         _translate_old_metadata(metadata, metadata_key="requested", plane_segmentation_name="MySegmentation")
+
+
+@pytest.mark.parametrize("legacy_images", [True, False])
+def test_summary_images_resolve_names_or_keys_when_names_collide_with_keys(legacy_images):
+    metadata = _old_format_ophys_metadata()
+    ophys = metadata["Ophys"]
+    ophys["PlaneSegmentations"] = {
+        "PlaneB": {"name": "MySegmentation"},
+        "other": {"name": "PlaneB"},
+        "StableKey": {"name": "StableName"},
+        "unrelated": {"name": "StableKey"},
+    }
+    ophys["SegmentationImages"] = {
+        "PlaneB": {"mean": {"name": "custom_mean"}},
+        "StableKey": {"correlation": {"name": "custom_correlation"}},
+    }
+    if legacy_images:
+        ophys["SegmentationImages"]["name"] = "SegmentationImages"
+    original = deepcopy(metadata)
+    result = _translate_old_metadata(metadata, metadata_key="requested", plane_segmentation_name="MySegmentation")[
+        "Ophys"
+    ]["SegmentationImages"]
+    expected_mean_key = "other" if legacy_images else "requested"
+    expected_correlation_key = "unrelated" if legacy_images else "StableKey"
+    assert set(result) == {expected_mean_key, expected_correlation_key}
+    assert result[expected_mean_key]["mean"]["name"] == "custom_mean"
+    assert result[expected_correlation_key]["correlation"]["name"] == "custom_correlation"
+    assert metadata == original
