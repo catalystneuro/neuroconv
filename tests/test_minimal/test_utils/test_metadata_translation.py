@@ -15,6 +15,8 @@ are the entries that quietly went missing, and those are exactly what a targeted
 Delete with the old format.
 """
 
+import pytest
+
 from neuroconv.utils import DeepDict
 from neuroconv.utils._metadata_translation import _translate_old_metadata
 
@@ -613,3 +615,38 @@ class TestCrossModalityTranslationContract:
         }
 
         assert _translate_old_metadata(metadata) == expected_translated_metadata
+
+
+def test_legacy_electrical_series_list_survives_without_other_legacy_keys():
+    metadata = {"Ecephys": {"ElectricalSeries": [{"name": "raw", "description": "Original description"}]}}
+    translated = _translate_old_metadata(metadata, es_key="ElectricalSeries", metadata_key="recording")
+    assert translated == {
+        "Ecephys": {"ElectricalSeries": {"recording": {"name": "raw", "description": "Original description"}}}
+    }
+    assert _translate_old_metadata(translated) is translated
+
+
+def test_legacy_electrical_series_list_preserves_multiple_named_entries():
+    metadata = _old_format_metadata()
+    metadata["Ecephys"]["ElectricalSeries"] = [
+        {"name": "raw", "description": "Raw traces"},
+        {"name": "filtered", "description": "Filtered traces"},
+    ]
+    translated = _translate_old_metadata(metadata)
+    assert translated["Ecephys"]["ElectricalSeries"] == {
+        "raw": {"name": "raw", "description": "Raw traces"},
+        "filtered": {"name": "filtered", "description": "Filtered traces"},
+    }
+    assert isinstance(metadata["Ecephys"]["ElectricalSeries"], list)
+
+
+@pytest.mark.parametrize("entries", [[{"name": "same"}, {"name": "same"}], [{"description": "no name"}], ["bad"]])
+def test_legacy_electrical_series_list_rejects_ambiguous_or_malformed_entries(entries):
+    with pytest.raises(ValueError, match="legacy ElectricalSeries"):
+        _translate_old_metadata({"Ecephys": {"ElectricalSeries": entries}})
+
+
+def test_legacy_electrical_series_list_rejects_addressed_key_collision():
+    metadata = {"Ecephys": {"ElectricalSeries": [{"name": "raw"}], "recording": {"name": "other"}}}
+    with pytest.raises(ValueError, match="Conflicting legacy ElectricalSeries"):
+        _translate_old_metadata(metadata, es_key="ElectricalSeries", metadata_key="recording")
