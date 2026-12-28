@@ -60,14 +60,15 @@ class BaseDataInterface(ABC):
         """Validate source_data against Converter source_schema."""
         cls._validate_source_data(source_data=source_data, verbose=verbose)
 
-    def _validate_source_data(self, source_data: dict, verbose: bool = False):
+    @classmethod
+    def _validate_source_data(cls, source_data: dict, verbose: bool = False):
 
         encoder = _NWBSourceDataEncoder()
         # The encoder produces a serialized object, so we deserialized it for comparison
 
         serialized_source_data = encoder.encode(source_data)
         decoded_source_data = json.loads(serialized_source_data)
-        source_schema = self.get_source_schema()
+        source_schema = cls.get_source_schema()
         validate(instance=decoded_source_data, schema=source_schema)
         if verbose:
             print("Source data is valid!")
