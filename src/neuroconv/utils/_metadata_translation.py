@@ -235,6 +235,7 @@ def _translate_ophys_block(
 
     plane_segmentations = _entries_already_in_the_dict_format(ophys_metadata.get("PlaneSegmentations"))
     plane_segmentation_keys_by_name = _keys_by_name(plane_segmentations)
+    rekeyed_segmentations = {}
     image_segmentation = ophys_metadata.get("ImageSegmentation", {})
     for segmentation_metadata in image_segmentation.get("plane_segmentations", []):
         entry = dict(segmentation_metadata)
@@ -244,17 +245,37 @@ def _translate_ophys_block(
         addressed = metadata_key is not None and entry["name"] == plane_segmentation_name
         if addressed:
             key = metadata_key
-            plane_segmentations[key] = entry
+            existing = plane_segmentations.get(key, {})
+            if existing.get("name", entry["name"]) != entry["name"]:
+                raise ValueError(f"PlaneSegmentation metadata key {key!r} already identifies another segmentation.")
+            matching_keys = [
+                candidate
+                for candidate, registered in plane_segmentations.items()
+                if registered.get("name") == entry["name"]
+            ]
+            if len(matching_keys) > 1:
+                raise ValueError(f"Multiple PlaneSegmentations already use name {entry['name']!r}.")
+            if matching_keys and matching_keys[0] != key:
+                previous_key = matching_keys[0]
+                existing = {**plane_segmentations.pop(previous_key), **existing}
+                rekeyed_segmentations[previous_key] = key
+            plane_segmentations[key] = {**existing, **entry}
         else:
             key = _register_entry(plane_segmentations, entry)
         plane_segmentation_keys_by_name[entry["name"]] = key
     if plane_segmentations:
         translated["PlaneSegmentations"] = plane_segmentations
+    if "SegmentationTables" in ophys_metadata:
+        translated["SegmentationTables"] = _entries_already_in_the_dict_format(ophys_metadata["SegmentationTables"])
 
     # ``Fluorescence`` and ``DfOverF`` were two containers holding traces for the same plane
     # segmentations, distinguished by which roles they carried. The dict format has one block per plane
     # segmentation with the role as the key, so the two merge.
     roi_responses = _role_keyed_entries_already_in_the_dict_format(ophys_metadata.get("RoiResponses"))
+    for previous_key, key in rekeyed_segmentations.items():
+        if previous_key in roi_responses:
+            previous_responses = roi_responses.pop(previous_key)
+            roi_responses[key] = {**previous_responses, **roi_responses.get(key, {})}
     for container in ("Fluorescence", "DfOverF"):
         container_metadata = ophys_metadata.get(container, {})
         if not isinstance(container_metadata, dict):
@@ -276,13 +297,23 @@ def _translate_ophys_block(
     # it instead of disappearing.
     summary_images = ophys_metadata.get("SegmentationImages", {})
     translated_summary_images = {}
+    # The legacy registry carries container fields beside entries and addresses them by name.
+    # The dict-format registry addresses them by key. In mixed metadata, fall back to the
+    # other namespace only when the preferred namespace does not resolve the entry.
+    legacy_summary_images = any(not isinstance(value, dict) for value in summary_images.values())
     for segmentation_name, images in summary_images.items():
         if not isinstance(images, dict):
             continue  # The container's own ``name`` and ``description``.
-        key = plane_segmentation_keys_by_name.get(segmentation_name, segmentation_name)
-        entry = {role: {"name": name} for role, name in _SUMMARY_IMAGE_NAMES_BY_ROLE.items()}
+        if legacy_summary_images and segmentation_name in plane_segmentation_keys_by_name:
+            key = plane_segmentation_keys_by_name[segmentation_name]
+        else:
+            key = rekeyed_segmentations.get(segmentation_name, segmentation_name)
+            if key not in plane_segmentations:
+                key = plane_segmentation_keys_by_name.get(segmentation_name, key)
+        entry = translated_summary_images.setdefault(
+            key, {role: {"name": name} for role, name in _SUMMARY_IMAGE_NAMES_BY_ROLE.items()}
+        )
         entry.update({role: dict(image) for role, image in images.items()})
-        translated_summary_images[key] = entry
     if translated_summary_images:
         translated["SegmentationImages"] = translated_summary_images
 
