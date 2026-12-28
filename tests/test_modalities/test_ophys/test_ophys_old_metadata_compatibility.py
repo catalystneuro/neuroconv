@@ -174,3 +174,20 @@ class TestOldMetadataCompatibilitySegmentation:
 
         assert "Fluorescence" not in nwbfile.processing["ophys"].data_interfaces
         assert "ImageSegmentation" in nwbfile.processing["ophys"].data_interfaces
+
+
+def test_mixed_addressed_segmentation_preserves_shared_table():
+    interface = MockSegmentationInterface(metadata_key="requested")
+    metadata = interface.get_metadata(use_new_metadata_format=False)
+    metadata["NWBFile"].update(session_start_time=datetime(2020, 1, 1).astimezone())
+    ophys = metadata["Ophys"]
+    name = ophys["ImageSegmentation"]["plane_segmentations"][0]["name"]
+    ophys["PlaneSegmentations"] = {
+        "previous": {"name": name, "segmentation_table_metadata_key": "shared", "segmentation_name": "curated"}
+    }
+    ophys["SegmentationTables"] = {"shared": {"name": "SharedPlane", "description": "Shared ROI table"}}
+    nwbfile = interface.create_nwbfile(metadata=metadata)
+    tables = nwbfile.processing["ophys"]["ImageSegmentation"].plane_segmentations
+    assert set(tables) == {"SharedPlane"}
+    assert tables["SharedPlane"].description == "Shared ROI table"
+    assert set(tables["SharedPlane"]["segmentation_name"].data) == {"curated"}

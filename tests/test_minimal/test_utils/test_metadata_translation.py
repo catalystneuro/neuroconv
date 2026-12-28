@@ -15,6 +15,10 @@ are the entries that quietly went missing, and those are exactly what a targeted
 Delete with the old format.
 """
 
+from copy import deepcopy
+
+import pytest
+
 from neuroconv.utils import DeepDict
 from neuroconv.utils._metadata_translation import _translate_old_metadata
 
@@ -613,3 +617,48 @@ class TestCrossModalityTranslationContract:
         }
 
         assert _translate_old_metadata(metadata) == expected_translated_metadata
+
+
+def test_addressed_plane_merges_existing_entry_and_rekeys_dependent_metadata():
+    metadata = _old_format_ophys_metadata()
+    ophys = metadata["Ophys"]
+    ophys["PlaneSegmentations"] = {
+        "previous": {
+            "name": "MySegmentation",
+            "segmentation_name": "curated",
+            "segmentation_table_metadata_key": "shared",
+        },
+        "unrelated": {"name": "OtherSegmentation"},
+    }
+    ophys["SegmentationTables"] = {"shared": {"name": "SharedTable"}}
+    ophys["RoiResponses"] = {"previous": {"neuropil": {"name": "my_neuropil"}}}
+    ophys["SegmentationImages"]["previous"] = {"mean": {"name": "custom_mean"}}
+    original = deepcopy(metadata)
+    translated = _translate_old_metadata(metadata, metadata_key="requested", plane_segmentation_name="MySegmentation")
+    result = translated["Ophys"]
+    assert result["PlaneSegmentations"] == {
+        "unrelated": {"name": "OtherSegmentation"},
+        "requested": {
+            "name": "MySegmentation",
+            "segmentation_name": "curated",
+            "segmentation_table_metadata_key": "shared",
+            "description": "ROIs I described",
+            "imaging_plane_metadata_key": "ImagingPlaneGreen",
+        },
+    }
+    assert result["SegmentationTables"] == {"shared": {"name": "SharedTable"}}
+    assert set(result["RoiResponses"]) == {"requested"}
+    assert result["RoiResponses"]["requested"]["neuropil"] == {"name": "my_neuropil"}
+    assert result["RoiResponses"]["requested"]["raw"]["description"] == "Raw traces I described"
+    assert result["SegmentationImages"] == {
+        "requested": {"mean": {"name": "custom_mean"}, "correlation": {"name": "my_correlation_image"}}
+    }
+    assert metadata == original
+    assert _translate_old_metadata(translated) is translated
+
+
+def test_addressed_plane_rejects_key_already_used_for_another_segmentation():
+    metadata = _old_format_ophys_metadata()
+    metadata["Ophys"]["PlaneSegmentations"] = {"requested": {"name": "DifferentSegmentation"}}
+    with pytest.raises(ValueError, match="requested"):
+        _translate_old_metadata(metadata, metadata_key="requested", plane_segmentation_name="MySegmentation")
