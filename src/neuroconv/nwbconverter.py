@@ -5,6 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from jsonschema import validate
 from pydantic import FilePath, validate_call
@@ -44,6 +45,21 @@ from .utils.json_schema import (
 )
 
 
+def _embed_interface_schema(schema: dict, interface_name: str) -> dict:
+    """Embed a source/options schema without losing its local reference scope."""
+    embedded = unroot_schema(schema)
+    # Pydantic emits local references to $defs. Keep definitions and give each
+    # embedded resource its own URI so equal definition names cannot collide.
+    # A nested converter is also a resource: its child URIs must resolve relative
+    # to its own directory, not to the outer converter's directory.
+    if any(key in schema for key in ("$defs", "definitions", "$id")):
+        for key in ("$defs", "definitions"):
+            if key in schema:
+                embedded[key] = schema[key]
+        embedded["$id"] = f"interface-{quote(interface_name, safe='')}/schema.json"
+    return embedded
+
+
 class NWBConverter:
     """Primary class for all NWB conversion classes."""
 
@@ -72,7 +88,9 @@ class NWBConverter:
             version="0.1.0",
         )
         for interface_name, data_interface in cls.data_interface_classes.items():
-            source_schema["properties"].update({interface_name: unroot_schema(data_interface.get_source_schema())})
+            source_schema["properties"].update(
+                {interface_name: _embed_interface_schema(data_interface.get_source_schema(), interface_name)}
+            )
         return source_schema
 
     @classmethod
@@ -244,7 +262,11 @@ class NWBConverter:
         )
         for interface_name, data_interface in self.data_interface_objects.items():
             conversion_options_schema["properties"].update(
-                {interface_name: unroot_schema(data_interface.get_conversion_options_schema())}
+                {
+                    interface_name: _embed_interface_schema(
+                        data_interface.get_conversion_options_schema(), interface_name
+                    )
+                }
             )
 
         return conversion_options_schema
