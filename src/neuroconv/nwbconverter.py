@@ -80,14 +80,15 @@ class NWBConverter:
         """Validate source_data against Converter source_schema."""
         cls._validate_source_data(source_data=source_data, verbose=verbose)
 
-    def _validate_source_data(self, source_data: dict[str, dict], verbose: bool = False):
+    @classmethod
+    def _validate_source_data(cls, source_data: dict[str, dict], verbose: bool = False):
 
         # We do this to ensure that python objects are in string format for the JSON schema
         encoder = _NWBSourceDataEncoder()
         encoded_source_data = encoder.encode(source_data)
         decoded_source_data = json.loads(encoded_source_data)
 
-        validate(instance=decoded_source_data, schema=self.get_source_schema())
+        validate(instance=decoded_source_data, schema=cls.get_source_schema())
         if verbose:
             print("Source data is valid!")
 
