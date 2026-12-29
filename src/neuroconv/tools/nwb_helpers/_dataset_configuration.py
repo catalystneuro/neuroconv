@@ -7,7 +7,7 @@ import h5py
 import numpy as np
 import zarr
 from hdmf import Container
-from hdmf.data_utils import DataIO
+from hdmf.data_utils import AbstractDataChunkIterator, DataIO
 from hdmf.utils import get_data_shape
 from pynwb import NWBHDF5IO, NWBFile
 from pynwb.base import DynamicTable, Image, TimeSeriesReferenceVectorData
@@ -139,7 +139,10 @@ def get_default_dataset_io_configurations(
                     continue  # Skip
 
                 # Skip over columns whose values are links, such as the 'group' of an ElectrodesTable
-                if any(isinstance(value, Container) for value in candidate_dataset):
+                # An iterator is not searched, because looping over it would consume the data before it is written
+                if not isinstance(candidate_dataset, AbstractDataChunkIterator) and any(
+                    isinstance(value, Container) for value in candidate_dataset
+                ):
                     continue  # Skip
 
                 # Skip when columns whose values are a reference type
