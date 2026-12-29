@@ -6,12 +6,14 @@ import numpy as np
 import pytest
 from hdmf.common import VectorData
 from hdmf.data_utils import DataChunkIterator
+from pynwb import read_nwb
 from pynwb.base import DynamicTable, ExternalImage, Images
 from pynwb.behavior import CompassDirection
 from pynwb.image import GrayscaleImage, ImageSeries
 from pynwb.misc import Units
 from pynwb.testing.mock.base import mock_TimeSeries
 from pynwb.testing.mock.behavior import mock_SpatialSeries
+from pynwb.testing.mock.ecephys import mock_ElectrodesTable
 from pynwb.testing.mock.file import mock_NWBFile
 
 from neuroconv.tools.hdmf import SliceableDataChunkIterator
@@ -19,6 +21,7 @@ from neuroconv.tools.importing import is_package_installed
 from neuroconv.tools.iterative_write import get_unit_waveform_chunk_shape
 from neuroconv.tools.nwb_helpers import (
     DATASET_IO_CONFIGURATIONS,
+    configure_and_write_nwbfile,
     get_default_dataset_io_configurations,
     get_module,
 )
@@ -500,3 +503,42 @@ def test_timestamps_are_shuffled_by_default(backend: Literal["hdf5", "zarr"]):
 
     assert dataset_io_configurations["acquisition/TestTimeSeries/timestamps"].compressors == ["shuffle", "gzip"]
     assert dataset_io_configurations["acquisition/TestTimeSeries/data"].compressors == ["gzip"]
+
+
+@pytest.mark.parametrize("iterator", [SliceableDataChunkIterator, DataChunkIterator])
+@pytest.mark.parametrize("backend", ["hdf5", "zarr"])
+def test_iterator_table_column_is_written_with_its_values(
+    tmp_path, iterator: callable, backend: Literal["hdf5", "zarr"]
+):
+    """See https://github.com/catalystneuro/neuroconv/issues/2415."""
+    if backend == "zarr":
+        pytest.importorskip("hdmf_zarr")
+
+    array = np.arange(1.0, 101.0)
+    column = VectorData(name="TestColumn", description="", data=iterator(data=array))
+    nwbfile = mock_NWBFile()
+    nwbfile.add_acquisition(
+        DynamicTable(name="TestDynamicTable", description="", columns=[column], id=list(range(len(array))))
+    )
+
+    nwbfile_path = tmp_path / "test_iterator_table_column.nwb"
+    configure_and_write_nwbfile(nwbfile=nwbfile, nwbfile_path=nwbfile_path, backend=backend)
+
+    written_nwbfile = read_nwb(nwbfile_path)
+    written_values = written_nwbfile.acquisition["TestDynamicTable"]["TestColumn"].data[:]
+    written_nwbfile.read_io.close()
+    np.testing.assert_array_equal(written_values, array)
+
+
+@pytest.mark.parametrize("backend", ["hdf5", "zarr"])
+def test_link_table_column_is_skipped(backend: Literal["hdf5", "zarr"]):
+    """The 'group' column of an electrodes table holds links to `ElectrodeGroup` objects, which are not datasets."""
+    nwbfile = mock_NWBFile()
+    nwbfile.electrodes = mock_ElectrodesTable(n_rows=5)
+    assert "group" in nwbfile.electrodes.colnames
+
+    dataset_configurations = list(get_default_dataset_io_configurations(nwbfile=nwbfile, backend=backend))
+
+    locations_in_file = [configuration.location_in_file for configuration in dataset_configurations]
+    assert "electrodes/group_name/data" in locations_in_file
+    assert "electrodes/group/data" not in locations_in_file

@@ -52,11 +52,10 @@ def configure_backend(
         is_dataset_linked = isinstance(neurodata_object.fields.get(dataset_name), TimeSeries)
         location_in_file = _find_location_in_memory_nwbfile(neurodata_object=neurodata_object, field_name=dataset_name)
         dtype_is_compound = has_compound_dtype(builder=builder, location_in_file=location_in_file)
-        if (
-            isinstance(neurodata_object.fields.get(dataset_name), AbstractDataChunkIterator)
-            or dtype_is_compound
-            or not nwbfile_is_on_disk
-        ):
+        # `Data` objects, such as table columns, do not list their `data` among their `fields`
+        is_data_object = isinstance(neurodata_object, Data)
+        dataset = neurodata_object.data if is_data_object else neurodata_object.fields.get(dataset_name)
+        if isinstance(dataset, AbstractDataChunkIterator) or dtype_is_compound or not nwbfile_is_on_disk:
             data_chunk_iterator_class = None
             data_chunk_iterator_kwargs = dict()
         else:  # If the dataset has been written to disk and it is not compound and it is not already an iterator,

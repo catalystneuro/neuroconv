@@ -8,14 +8,18 @@ from pathlib import Path
 import numpy as np
 import pytest
 from hdmf.common import VectorData
+from hdmf.data_utils import DataChunkIterator
 from pynwb import NWBHDF5IO, NWBFile
 from pynwb.base import DynamicTable
 from pynwb.testing.mock.base import mock_TimeSeries
 from pynwb.testing.mock.file import mock_NWBFile
 
+from neuroconv.tools.hdmf import SliceableDataChunkIterator
 from neuroconv.tools.nwb_helpers import (
     HDF5DatasetIOConfiguration,
     ZarrDatasetIOConfiguration,
+    configure_backend,
+    get_default_backend_configuration,
     get_default_dataset_io_configurations,
 )
 
@@ -148,6 +152,30 @@ def test_unwrapped_dynamic_table_zarr(zarr_nwbfile_path):
     assert dataset_configuration.compressor_options is None
     assert dataset_configuration.filters is None
     assert dataset_configuration.filter_options is None
+
+
+@pytest.mark.parametrize("iterator", [SliceableDataChunkIterator, DataChunkIterator])
+@pytest.mark.parametrize("io_class, backend", [(NWBHDF5IO, "hdf5"), (NWBZarrIO, "zarr")])
+def test_iterator_table_column_is_appended_with_its_values(tmp_path, iterator, io_class, backend):
+    """See https://github.com/catalystneuro/neuroconv/issues/2415."""
+    array = np.arange(1.0, 101.0)
+    nwbfile_path = str(tmp_path / "test_append_iterator_table_column.nwb")
+    with io_class(path=nwbfile_path, mode="w") as io:
+        io.write(generate_nwbfile_with_existing_time_series())
+
+    with io_class(path=nwbfile_path, mode="a") as io:
+        nwbfile = io.read()
+        column = VectorData(name="TestColumn", description="", data=iterator(data=array))
+        nwbfile.add_acquisition(
+            DynamicTable(name="TestDynamicTable", description="", columns=[column], id=list(range(len(array))))
+        )
+        backend_configuration = get_default_backend_configuration(nwbfile=nwbfile, backend=backend)
+        configure_backend(nwbfile=nwbfile, backend_configuration=backend_configuration)
+        io.write(nwbfile)
+
+    with io_class(path=nwbfile_path, mode="r") as io:
+        written_values = io.read().acquisition["TestDynamicTable"]["TestColumn"].data[:]
+    np.testing.assert_array_equal(written_values, array)
 
 
 def test_backend_auto_detected_from_appended_hdf5_file(hdf5_nwbfile_path):
